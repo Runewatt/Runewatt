@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "Roborock-robotstofzuigers, bediend in je eigen netwerk: starten, pauzeren, stoppen, terugsturen naar het dock, de robot zoeken, zuigkracht en reinigen per kamer, met sensoren voor batterij, status, fout, slijtage van verbruiksonderdelen (filter, hoofdborstel, zijborstel, sensoren) en de laatste schoonmaakbeurt. De lokale sleutel van elke robot komt uit je Roborock-account via een code die Roborock je mailt, of je vult hem zelf in. Daarna worden de robots rechtstreeks bereikt en wordt de cloud pas weer gevraagd als je de robotlijst ververst of een robot zijn sleutel niet meer accepteert.",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "Bedient de robots op de adressen die je hebt ingevuld.",
+    "lan:tcp:{discovered}:58867": "Bedient de robots die in het netwerk gevonden zijn aan de hand van hun aankondigingen.",
+    "lan:udp-bind:58866": "Luistert naar de aankondigingen die Roborock-robots uitzenden, om ze te vinden en te volgen als hun adres verandert.",
+    "lan:udp-broadcast:58866": "Zendt af en toe een broadcast uit zodat de aankondigingen van de robots worden doorgelaten.",
+    "network:http": "Meldt zich aan bij je Roborock-account met de code die Roborock je mailt en leest je robots, hun lokale sleutels en je kamernamen. Wordt niet gebruikt om de robots te bedienen."
+  },
+  "config": {
+    "email": {
+      "title": "E-mail van Roborock-account",
+      "description": "Het e-mailadres waarmee je je aanmeldt in de Roborock-app. Laat het leeg om robots alleen handmatig toe te voegen."
+    },
+    "code": {
+      "title": "Gemailde code",
+      "description": "Kies Code versturen, vul dan de code in die Roborock je mailt en sla op. Elke code werkt maar één keer."
+    },
+    "devices": {
+      "title": "Robots",
+      "description": "Optioneel. Robots uit je Roborock-account worden vanzelf toegevoegd. Voeg een item toe om een robot een vast adres of een andere naam te geven, of om een robot toe te voegen met een lokale sleutel die je op een andere manier hebt gekregen."
+    },
+    "discover": {
+      "title": "Robots in het netwerk zoeken",
+      "description": "Luistert naar de aankondigingen die Roborock-robots uitzenden, om hun adressen te vinden en te volgen als ze veranderen."
+    },
+    "poll_seconds": {
+      "title": "Verversen (seconden)",
+      "description": "Hoe vaak de status van elke robot wordt gelezen. Slijtage en de kamerlijst worden elke 10 minuten gelezen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbinding",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Instellen nodig",
+          "needs_pairing": "Wacht op de code",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batterij"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "starting": "Opstarten",
+          "charger_disconnected": "Lader losgekoppeld",
+          "idle": "Inactief",
+          "remote_control": "Afstandsbediening",
+          "cleaning": "Schoonmaken",
+          "returning_home": "Terug naar het dock",
+          "manual_mode": "Handmatige modus",
+          "charging": "Opladen",
+          "charging_problem": "Laadprobleem",
+          "paused": "Gepauzeerd",
+          "spot_cleaning": "Plaatselijk schoonmaken",
+          "error": "Fout",
+          "shutting_down": "Afsluiten",
+          "updating": "Bijwerken",
+          "docking": "Docken",
+          "going_to_target": "Onderweg naar doel",
+          "zoned_cleaning": "Zone schoonmaken",
+          "segment_cleaning": "Kamer schoonmaken",
+          "emptying_the_bin": "Stofbak legen",
+          "washing_the_mop": "Mop wassen",
+          "going_to_wash_the_mop": "Onderweg om de mop te wassen",
+          "in_call": "In gesprek",
+          "mapping": "Kaart maken",
+          "charging_complete": "Opgeladen",
+          "offline": "Offline",
+          "locked": "Vergrendeld",
+          "drying": "Mop drogen",
+          "mopping": "Dweilen",
+          "unknown": "Onbekend"
+        }
+      },
+      "error": {
+        "name": "Fout",
+        "state": {
+          "none": "Geen fout",
+          "lidar_blocked": "Lasersensor geblokkeerd",
+          "bumper_stuck": "Bumper zit vast",
+          "wheels_suspended": "Wielen opgetild",
+          "cliff_sensor_error": "Probleem met valsensor",
+          "main_brush_jammed": "Hoofdborstel vast",
+          "side_brush_jammed": "Zijborstel vast",
+          "wheels_jammed": "Wielen vast",
+          "robot_trapped": "Robot zit vast",
+          "no_dustbin": "Stofbak ontbreekt",
+          "filter_blocked": "Filter verstopt of nat",
+          "compass_error": "Magneetstrip gedetecteerd",
+          "low_battery": "Batterij bijna leeg",
+          "charging_error": "Laadprobleem",
+          "battery_error": "Batterijprobleem",
+          "wall_sensor_dirty": "Muursensor vuil",
+          "robot_tilted": "Robot kantelt",
+          "side_brush_error": "Probleem met zijborstel",
+          "fan_error": "Probleem met ventilator",
+          "dock_unpowered": "Dock heeft geen stroom",
+          "optical_flow_sensor_dirt": "Vloersensor vuil",
+          "vertical_bumper_pressed": "Bovenste bumper ingedrukt",
+          "dock_locator_error": "Kan het dock niet vinden",
+          "return_to_dock_fail": "Kon niet terug naar het dock",
+          "nogo_zone_detected": "In een verboden zone",
+          "camera_error": "Probleem met camera",
+          "vibrarise_jammed": "Moplift vast",
+          "robot_on_carpet": "Robot op tapijt",
+          "cannot_cross_carpet": "Kan tapijt niet oversteken",
+          "internal_error": "Interne fout",
+          "auto_empty_dock_error": "Probleem met leegstation",
+          "mop_roller_jammed": "Mop vast",
+          "clean_water_tank": "Schoonwatertank leeg of ontbreekt",
+          "dirty_water_tank": "Vuilwatertank vol of ontbreekt",
+          "dock_water_filter": "Probleem met waterfilter of tank van het dock",
+          "water_supply_error": "Probleem met watertoevoer",
+          "temperature_protection": "Te warm of te koud om schoon te maken",
+          "other": "Andere fout"
+        }
+      },
+      "cleaning_area": {
+        "name": "Schoongemaakt oppervlak"
+      },
+      "cleaning_time": {
+        "name": "Schoonmaaktijd"
+      },
+      "main_brush": {
+        "name": "Resterende levensduur hoofdborstel"
+      },
+      "side_brush": {
+        "name": "Resterende levensduur zijborstel"
+      },
+      "filter": {
+        "name": "Resterende levensduur filter"
+      },
+      "sensors": {
+        "name": "Tot sensoren schoonmaken"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt bedient Roborock-robots in je eigen netwerk met de lokale sleutel van elke robot. De sleutels krijg je het makkelijkst door je hier aan te melden bij je Roborock-account met een code die Roborock je mailt: je robots, hun sleutels en je kamernamen worden dan voor je gelezen. Je kunt robots ook handmatig toevoegen met sleutels die je op een andere manier hebt gekregen. Robots die de nieuwere protocollen B01 of A01 gebruiken, worden nog niet ondersteund.",
+    "steps": {
+      "0": "Stel je robots eerst in met de Roborock-app en zet Runewatt in hetzelfde netwerk als zij.",
+      "1": "Vul het e-mailadres van je Roborock-account in en sla op, kies dan Code versturen.",
+      "2": "Roborock mailt je een code. Vul hem in bij Gemailde code en sla op: Runewatt meldt zich ermee aan en toont je robots.",
+      "3": "De robots worden in het netwerk gevonden aan de hand van hun aankondigingen. Ontbreekt er een, voeg hem dan toe onder Robots met de apparaat-id en het adres die de verbindingsstatus noemt, en geef hem een vast adres in je router.",
+      "4": "Zonder account voeg je elke robot toe onder Robots met naam, apparaat-id, adres en lokale sleutel."
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "Code versturen",
+        "description": "Roborock mailt een aanmeldcode naar het account-e-mailadres dat in Instellingen is opgeslagen."
+      },
+      "roborock.sign_in": {
+        "title": "Aanmelden",
+        "description": "Meldt zich aan met de gemailde code die in Instellingen is opgeslagen en leest je robots en hun lokale sleutels. Een nieuwe code opslaan doet dit vanzelf."
+      },
+      "roborock.refresh_devices": {
+        "title": "Robots verversen",
+        "description": "Leest je robots, hun lokale sleutels en kamernamen opnieuw uit het Roborock-account."
+      }
+    }
+  }
+}

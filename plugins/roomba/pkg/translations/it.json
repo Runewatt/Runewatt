@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba e Braava",
+  "description": "Robot Roomba e Braava di iRobot, controllati sulla tua rete: avvia, metti in pausa, ferma, rimanda alla base, trova il robot, modalità di aspirazione e pulisci di nuovo le stanze, con sensori di batteria, stato, errore, contenitore pieno, pulizia e totali. La password locale di ogni robot arriva dal robot stesso mentre tieni premuto il suo pulsante «Home», dal tuo account iRobot, oppure la inserisci tu. Dopo, i robot vengono raggiunti direttamente, senza il cloud iRobot.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Controlla i robot agli indirizzi che inserisci e chiede loro le password.",
+    "lan:tcp:{discovered}:8883": "Controlla i robot trovati sulla rete e chiede loro le password.",
+    "lan:udp:{config.robots.address}:5678": "Chiede il BLID ai robot agli indirizzi che inserisci.",
+    "lan:udp-broadcast:5678": "Trova i robot sulla rete e li segue quando il loro indirizzo cambia.",
+    "network:http": "Accede al tuo account iRobot per leggere i tuoi robot e le loro password locali, se inserisci l’account. Non viene usato per controllare i robot."
+  },
+  "config": {
+    "robots": {
+      "title": "Robot",
+      "description": "Facoltativo. I robot trovati sulla rete vengono aggiunti appena hanno una password. Aggiungi una voce per dare a un robot un indirizzo fisso o un altro nome, o per inserire un BLID e una password ottenuti in altro modo."
+    },
+    "cloud_email": {
+      "title": "Email dell’account iRobot",
+      "description": "Facoltativo. Serve solo per i robot che non danno la password quando si tiene premuto il loro pulsante «Home»."
+    },
+    "cloud_password": {
+      "title": "Password dell’account iRobot"
+    },
+    "cloud_country": {
+      "title": "Paese dell’account iRobot",
+      "description": "Il codice di due lettere del paese in cui è stato creato l’account, come US, GB, DE o AU."
+    },
+    "discover": {
+      "title": "Trova i robot sulla rete",
+      "description": "Chiede ogni tanto alla rete se ci sono robot iRobot, per trovarne gli indirizzi e seguirli quando cambiano."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connessione",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Configurazione necessaria",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batteria"
+      },
+      "status": {
+        "name": "Stato",
+        "state": {
+          "charging": "In carica",
+          "starting": "Avvio",
+          "cleaning": "Pulizia in corso",
+          "spot_cleaning": "Pulizia localizzata",
+          "mapping": "Mappatura",
+          "recharging": "Ricarica per finire",
+          "returning": "Ritorno alla base",
+          "finishing": "Completamento",
+          "docking": "Aggancio alla base",
+          "emptying_the_bin": "Svuotamento del contenitore",
+          "refilling": "Rifornimento",
+          "stuck": "Bloccato",
+          "base_unplugged": "Base scollegata",
+          "paused": "In pausa",
+          "stopped": "Fermato",
+          "cancelled": "Annullato",
+          "completed": "Finito",
+          "unknown": "Sconosciuto"
+        }
+      },
+      "error": {
+        "name": "Errore",
+        "state": {
+          "none": "Nessun errore",
+          "wheel_problem": "Problema alle ruote",
+          "brush_stuck": "Spazzola bloccata",
+          "stuck": "Bloccato",
+          "bin_problem": "Contenitore assente o non inserito bene",
+          "bin_full": "Contenitore pieno",
+          "bumper_stuck": "Paraurti bloccato",
+          "cliff_sensor": "Problema al sensore di dislivello",
+          "rebooted": "Riavviato",
+          "bumped": "Urto imprevisto",
+          "docking_problem": "Problema di aggancio alla base",
+          "navigation_problem": "Problema di navigazione",
+          "battery_problem": "Problema di batteria o di ricarica",
+          "reboot_required": "Riavvio necessario",
+          "vacuum_problem": "Problema di aspirazione",
+          "software_update": "Aggiornamento software necessario",
+          "mop_problem": "Problema di lavaggio",
+          "lid_open": "Coperchio aperto",
+          "timed_out": "Tempo scaduto",
+          "other": "Altro errore"
+        }
+      },
+      "mission_time": {
+        "name": "Durata della pulizia"
+      },
+      "mission_area": {
+        "name": "Superficie pulita"
+      },
+      "cleaning_hours": {
+        "name": "Tempo di pulizia totale"
+      },
+      "missions": {
+        "name": "Pulizie"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Contenitore pieno"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt controlla i robot Roomba e Braava sulla tua rete con il BLID e la password locale di ogni robot. I robot vengono trovati sulla rete da soli. La password arriva dal robot mentre tieni premuto il suo pulsante «Home», oppure dal tuo account iRobot. Una sola app alla volta può essere connessa localmente a un robot.",
+    "steps": {
+      "0": "Configura prima il robot nell’app iRobot, sulla stessa rete di Runewatt, e mettilo sulla sua base.",
+      "1": "Tieni premuto il pulsante «Home» del robot finché non emette un suono (circa 2 secondi; su alcuni modelli la spia Wi-Fi inizia a lampeggiare).",
+      "2": "Entro 2 minuti, scegli Ottieni password. Runewatt trova il robot, gli chiede la password e si connette.",
+      "3": "Se il robot non viene trovato, aggiungilo in Robot con il suo indirizzo e riprova. Assegnagli un indirizzo fisso nel tuo router.",
+      "4": "Robot che danno la password solo tramite il cloud iRobot: inserisci il tuo account iRobot in Email dell’account iRobot e Password dell’account iRobot, e salva."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Ottieni password",
+        "description": "Chiede la password a ogni robot che non ce l’ha ancora. Prima tieni premuto il pulsante «Home» del robot finché non emette un suono."
+      },
+      "roomba.read_account": {
+        "title": "Leggi account iRobot",
+        "description": "Accede all’account iRobot salvato nelle Impostazioni e legge i tuoi robot e le loro password locali. Salvare un nuovo account lo fa da solo."
+      }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{ "email": "you@example.com", "code": "", "devices": [{ "name": "Downstairs", "device_id": "1a2B3c4D5e6F7g8H9i0J", "address": "192.168.1.60", "local_key": "" }], "discover": true, "poll_seconds": 15 }

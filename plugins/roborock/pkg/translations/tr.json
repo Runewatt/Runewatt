@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "Kendi ağında kontrol edilen Roborock robot süpürgeler: başlat, duraklat, durdur, istasyona gönder, robotu bul, emiş gücü ve oda temizliği; pil, durum, hata, sarf malzemesi aşınması (filtre, ana fırça, yan fırça, sensörler) ve son temizlik sensörleriyle. Her robotun yerel anahtarı, Roborock'un sana e-postayla gönderdiği bir kodla Roborock hesabından alınır ya da onu kendin girersin. Bundan sonra robotlara doğrudan ulaşılır; buluta yalnızca robot listesini yenilediğinde veya bir robot anahtarını kabul etmeyi bıraktığında yeniden sorulur.",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "Girdiğin adreslerdeki robotları kontrol eder.",
+    "lan:tcp:{discovered}:58867": "Ağda duyurularına göre bulunan robotları kontrol eder.",
+    "lan:udp-bind:58866": "Roborock robotlarının yayınladığı duyuruları dinler; onları bulmak ve adresleri değiştiğinde takip etmek için.",
+    "lan:udp-broadcast:58866": "Robotların duyurularının geçirilmesi için arada bir yayın gönderir.",
+    "network:http": "Roborock'un sana e-postayla gönderdiği kodla Roborock hesabında oturum açar ve robotlarını, yerel anahtarlarını ve oda adlarını okur. Robotları kontrol etmek için kullanılmaz."
+  },
+  "config": {
+    "email": {
+      "title": "Roborock hesabı e-postası",
+      "description": "Roborock uygulamasında oturum açtığın e-posta adresi. Robotları yalnızca elle eklemek için boş bırak."
+    },
+    "code": {
+      "title": "E-postayla gelen kod",
+      "description": "Kod gönder'i seç, ardından Roborock'un sana e-postayla gönderdiği kodu gir ve kaydet. Her kod bir kez kullanılır."
+    },
+    "devices": {
+      "title": "Robotlar",
+      "description": "İsteğe bağlı. Roborock hesabındaki robotlar kendiliğinden eklenir. Bir robota sabit adres veya başka bir ad vermek ya da başka yoldan aldığın bir yerel anahtarla robot eklemek için bir giriş ekle."
+    },
+    "discover": {
+      "title": "Ağdaki robotları bul",
+      "description": "Roborock robotlarının yayınladığı duyuruları dinler; adreslerini bulmak ve değiştiklerinde takip etmek için."
+    },
+    "poll_seconds": {
+      "title": "Yenileme (saniye)",
+      "description": "Her robotun durumunun ne sıklıkla okunacağı. Aşınma ve oda listesi 10 dakikada bir okunur."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Bağlantı",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Kurulum gerekli",
+          "needs_pairing": "Kod bekleniyor",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Pil"
+      },
+      "status": {
+        "name": "Durum",
+        "state": {
+          "starting": "Başlatılıyor",
+          "charger_disconnected": "Şarj cihazı bağlı değil",
+          "idle": "Boşta",
+          "remote_control": "Uzaktan kumanda",
+          "cleaning": "Temizliyor",
+          "returning_home": "İstasyona dönüyor",
+          "manual_mode": "Manuel mod",
+          "charging": "Şarj oluyor",
+          "charging_problem": "Şarj sorunu",
+          "paused": "Duraklatıldı",
+          "spot_cleaning": "Nokta temizliği",
+          "error": "Hata",
+          "shutting_down": "Kapanıyor",
+          "updating": "Güncelleniyor",
+          "docking": "İstasyona yerleşiyor",
+          "going_to_target": "Hedefe gidiyor",
+          "zoned_cleaning": "Bölge temizliği",
+          "segment_cleaning": "Oda temizliği",
+          "emptying_the_bin": "Hazneyi boşaltıyor",
+          "washing_the_mop": "Paspası yıkıyor",
+          "going_to_wash_the_mop": "Paspası yıkamaya gidiyor",
+          "in_call": "Görüşmede",
+          "mapping": "Haritalıyor",
+          "charging_complete": "Şarj oldu",
+          "offline": "Çevrimdışı",
+          "locked": "Kilitli",
+          "drying": "Paspası kurutuyor",
+          "mopping": "Paspaslıyor",
+          "unknown": "Bilinmiyor"
+        }
+      },
+      "error": {
+        "name": "Hata",
+        "state": {
+          "none": "Hata yok",
+          "lidar_blocked": "Lazer sensörü engellendi",
+          "bumper_stuck": "Tampon sıkıştı",
+          "wheels_suspended": "Tekerlekler havada",
+          "cliff_sensor_error": "Düşme sensörü sorunu",
+          "main_brush_jammed": "Ana fırça sıkıştı",
+          "side_brush_jammed": "Yan fırça sıkıştı",
+          "wheels_jammed": "Tekerlekler sıkıştı",
+          "robot_trapped": "Robot sıkıştı",
+          "no_dustbin": "Toz haznesi yok",
+          "filter_blocked": "Filtre tıkalı veya ıslak",
+          "compass_error": "Manyetik şerit algılandı",
+          "low_battery": "Pil zayıf",
+          "charging_error": "Şarj sorunu",
+          "battery_error": "Pil sorunu",
+          "wall_sensor_dirty": "Duvar sensörü kirli",
+          "robot_tilted": "Robot eğik",
+          "side_brush_error": "Yan fırça sorunu",
+          "fan_error": "Fan sorunu",
+          "dock_unpowered": "İstasyonda güç yok",
+          "optical_flow_sensor_dirt": "Zemin sensörü kirli",
+          "vertical_bumper_pressed": "Üst tampona basılı",
+          "dock_locator_error": "İstasyon bulunamıyor",
+          "return_to_dock_fail": "İstasyona dönülemedi",
+          "nogo_zone_detected": "Yasak bölgede",
+          "camera_error": "Kamera sorunu",
+          "vibrarise_jammed": "Paspas kaldırma sıkıştı",
+          "robot_on_carpet": "Robot halıda",
+          "cannot_cross_carpet": "Halıdan geçemiyor",
+          "internal_error": "Dahili hata",
+          "auto_empty_dock_error": "Otomatik boşaltma istasyonu sorunu",
+          "mop_roller_jammed": "Paspas sıkıştı",
+          "clean_water_tank": "Temiz su tankı boş veya yok",
+          "dirty_water_tank": "Kirli su tankı dolu veya yok",
+          "dock_water_filter": "İstasyonun su filtresi veya tankı sorunu",
+          "water_supply_error": "Su beslemesi sorunu",
+          "temperature_protection": "Temizlik için çok sıcak veya soğuk",
+          "other": "Diğer hata"
+        }
+      },
+      "cleaning_area": {
+        "name": "Temizlenen alan"
+      },
+      "cleaning_time": {
+        "name": "Temizlik süresi"
+      },
+      "main_brush": {
+        "name": "Ana fırçanın kalan ömrü"
+      },
+      "side_brush": {
+        "name": "Yan fırçanın kalan ömrü"
+      },
+      "filter": {
+        "name": "Filtrenin kalan ömrü"
+      },
+      "sensors": {
+        "name": "Sensör temizliğine kalan"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt, Roborock robotlarını kendi ağında her robotun yerel anahtarıyla kontrol eder. Anahtarları almanın en kolay yolu, Roborock'un sana e-postayla gönderdiği bir kodla burada Roborock hesabında oturum açmaktır: robotların, anahtarları ve oda adların böylece senin için okunur. Robotları başka yoldan aldığın anahtarlarla elle de ekleyebilirsin. Daha yeni B01 veya A01 protokollerini kullanan robotlar henüz desteklenmiyor.",
+    "steps": {
+      "0": "Önce robotlarını Roborock uygulamasında kur ve Runewatt'ı onlarla aynı ağa koy.",
+      "1": "Roborock hesabının e-posta adresini gir ve kaydet, ardından Kod gönder'i seç.",
+      "2": "Roborock sana e-postayla bir kod gönderir. Onu E-postayla gelen kod alanına gir ve kaydet: Runewatt bununla oturum açar ve robotlarını listeler.",
+      "3": "Robotlar ağda duyurularına göre bulunur. Biri bulunmazsa, bağlantı durumunun belirttiği cihaz kimliği ve adresle Robotlar altına ekle ve router'ında ona sabit bir adres ver.",
+      "4": "Hesabı atlamak için her robotu adı, cihaz kimliği, adresi ve yerel anahtarıyla Robotlar altına ekle."
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "Kod gönder",
+        "description": "Roborock, Ayarlar'da kayıtlı hesap e-postasına bir oturum açma kodu gönderir."
+      },
+      "roborock.sign_in": {
+        "title": "Oturum aç",
+        "description": "Ayarlar'da kayıtlı e-postayla gelen kodla oturum açar ve robotlarını ve yerel anahtarlarını okur. Yeni bir kod kaydetmek bunu kendiliğinden yapar."
+      },
+      "roborock.refresh_devices": {
+        "title": "Robotları yenile",
+        "description": "Robotlarını, yerel anahtarlarını ve oda adlarını Roborock hesabından yeniden okur."
+      }
+    }
+  }
+}

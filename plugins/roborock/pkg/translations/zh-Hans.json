@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "在你自己的网络中控制 Roborock 扫地机器人：开始、暂停、停止、回充、寻找机器人、吸力档位和按房间清扫，并提供电量、状态、错误、耗材损耗（滤网、主刷、边刷、传感器）和上次清扫的传感器。每台机器人的本地密钥通过 Roborock 发到你邮箱的验证码从你的 Roborock 账户获取，也可以自己输入。之后会直接连接机器人，只有在你刷新机器人列表或某台机器人不再接受其密钥时才会再次询问云端。",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "控制你所输入地址上的机器人。",
+    "lan:tcp:{discovered}:58867": "控制根据广播通告在网络中找到的机器人。",
+    "lan:udp-bind:58866": "监听 Roborock 机器人广播的通告，以找到它们并在地址变化时跟随。",
+    "lan:udp-broadcast:58866": "不时发送广播，让机器人的通告得以通过。",
+    "network:http": "用 Roborock 发到你邮箱的验证码登录你的 Roborock 账户，并读取你的机器人、它们的本地密钥和你的房间名称。不用于控制机器人。"
+  },
+  "config": {
+    "email": {
+      "title": "Roborock 账户邮箱",
+      "description": "你登录 Roborock App 所用的邮箱地址。留空则只能手动添加机器人。"
+    },
+    "code": {
+      "title": "邮件验证码",
+      "description": "选择“发送验证码”，然后输入 Roborock 发到你邮箱的验证码并保存。每个验证码只能用一次。"
+    },
+    "devices": {
+      "title": "机器人",
+      "description": "可选。你 Roborock 账户中的机器人会自动添加。添加一项可为机器人设置固定地址或其他名称，或添加一台使用其他方式获得的本地密钥的机器人。"
+    },
+    "discover": {
+      "title": "在网络中查找机器人",
+      "description": "监听 Roborock 机器人广播的通告，以找到它们的地址并在地址变化时跟随。"
+    },
+    "poll_seconds": {
+      "title": "刷新间隔（秒）",
+      "description": "读取每台机器人状态的频率。损耗和房间列表每 10 分钟读取一次。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "连接",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "需要设置",
+          "needs_pairing": "等待验证码",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "电量"
+      },
+      "status": {
+        "name": "状态",
+        "state": {
+          "starting": "正在启动",
+          "charger_disconnected": "充电器已断开",
+          "idle": "空闲",
+          "remote_control": "遥控",
+          "cleaning": "正在清扫",
+          "returning_home": "正在回充",
+          "manual_mode": "手动模式",
+          "charging": "正在充电",
+          "charging_problem": "充电故障",
+          "paused": "已暂停",
+          "spot_cleaning": "定点清扫",
+          "error": "错误",
+          "shutting_down": "正在关机",
+          "updating": "正在更新",
+          "docking": "正在入座",
+          "going_to_target": "正在前往目标点",
+          "zoned_cleaning": "区域清扫",
+          "segment_cleaning": "房间清扫",
+          "emptying_the_bin": "正在集尘",
+          "washing_the_mop": "正在清洗拖布",
+          "going_to_wash_the_mop": "正在前往清洗拖布",
+          "in_call": "通话中",
+          "mapping": "正在建图",
+          "charging_complete": "已充满",
+          "offline": "离线",
+          "locked": "已锁定",
+          "drying": "正在烘干拖布",
+          "mopping": "正在拖地",
+          "unknown": "未知"
+        }
+      },
+      "error": {
+        "name": "错误",
+        "state": {
+          "none": "无错误",
+          "lidar_blocked": "激光传感器被遮挡",
+          "bumper_stuck": "碰撞缓冲器卡住",
+          "wheels_suspended": "轮子悬空",
+          "cliff_sensor_error": "防跌落传感器故障",
+          "main_brush_jammed": "主刷被缠绕",
+          "side_brush_jammed": "边刷被缠绕",
+          "wheels_jammed": "轮子卡住",
+          "robot_trapped": "机器人被困",
+          "no_dustbin": "尘盒未安装",
+          "filter_blocked": "滤网堵塞或潮湿",
+          "compass_error": "检测到磁条",
+          "low_battery": "电量低",
+          "charging_error": "充电故障",
+          "battery_error": "电池故障",
+          "wall_sensor_dirty": "沿墙传感器脏污",
+          "robot_tilted": "机器人倾斜",
+          "side_brush_error": "边刷故障",
+          "fan_error": "风机故障",
+          "dock_unpowered": "基座未通电",
+          "optical_flow_sensor_dirt": "地面传感器脏污",
+          "vertical_bumper_pressed": "顶部缓冲器被按下",
+          "dock_locator_error": "找不到基座",
+          "return_to_dock_fail": "无法返回基座",
+          "nogo_zone_detected": "位于禁区内",
+          "camera_error": "摄像头故障",
+          "vibrarise_jammed": "拖布抬升卡住",
+          "robot_on_carpet": "机器人在地毯上",
+          "cannot_cross_carpet": "无法越过地毯",
+          "internal_error": "内部错误",
+          "auto_empty_dock_error": "自动集尘座故障",
+          "mop_roller_jammed": "拖布卡住",
+          "clean_water_tank": "清水箱已空或未安装",
+          "dirty_water_tank": "污水箱已满或未安装",
+          "dock_water_filter": "基座滤水器或水箱故障",
+          "water_supply_error": "供水故障",
+          "temperature_protection": "温度过高或过低，无法清扫",
+          "other": "其他错误"
+        }
+      },
+      "cleaning_area": {
+        "name": "清扫面积"
+      },
+      "cleaning_time": {
+        "name": "清扫时长"
+      },
+      "main_brush": {
+        "name": "主刷剩余寿命"
+      },
+      "side_brush": {
+        "name": "边刷剩余寿命"
+      },
+      "filter": {
+        "name": "滤网剩余寿命"
+      },
+      "sensors": {
+        "name": "距传感器清洁"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt 使用每台机器人的本地密钥，在你自己的网络中控制 Roborock 机器人。获取密钥最简单的方法是在这里用 Roborock 发到你邮箱的验证码登录你的 Roborock 账户：你的机器人、它们的密钥和你的房间名称都会自动读取。你也可以用通过其他方式获得的密钥手动添加机器人。使用较新的 B01 或 A01 协议的机器人暂不支持。",
+    "steps": {
+      "0": "先在 Roborock App 中设置好机器人，并让 Runewatt 与它们处于同一网络。",
+      "1": "输入你 Roborock 账户的邮箱地址并保存，然后选择“发送验证码”。",
+      "2": "Roborock 会把验证码发到你的邮箱。在“邮件验证码”中输入并保存：Runewatt 会用它登录并列出你的机器人。",
+      "3": "机器人会根据其广播通告在网络中被找到。如果有未找到的，请在“机器人”中用连接状态显示的设备 ID 和地址添加它，并在路由器中为它分配固定地址。",
+      "4": "如不使用账户，请在“机器人”中为每台机器人填写名称、设备 ID、地址和本地密钥。"
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "发送验证码",
+        "description": "Roborock 会向设置中保存的账户邮箱发送登录验证码。"
+      },
+      "roborock.sign_in": {
+        "title": "登录",
+        "description": "用设置中保存的邮件验证码登录，并读取你的机器人及其本地密钥。保存新的验证码时会自动执行。"
+      },
+      "roborock.refresh_devices": {
+        "title": "刷新机器人",
+        "description": "从 Roborock 账户重新读取你的机器人、它们的本地密钥和房间名称。"
+      }
+    }
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "Les robots aspirateurs Roborock, commandés sur votre propre réseau : démarrer, mettre en pause, arrêter, renvoyer à la base, localiser le robot, puissance d’aspiration et nettoyage par pièce, avec des capteurs de batterie, d’état, d’erreur, d’usure des consommables (filtre, brosse principale, brosse latérale, capteurs) et du dernier nettoyage. La clé locale de chaque robot vient de votre compte Roborock grâce à un code que Roborock vous envoie par e-mail, ou vous la saisissez vous-même. Ensuite, les robots sont joints directement, et le cloud n’est de nouveau sollicité que si vous actualisez la liste des robots ou si un robot n’accepte plus sa clé.",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "Commande les robots aux adresses que vous avez saisies.",
+    "lan:tcp:{discovered}:58867": "Commande les robots trouvés sur le réseau grâce à leurs annonces.",
+    "lan:udp-bind:58866": "Écoute les annonces que diffusent les robots Roborock, pour les trouver et les suivre quand leur adresse change.",
+    "lan:udp-broadcast:58866": "Envoie de temps en temps une diffusion pour que les annonces des robots puissent passer.",
+    "network:http": "Se connecte à votre compte Roborock avec le code que Roborock vous envoie par e-mail, et lit vos robots, leurs clés locales et les noms de vos pièces. N’est pas utilisé pour commander les robots."
+  },
+  "config": {
+    "email": {
+      "title": "E-mail du compte Roborock",
+      "description": "L’adresse e-mail avec laquelle vous vous connectez à l’application Roborock. Laissez-la vide pour n’ajouter des robots qu’à la main."
+    },
+    "code": {
+      "title": "Code reçu par e-mail",
+      "description": "Choisissez Envoyer le code, puis saisissez le code que Roborock vous envoie par e-mail et enregistrez. Chaque code ne sert qu’une fois."
+    },
+    "devices": {
+      "title": "Robots",
+      "description": "Facultatif. Les robots de votre compte Roborock sont ajoutés d’eux-mêmes. Ajoutez une entrée pour donner à un robot une adresse fixe ou un autre nom, ou pour ajouter un robot avec une clé locale obtenue autrement."
+    },
+    "discover": {
+      "title": "Trouver les robots sur le réseau",
+      "description": "Écoute les annonces que diffusent les robots Roborock, pour trouver leurs adresses et les suivre quand elles changent."
+    },
+    "poll_seconds": {
+      "title": "Actualisation (secondes)",
+      "description": "Fréquence de lecture de l’état de chaque robot. L’usure et la liste des pièces sont lues toutes les 10 minutes."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connexion",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Configuration requise",
+          "needs_pairing": "En attente du code",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batterie"
+      },
+      "status": {
+        "name": "État",
+        "state": {
+          "starting": "Démarrage",
+          "charger_disconnected": "Chargeur débranché",
+          "idle": "Inactif",
+          "remote_control": "Télécommande",
+          "cleaning": "Nettoyage",
+          "returning_home": "Retour à la base",
+          "manual_mode": "Mode manuel",
+          "charging": "En charge",
+          "charging_problem": "Problème de charge",
+          "paused": "En pause",
+          "spot_cleaning": "Nettoyage localisé",
+          "error": "Erreur",
+          "shutting_down": "Arrêt en cours",
+          "updating": "Mise à jour",
+          "docking": "Retour sur la base",
+          "going_to_target": "En route vers la cible",
+          "zoned_cleaning": "Nettoyage de zone",
+          "segment_cleaning": "Nettoyage de pièce",
+          "emptying_the_bin": "Vidage du bac",
+          "washing_the_mop": "Lavage de la serpillière",
+          "going_to_wash_the_mop": "Va laver la serpillière",
+          "in_call": "En appel",
+          "mapping": "Cartographie",
+          "charging_complete": "Chargé",
+          "offline": "Hors ligne",
+          "locked": "Verrouillé",
+          "drying": "Séchage de la serpillière",
+          "mopping": "Lavage du sol",
+          "unknown": "Inconnu"
+        }
+      },
+      "error": {
+        "name": "Erreur",
+        "state": {
+          "none": "Aucune erreur",
+          "lidar_blocked": "Capteur laser obstrué",
+          "bumper_stuck": "Pare-chocs coincé",
+          "wheels_suspended": "Roues soulevées",
+          "cliff_sensor_error": "Problème de capteur de vide",
+          "main_brush_jammed": "Brosse principale bloquée",
+          "side_brush_jammed": "Brosse latérale bloquée",
+          "wheels_jammed": "Roues bloquées",
+          "robot_trapped": "Robot coincé",
+          "no_dustbin": "Bac à poussière absent",
+          "filter_blocked": "Filtre obstrué ou mouillé",
+          "compass_error": "Bande magnétique détectée",
+          "low_battery": "Batterie faible",
+          "charging_error": "Problème de charge",
+          "battery_error": "Problème de batterie",
+          "wall_sensor_dirty": "Capteur de mur sale",
+          "robot_tilted": "Robot incliné",
+          "side_brush_error": "Problème de brosse latérale",
+          "fan_error": "Problème de ventilateur",
+          "dock_unpowered": "Base non alimentée",
+          "optical_flow_sensor_dirt": "Capteur de sol sale",
+          "vertical_bumper_pressed": "Pare-chocs supérieur enfoncé",
+          "dock_locator_error": "Base introuvable",
+          "return_to_dock_fail": "Retour à la base impossible",
+          "nogo_zone_detected": "Dans une zone interdite",
+          "camera_error": "Problème de caméra",
+          "vibrarise_jammed": "Levage de la serpillière bloqué",
+          "robot_on_carpet": "Robot sur un tapis",
+          "cannot_cross_carpet": "Impossible de franchir le tapis",
+          "internal_error": "Erreur interne",
+          "auto_empty_dock_error": "Problème de base d’auto-vidage",
+          "mop_roller_jammed": "Serpillière bloquée",
+          "clean_water_tank": "Réservoir d’eau propre vide ou absent",
+          "dirty_water_tank": "Réservoir d’eau sale plein ou absent",
+          "dock_water_filter": "Problème de filtre à eau ou de réservoir de la base",
+          "water_supply_error": "Problème d’alimentation en eau",
+          "temperature_protection": "Trop chaud ou trop froid pour nettoyer",
+          "other": "Autre erreur"
+        }
+      },
+      "cleaning_area": {
+        "name": "Surface nettoyée"
+      },
+      "cleaning_time": {
+        "name": "Durée du nettoyage"
+      },
+      "main_brush": {
+        "name": "Durée restante de la brosse principale"
+      },
+      "side_brush": {
+        "name": "Durée restante de la brosse latérale"
+      },
+      "filter": {
+        "name": "Durée restante du filtre"
+      },
+      "sensors": {
+        "name": "Avant le nettoyage des capteurs"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt commande les robots Roborock sur votre propre réseau avec la clé locale de chaque robot. Le plus simple pour obtenir les clés est de vous connecter ici à votre compte Roborock avec un code que Roborock vous envoie par e-mail : vos robots, leurs clés et les noms de vos pièces sont alors lus pour vous. Vous pouvez aussi ajouter des robots à la main avec des clés obtenues autrement. Les robots qui utilisent les protocoles plus récents B01 ou A01 ne sont pas encore pris en charge.",
+    "steps": {
+      "0": "Configurez d’abord vos robots dans l’application Roborock et placez Runewatt sur le même réseau qu’eux.",
+      "1": "Saisissez l’adresse e-mail de votre compte Roborock et enregistrez, puis choisissez Envoyer le code.",
+      "2": "Roborock vous envoie un code par e-mail. Saisissez-le sous Code reçu par e-mail et enregistrez : Runewatt se connecte avec et liste vos robots.",
+      "3": "Les robots sont trouvés sur le réseau grâce à leurs annonces. Si l’un d’eux ne l’est pas, ajoutez-le sous Robots avec l’identifiant d’appareil et l’adresse qu’indique l’état de la connexion, et donnez-lui une adresse fixe dans votre routeur.",
+      "4": "Pour vous passer du compte, ajoutez chaque robot sous Robots avec son nom, son identifiant d’appareil, son adresse et sa clé locale."
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "Envoyer le code",
+        "description": "Roborock envoie un code de connexion à l’e-mail du compte enregistré dans les réglages."
+      },
+      "roborock.sign_in": {
+        "title": "Se connecter",
+        "description": "Se connecte avec le code reçu par e-mail enregistré dans les réglages, et lit vos robots et leurs clés locales. Enregistrer un nouveau code le fait automatiquement."
+      },
+      "roborock.refresh_devices": {
+        "title": "Actualiser les robots",
+        "description": "Relit vos robots, leurs clés locales et les noms des pièces depuis le compte Roborock."
+      }
+    }
+  }
+}

@@ -1,0 +1,215 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.roomba",
+  "name": "iRobot Roomba and Braava",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0",
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "iRobot Roomba and Braava robots, controlled on your own network: start, pause, stop, send home, find the robot, suction mode and cleaning rooms again, with battery, status, error, full bin, mission and lifetime sensors. Each robot's local password comes from the robot itself while you hold its Home button, from your iRobot account, or you enter it. After that the robots are reached directly, without the iRobot cloud.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": [
+    "roomba"
+  ],
+  "entity_domains": [
+    "vacuum",
+    "sensor",
+    "binary_sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.robots.address}:8883",
+      "reason": "Controls the robots at the addresses you entered, and asks them for their passwords."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:8883",
+      "reason": "Controls the robots found on the network, and asks them for their passwords."
+    },
+    {
+      "capability": "lan:udp:{config.robots.address}:5678",
+      "reason": "Asks the robots at the addresses you entered for their BLID."
+    },
+    {
+      "capability": "lan:udp-broadcast:5678",
+      "reason": "Finds the robots on the network and follows them when their address changes."
+    },
+    {
+      "capability": "network:http",
+      "reason": "Signs in to your iRobot account to read your robots and their local passwords, if you enter the account. Not used to control the robots.",
+      "optional": true
+    }
+  ],
+  "network": {
+    "allow": [
+      "*.iot.irobotapi.com",
+      "accounts.us1.gigya.com",
+      "accounts.eu1.gigya.com",
+      "accounts.au1.gigya.com"
+    ]
+  },
+  "discovery": {
+    "host": [
+      {
+        "hostname": "iRobot-*"
+      },
+      {
+        "hostname": "Roomba-*"
+      },
+      {
+        "maker": "iRobot*"
+      }
+    ]
+  },
+  "setup": {
+    "instructions": "Runewatt controls Roomba and Braava robots on your own network with each robot's BLID and local password. The robots are found on the network by themselves. The password comes from the robot while you hold its Home button, or from your iRobot account. Only one app can be connected to a robot locally at a time.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "roomba.test_connection",
+    "steps": [
+      "Set up the robot in the iRobot app first, on the same network as Runewatt, and put it on its dock.",
+      "Hold the robot's Home button until it plays a tone (about 2 seconds; on some models the Wi-Fi light starts flashing).",
+      "Within 2 minutes, choose Get password. Runewatt finds the robot, asks it for its password and connects.",
+      "If the robot isn't found, add it under Robots with its address and try again. Give it a fixed address in your router.",
+      "Robots that only give their password through the iRobot cloud: enter your iRobot account under iRobot account email and password, and save."
+    ],
+    "help_fields": [
+      "robots",
+      "cloud_email"
+    ],
+    "actions": [
+      {
+        "service": "roomba.get_password",
+        "title": "Get password",
+        "description": "Asks each robot that has no password yet for it. Hold the robot's Home button until it plays a tone first."
+      },
+      {
+        "service": "roomba.read_account",
+        "title": "Read iRobot account",
+        "description": "Signs in to the iRobot account saved in Settings and reads your robots and their local passwords. Saving a new account does this by itself."
+      }
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "robots": {
+        "type": "array",
+        "title": "Robots",
+        "maxItems": 8,
+        "description": "Optional. Robots found on the network are added once they have a password. Add an entry to give a robot a fixed address or another name, or to enter a BLID and password you got another way.",
+        "items": {
+          "type": "object",
+          "title": "Robot",
+          "additionalProperties": false,
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "address": {
+              "type": "string",
+              "title": "Address (optional while finding robots is on)",
+              "maxLength": 255,
+              "description": "The robot's IP address. Left empty, the address the robot announces is used."
+            },
+            "blid": {
+              "type": "string",
+              "title": "BLID (optional)",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9]*$",
+              "description": "The robot's id. Read from the robot when left empty."
+            },
+            "password": {
+              "type": "string",
+              "title": "Password (optional)",
+              "format": "password",
+              "maxLength": 128,
+              "description": "The robot's local password. Left empty, the one from Get password or the iRobot account is used."
+            }
+          }
+        }
+      },
+      "cloud_email": {
+        "type": "string",
+        "title": "iRobot account email",
+        "maxLength": 254,
+        "description": "Optional. Only needed for robots that don't give their password when their Home button is held."
+      },
+      "cloud_password": {
+        "type": "string",
+        "title": "iRobot account password",
+        "format": "password",
+        "maxLength": 128
+      },
+      "cloud_country": {
+        "type": "string",
+        "title": "iRobot account country",
+        "default": "US",
+        "pattern": "^[A-Za-z]{2}$",
+        "maxLength": 2,
+        "description": "The two-letter code of the country the account was made in, such as US, GB, DE or AU."
+      },
+      "discover": {
+        "type": "boolean",
+        "title": "Find robots on the network",
+        "default": true,
+        "description": "Asks the network for iRobot robots now and then, to find their addresses and follow them when they change."
+      }
+    }
+  },
+  "translations": {
+    "en": "translations/en.json",
+    "cs": "translations/cs.json",
+    "da": "translations/da.json",
+    "de": "translations/de.json",
+    "el": "translations/el.json",
+    "es": "translations/es.json",
+    "fi": "translations/fi.json",
+    "fr": "translations/fr.json",
+    "it": "translations/it.json",
+    "ja": "translations/ja.json",
+    "ko": "translations/ko.json",
+    "nb": "translations/nb.json",
+    "nl": "translations/nl.json",
+    "pl": "translations/pl.json",
+    "pt-PT": "translations/pt-PT.json",
+    "pt": "translations/pt.json",
+    "sv": "translations/sv.json",
+    "tr": "translations/tr.json",
+    "uk": "translations/uk.json",
+    "zh-Hans": "translations/zh-Hans.json",
+    "zh-Hant": "translations/zh-Hant.json"
+  },
+  "keywords": [
+    "iRobot",
+    "Roomba",
+    "Braava",
+    "robot vacuum",
+    "vacuum",
+    "mop",
+    "i7",
+    "j7",
+    "s9",
+    "980",
+    "local"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "Odkurzacze automatyczne Roborock sterowane w twojej własnej sieci: start, pauza, zatrzymanie, powrót do stacji, znajdowanie robota, moc ssania i sprzątanie pokoi, z czujnikami baterii, stanu, błędu, zużycia części eksploatacyjnych (filtr, szczotka główna, szczotka boczna, czujniki) i ostatniego sprzątania. Klucz lokalny każdego robota pochodzi z twojego konta Roborock dzięki kodowi, który Roborock wysyła ci e-mailem, albo wpisujesz go sam. Potem roboty są osiągane bezpośrednio, a chmura jest pytana ponownie tylko wtedy, gdy odświeżasz listę robotów lub robot przestaje akceptować swój klucz.",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "Steruje robotami pod adresami, które wpisałeś.",
+    "lan:tcp:{discovered}:58867": "Steruje robotami znalezionymi w sieci na podstawie ich ogłoszeń.",
+    "lan:udp-bind:58866": "Nasłuchuje ogłoszeń rozgłaszanych przez roboty Roborock, aby je znaleźć i śledzić, gdy zmieni się ich adres.",
+    "lan:udp-broadcast:58866": "Co jakiś czas wysyła rozgłoszenie, aby ogłoszenia robotów były przepuszczane.",
+    "network:http": "Loguje się do twojego konta Roborock kodem, który Roborock wysyła ci e-mailem, i odczytuje twoje roboty, ich klucze lokalne i nazwy twoich pokoi. Nie służy do sterowania robotami."
+  },
+  "config": {
+    "email": {
+      "title": "E-mail konta Roborock",
+      "description": "Adres e-mail, którym logujesz się w aplikacji Roborock. Zostaw puste, aby dodawać roboty tylko ręcznie."
+    },
+    "code": {
+      "title": "Kod z e-maila",
+      "description": "Wybierz Wyślij kod, potem wpisz kod, który Roborock wysyła ci e-mailem, i zapisz. Każdy kod działa tylko raz."
+    },
+    "devices": {
+      "title": "Roboty",
+      "description": "Opcjonalne. Roboty z twojego konta Roborock są dodawane same. Dodaj wpis, aby nadać robotowi stały adres lub inną nazwę albo dodać robota z kluczem lokalnym zdobytym w inny sposób."
+    },
+    "discover": {
+      "title": "Znajduj roboty w sieci",
+      "description": "Nasłuchuje ogłoszeń rozgłaszanych przez roboty Roborock, aby znaleźć ich adresy i śledzić je, gdy się zmienią."
+    },
+    "poll_seconds": {
+      "title": "Odświeżanie (sekundy)",
+      "description": "Jak często odczytywany jest stan każdego robota. Zużycie i lista pokoi są odczytywane co 10 minut."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Połączenie",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Wymaga konfiguracji",
+          "needs_pairing": "Czeka na kod",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Bateria"
+      },
+      "status": {
+        "name": "Stan",
+        "state": {
+          "starting": "Uruchamianie",
+          "charger_disconnected": "Ładowarka odłączona",
+          "idle": "Bezczynny",
+          "remote_control": "Zdalne sterowanie",
+          "cleaning": "Sprzątanie",
+          "returning_home": "Powrót do stacji",
+          "manual_mode": "Tryb ręczny",
+          "charging": "Ładowanie",
+          "charging_problem": "Problem z ładowaniem",
+          "paused": "Wstrzymany",
+          "spot_cleaning": "Sprzątanie punktowe",
+          "error": "Błąd",
+          "shutting_down": "Wyłączanie",
+          "updating": "Aktualizacja",
+          "docking": "Dokowanie",
+          "going_to_target": "Jazda do celu",
+          "zoned_cleaning": "Sprzątanie strefy",
+          "segment_cleaning": "Sprzątanie pokoju",
+          "emptying_the_bin": "Opróżnianie pojemnika",
+          "washing_the_mop": "Mycie mopa",
+          "going_to_wash_the_mop": "Jazda na mycie mopa",
+          "in_call": "W trakcie rozmowy",
+          "mapping": "Mapowanie",
+          "charging_complete": "Naładowany",
+          "offline": "Offline",
+          "locked": "Zablokowany",
+          "drying": "Suszenie mopa",
+          "mopping": "Mopowanie",
+          "unknown": "Nieznany"
+        }
+      },
+      "error": {
+        "name": "Błąd",
+        "state": {
+          "none": "Brak błędu",
+          "lidar_blocked": "Czujnik laserowy zasłonięty",
+          "bumper_stuck": "Zderzak zablokowany",
+          "wheels_suspended": "Koła uniesione",
+          "cliff_sensor_error": "Problem z czujnikiem upadku",
+          "main_brush_jammed": "Szczotka główna zablokowana",
+          "side_brush_jammed": "Szczotka boczna zablokowana",
+          "wheels_jammed": "Koła zablokowane",
+          "robot_trapped": "Robot utknął",
+          "no_dustbin": "Brak pojemnika na kurz",
+          "filter_blocked": "Filtr zatkany lub mokry",
+          "compass_error": "Wykryto taśmę magnetyczną",
+          "low_battery": "Niski poziom baterii",
+          "charging_error": "Problem z ładowaniem",
+          "battery_error": "Problem z baterią",
+          "wall_sensor_dirty": "Czujnik ściany zabrudzony",
+          "robot_tilted": "Robot przechylony",
+          "side_brush_error": "Problem ze szczotką boczną",
+          "fan_error": "Problem z wentylatorem",
+          "dock_unpowered": "Stacja bez zasilania",
+          "optical_flow_sensor_dirt": "Czujnik podłogi zabrudzony",
+          "vertical_bumper_pressed": "Górny zderzak wciśnięty",
+          "dock_locator_error": "Nie można znaleźć stacji",
+          "return_to_dock_fail": "Nie udało się wrócić do stacji",
+          "nogo_zone_detected": "W strefie zakazanej",
+          "camera_error": "Problem z kamerą",
+          "vibrarise_jammed": "Podnoszenie mopa zablokowane",
+          "robot_on_carpet": "Robot na dywanie",
+          "cannot_cross_carpet": "Nie może przejechać przez dywan",
+          "internal_error": "Błąd wewnętrzny",
+          "auto_empty_dock_error": "Problem ze stacją opróżniającą",
+          "mop_roller_jammed": "Mop zablokowany",
+          "clean_water_tank": "Zbiornik czystej wody pusty lub brak",
+          "dirty_water_tank": "Zbiornik brudnej wody pełny lub brak",
+          "dock_water_filter": "Problem z filtrem wody lub zbiornikiem stacji",
+          "water_supply_error": "Problem z dopływem wody",
+          "temperature_protection": "Za gorąco lub za zimno na sprzątanie",
+          "other": "Inny błąd"
+        }
+      },
+      "cleaning_area": {
+        "name": "Posprzątana powierzchnia"
+      },
+      "cleaning_time": {
+        "name": "Czas sprzątania"
+      },
+      "main_brush": {
+        "name": "Pozostały czas szczotki głównej"
+      },
+      "side_brush": {
+        "name": "Pozostały czas szczotki bocznej"
+      },
+      "filter": {
+        "name": "Pozostały czas filtra"
+      },
+      "sensors": {
+        "name": "Do czyszczenia czujników"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt steruje robotami Roborock w twojej własnej sieci za pomocą klucza lokalnego każdego robota. Najłatwiej zdobyć klucze, logując się tutaj do konta Roborock kodem, który Roborock wysyła ci e-mailem: twoje roboty, ich klucze i nazwy twoich pokoi zostaną wtedy odczytane za ciebie. Możesz też dodać roboty ręcznie z kluczami zdobytymi w inny sposób. Roboty korzystające z nowszych protokołów B01 lub A01 nie są jeszcze obsługiwane.",
+    "steps": {
+      "0": "Najpierw skonfiguruj roboty w aplikacji Roborock i podłącz Runewatt do tej samej sieci co one.",
+      "1": "Wpisz adres e-mail konta Roborock i zapisz, a potem wybierz Wyślij kod.",
+      "2": "Roborock wysyła ci kod e-mailem. Wpisz go w polu Kod z e-maila i zapisz: Runewatt zaloguje się nim i wyświetli twoje roboty.",
+      "3": "Roboty są znajdowane w sieci na podstawie ich ogłoszeń. Jeśli któregoś brakuje, dodaj go w Roboty z identyfikatorem urządzenia i adresem podanymi w stanie połączenia, i nadaj mu stały adres w routerze.",
+      "4": "Aby pominąć konto, dodaj każdego robota w Roboty z nazwą, identyfikatorem urządzenia, adresem i kluczem lokalnym."
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "Wyślij kod",
+        "description": "Roborock wysyła kod logowania na e-mail konta zapisany w Ustawieniach."
+      },
+      "roborock.sign_in": {
+        "title": "Zaloguj się",
+        "description": "Loguje się kodem z e-maila zapisanym w Ustawieniach i odczytuje twoje roboty i ich klucze lokalne. Zapisanie nowego kodu robi to automatycznie."
+      },
+      "roborock.refresh_devices": {
+        "title": "Odśwież roboty",
+        "description": "Ponownie odczytuje twoje roboty, ich klucze lokalne i nazwy pokoi z konta Roborock."
+      }
+    }
+  }
+}

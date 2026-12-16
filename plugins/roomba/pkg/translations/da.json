@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba og Braava",
+  "description": "Roomba- og Braava-robotter fra iRobot, styret på dit eget netværk: start, pause, stop, send hjem, find robotten, sugestyrke og rengør rum igen, med sensorer for batteri, status, fejl, fuld beholder, rengøring og samlede værdier. Hver robots lokale adgangskode kommer fra robotten selv, mens du holder dens »Home«-knap inde, fra din iRobot-konto, eller du indtaster den. Derefter nås robotterne direkte, uden iRobot-skyen.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Styrer robotterne på de adresser, du indtaster, og beder dem om deres adgangskoder.",
+    "lan:tcp:{discovered}:8883": "Styrer de robotter, der findes på netværket, og beder dem om deres adgangskoder.",
+    "lan:udp:{config.robots.address}:5678": "Beder robotterne på de adresser, du indtaster, om deres BLID.",
+    "lan:udp-broadcast:5678": "Finder robotterne på netværket og følger dem, når deres adresse ændres.",
+    "network:http": "Logger ind på din iRobot-konto for at læse dine robotter og deres lokale adgangskoder, hvis du indtaster kontoen. Bruges ikke til at styre robotterne."
+  },
+  "config": {
+    "robots": {
+      "title": "Robotter",
+      "description": "Valgfrit. Robotter, der findes på netværket, tilføjes, når de har en adgangskode. Tilføj en post for at give en robot en fast adresse eller et andet navn, eller for at indtaste et BLID og en adgangskode, du har fået på anden vis."
+    },
+    "cloud_email": {
+      "title": "E-mail til iRobot-konto",
+      "description": "Valgfrit. Kun nødvendig for robotter, der ikke giver deres adgangskode, når deres »Home«-knap holdes inde."
+    },
+    "cloud_password": {
+      "title": "Adgangskode til iRobot-konto"
+    },
+    "cloud_country": {
+      "title": "Land for iRobot-konto",
+      "description": "Koden på to bogstaver for det land, kontoen blev oprettet i, f.eks. US, GB, DE eller AU."
+    },
+    "discover": {
+      "title": "Find robotter på netværket",
+      "description": "Spørger netværket efter iRobot-robotter en gang imellem for at finde deres adresser og følge dem, når de ændres."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Forbindelse",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Skal konfigureres",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batteri"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "charging": "Oplader",
+          "starting": "Starter",
+          "cleaning": "Rengør",
+          "spot_cleaning": "Punktrengøring",
+          "mapping": "Kortlægger",
+          "recharging": "Oplader for at gøre færdig",
+          "returning": "Kører tilbage til basen",
+          "finishing": "Afslutter",
+          "docking": "Dokker",
+          "emptying_the_bin": "Tømmer beholderen",
+          "refilling": "Fylder op",
+          "stuck": "Sidder fast",
+          "base_unplugged": "Basen er ikke tilsluttet",
+          "paused": "Sat på pause",
+          "stopped": "Stoppet",
+          "cancelled": "Annulleret",
+          "completed": "Færdig",
+          "unknown": "Ukendt"
+        }
+      },
+      "error": {
+        "name": "Fejl",
+        "state": {
+          "none": "Ingen fejl",
+          "wheel_problem": "Problem med hjul",
+          "brush_stuck": "Børste sidder fast",
+          "stuck": "Sidder fast",
+          "bin_problem": "Beholder mangler eller sidder forkert",
+          "bin_full": "Beholder fuld",
+          "bumper_stuck": "Kofanger sidder fast",
+          "cliff_sensor": "Problem med faldsensor",
+          "rebooted": "Genstartet",
+          "bumped": "Uventet stød",
+          "docking_problem": "Problem med dokning",
+          "navigation_problem": "Navigationsproblem",
+          "battery_problem": "Problem med batteri eller opladning",
+          "reboot_required": "Genstart nødvendig",
+          "vacuum_problem": "Problem med sugning",
+          "software_update": "Softwareopdatering nødvendig",
+          "mop_problem": "Problem med moppning",
+          "lid_open": "Låg åbent",
+          "timed_out": "Timeout",
+          "other": "Anden fejl"
+        }
+      },
+      "mission_time": {
+        "name": "Rengøringstid"
+      },
+      "mission_area": {
+        "name": "Rengjort areal"
+      },
+      "cleaning_hours": {
+        "name": "Samlet rengøringstid"
+      },
+      "missions": {
+        "name": "Rengøringer"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Beholder fuld"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt styrer Roomba- og Braava-robotter på dit eget netværk med hver robots BLID og lokale adgangskode. Robotterne findes selv på netværket. Adgangskoden kommer fra robotten, mens du holder dens »Home«-knap inde, eller fra din iRobot-konto. Kun én app kan være forbundet lokalt til en robot ad gangen.",
+    "steps": {
+      "0": "Konfigurer først robotten i iRobot-appen, på samme netværk som Runewatt, og sæt den i dens base.",
+      "1": "Hold robottens »Home«-knap inde, til den spiller en tone (ca. 2 sekunder; på nogle modeller begynder Wi-Fi-lyset at blinke).",
+      "2": "Vælg Hent adgangskode inden for 2 minutter. Runewatt finder robotten, beder den om dens adgangskode og forbinder.",
+      "3": "Hvis robotten ikke findes, så tilføj den under Robotter med dens adresse, og prøv igen. Giv den en fast adresse i din router.",
+      "4": "Robotter, der kun giver deres adgangskode via iRobot-skyen: Indtast din iRobot-konto under E-mail til iRobot-konto og Adgangskode til iRobot-konto, og gem."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Hent adgangskode",
+        "description": "Beder hver robot, der endnu ikke har en adgangskode, om den. Hold først robottens »Home«-knap inde, til den spiller en tone."
+      },
+      "roomba.read_account": {
+        "title": "Læs iRobot-konto",
+        "description": "Logger ind på den iRobot-konto, der er gemt i Indstillinger, og læser dine robotter og deres lokale adgangskoder. Det sker af sig selv, når du gemmer en ny konto."
+      }
+    }
+  }
+}

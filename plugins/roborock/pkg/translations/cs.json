@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "Robotické vysavače Roborock ovládané ve vaší vlastní síti: spuštění, pozastavení, zastavení, návrat do stanice, nalezení robota, síla sání a úklid místností, se senzory baterie, stavu, chyby, opotřebení spotřebních dílů (filtr, hlavní kartáč, boční kartáč, senzory) a posledního úklidu. Místní klíč každého robota se získá z vašeho účtu Roborock pomocí kódu, který vám Roborock pošle e-mailem, nebo ho zadáte sami. Poté jsou roboti dostupní přímo a cloud se znovu dotazuje jen tehdy, když obnovíte seznam robotů nebo když robot přestane přijímat svůj klíč.",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "Ovládá roboty na adresách, které jste zadali.",
+    "lan:tcp:{discovered}:58867": "Ovládá roboty nalezené v síti podle toho, co oznamují.",
+    "lan:udp-bind:58866": "Naslouchá oznámením, která roboti Roborock vysílají, aby je našel a sledoval je, když se jejich adresa změní.",
+    "lan:udp-broadcast:58866": "Občas vyšle broadcast, aby oznámení robotů prošla.",
+    "network:http": "Přihlásí se k vašemu účtu Roborock kódem, který vám Roborock pošle e-mailem, a načte vaše roboty, jejich místní klíče a názvy vašich místností. Nepoužívá se k ovládání robotů."
+  },
+  "config": {
+    "email": {
+      "title": "E-mail účtu Roborock",
+      "description": "E-mailová adresa, kterou se přihlašujete do aplikace Roborock. Nechte prázdné, pokud chcete roboty přidávat jen ručně."
+    },
+    "code": {
+      "title": "Kód z e-mailu",
+      "description": "Zvolte Odeslat kód, pak zadejte kód, který vám Roborock pošle e-mailem, a uložte. Každý kód platí jen jednou."
+    },
+    "devices": {
+      "title": "Roboti",
+      "description": "Volitelné. Roboti z vašeho účtu Roborock se přidají sami. Přidejte položku, chcete-li robotovi dát pevnou adresu nebo jiný název, nebo přidat robota s místním klíčem získaným jinak."
+    },
+    "discover": {
+      "title": "Hledat roboty v síti",
+      "description": "Naslouchá oznámením, která roboti Roborock vysílají, aby našel jejich adresy a sledoval je, když se změní."
+    },
+    "poll_seconds": {
+      "title": "Obnovení (sekundy)",
+      "description": "Jak často se načítá stav každého robota. Opotřebení a seznam místností se načítají každých 10 minut."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Připojení",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vyžaduje nastavení",
+          "needs_pairing": "Čeká na kód",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Baterie"
+      },
+      "status": {
+        "name": "Stav",
+        "state": {
+          "starting": "Spouští se",
+          "charger_disconnected": "Nabíječka odpojena",
+          "idle": "Nečinný",
+          "remote_control": "Dálkové ovládání",
+          "cleaning": "Uklízí",
+          "returning_home": "Vrací se do stanice",
+          "manual_mode": "Ruční režim",
+          "charging": "Nabíjí se",
+          "charging_problem": "Problém s nabíjením",
+          "paused": "Pozastaveno",
+          "spot_cleaning": "Bodový úklid",
+          "error": "Chyba",
+          "shutting_down": "Vypíná se",
+          "updating": "Aktualizuje se",
+          "docking": "Dokuje",
+          "going_to_target": "Jede k cíli",
+          "zoned_cleaning": "Úklid zóny",
+          "segment_cleaning": "Úklid místnosti",
+          "emptying_the_bin": "Vyprazdňuje nádobu",
+          "washing_the_mop": "Myje mop",
+          "going_to_wash_the_mop": "Jede umýt mop",
+          "in_call": "V hovoru",
+          "mapping": "Mapuje",
+          "charging_complete": "Nabito",
+          "offline": "Offline",
+          "locked": "Zamčeno",
+          "drying": "Suší mop",
+          "mopping": "Vytírá",
+          "unknown": "Neznámý"
+        }
+      },
+      "error": {
+        "name": "Chyba",
+        "state": {
+          "none": "Žádná chyba",
+          "lidar_blocked": "Laserový senzor zakrytý",
+          "bumper_stuck": "Nárazník se zasekl",
+          "wheels_suspended": "Kola zvednutá",
+          "cliff_sensor_error": "Problém se senzorem schodů",
+          "main_brush_jammed": "Hlavní kartáč zaseknutý",
+          "side_brush_jammed": "Boční kartáč zaseknutý",
+          "wheels_jammed": "Kola zaseknutá",
+          "robot_trapped": "Robot uvízl",
+          "no_dustbin": "Chybí nádoba na prach",
+          "filter_blocked": "Filtr ucpaný nebo mokrý",
+          "compass_error": "Zjištěn magnetický pásek",
+          "low_battery": "Slabá baterie",
+          "charging_error": "Problém s nabíjením",
+          "battery_error": "Problém s baterií",
+          "wall_sensor_dirty": "Senzor stěny je špinavý",
+          "robot_tilted": "Robot je nakloněný",
+          "side_brush_error": "Problém s bočním kartáčem",
+          "fan_error": "Problém s ventilátorem",
+          "dock_unpowered": "Stanice nemá napájení",
+          "optical_flow_sensor_dirt": "Senzor podlahy je špinavý",
+          "vertical_bumper_pressed": "Horní nárazník stisknutý",
+          "dock_locator_error": "Nelze najít stanici",
+          "return_to_dock_fail": "Nepodařilo se vrátit do stanice",
+          "nogo_zone_detected": "V zakázané zóně",
+          "camera_error": "Problém s kamerou",
+          "vibrarise_jammed": "Zvedání mopu zaseknuté",
+          "robot_on_carpet": "Robot je na koberci",
+          "cannot_cross_carpet": "Nemůže přejet koberec",
+          "internal_error": "Vnitřní chyba",
+          "auto_empty_dock_error": "Problém s vyprazdňovací stanicí",
+          "mop_roller_jammed": "Mop zaseknutý",
+          "clean_water_tank": "Nádrž na čistou vodu prázdná nebo chybí",
+          "dirty_water_tank": "Nádrž na špinavou vodu plná nebo chybí",
+          "dock_water_filter": "Problém s vodním filtrem nebo nádrží stanice",
+          "water_supply_error": "Problém s přívodem vody",
+          "temperature_protection": "Na úklid je příliš teplo nebo zima",
+          "other": "Jiná chyba"
+        }
+      },
+      "cleaning_area": {
+        "name": "Uklizená plocha"
+      },
+      "cleaning_time": {
+        "name": "Doba úklidu"
+      },
+      "main_brush": {
+        "name": "Zbývající životnost hlavního kartáče"
+      },
+      "side_brush": {
+        "name": "Zbývající životnost bočního kartáče"
+      },
+      "filter": {
+        "name": "Zbývající životnost filtru"
+      },
+      "sensors": {
+        "name": "Do čištění senzorů"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt ovládá roboty Roborock ve vaší vlastní síti pomocí místního klíče každého robota. Nejsnáze klíče získáte, když se zde přihlásíte ke svému účtu Roborock kódem, který vám Roborock pošle e-mailem: vaši roboti, jejich klíče a názvy vašich místností se pak načtou za vás. Roboty můžete přidat i ručně s klíči získanými jinak. Roboti, kteří používají novější protokoly B01 nebo A01, zatím nejsou podporováni.",
+    "steps": {
+      "0": "Nejprve nastavte roboty v aplikaci Roborock a připojte Runewatt do stejné sítě jako oni.",
+      "1": "Zadejte e-mailovou adresu svého účtu Roborock a uložte, pak zvolte Odeslat kód.",
+      "2": "Roborock vám pošle kód e-mailem. Zadejte ho do pole Kód z e-mailu a uložte: Runewatt se jím přihlásí a vypíše vaše roboty.",
+      "3": "Roboti se v síti najdou podle toho, co oznamují. Pokud některý chybí, přidejte ho do Roboti s ID zařízení a adresou, které uvádí stav připojení, a přidělte mu pevnou adresu ve svém routeru.",
+      "4": "Chcete-li se obejít bez účtu, přidejte každého robota do Roboti s názvem, ID zařízení, adresou a místním klíčem."
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "Odeslat kód",
+        "description": "Roborock pošle přihlašovací kód na e-mail účtu uložený v Nastavení."
+      },
+      "roborock.sign_in": {
+        "title": "Přihlásit se",
+        "description": "Přihlásí se kódem z e-mailu uloženým v Nastavení a načte vaše roboty a jejich místní klíče. Uložení nového kódu to udělá samo."
+      },
+      "roborock.refresh_devices": {
+        "title": "Obnovit roboty",
+        "description": "Znovu načte vaše roboty, jejich místní klíče a názvy místností z účtu Roborock."
+      }
+    }
+  }
+}

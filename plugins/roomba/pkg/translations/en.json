@@ -1,0 +1,70 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": { "name": "Battery" },
+      "status": {
+        "name": "Status",
+        "state": {
+          "charging": "Charging",
+          "starting": "Starting",
+          "cleaning": "Cleaning",
+          "spot_cleaning": "Spot cleaning",
+          "mapping": "Mapping",
+          "recharging": "Recharging to finish",
+          "returning": "Returning to the dock",
+          "finishing": "Finishing up",
+          "docking": "Docking",
+          "emptying_the_bin": "Emptying the bin",
+          "refilling": "Refilling",
+          "stuck": "Stuck",
+          "base_unplugged": "Dock unplugged",
+          "paused": "Paused",
+          "stopped": "Stopped",
+          "cancelled": "Canceled",
+          "completed": "Done",
+          "unknown": "Unknown"
+        }
+      },
+      "error": {
+        "name": "Error",
+        "state": {
+          "none": "No error",
+          "wheel_problem": "Wheel problem",
+          "brush_stuck": "Brush stuck",
+          "stuck": "Stuck",
+          "bin_problem": "Bin missing or not seated",
+          "bin_full": "Bin full",
+          "bumper_stuck": "Bumper stuck",
+          "cliff_sensor": "Cliff sensor problem",
+          "rebooted": "Restarted",
+          "bumped": "Bumped unexpectedly",
+          "docking_problem": "Docking problem",
+          "navigation_problem": "Navigation problem",
+          "battery_problem": "Battery or charging problem",
+          "reboot_required": "Restart needed",
+          "vacuum_problem": "Vacuum problem",
+          "software_update": "Software update needed",
+          "mop_problem": "Mopping problem",
+          "lid_open": "Lid open",
+          "timed_out": "Timed out",
+          "other": "Other error"
+        }
+      },
+      "mission_time": { "name": "Cleaning time" },
+      "mission_area": { "name": "Cleaning area" },
+      "cleaning_hours": { "name": "Total cleaning time" },
+      "missions": { "name": "Cleaning runs" }
+    },
+    "binary_sensor": {
+      "bin_full": { "name": "Bin full" }
+    }
+  }
+}

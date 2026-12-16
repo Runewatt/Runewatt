@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba a Braava",
+  "description": "Roboti iRobot Roomba a Braava ovládaní ve vaší vlastní síti: spuštění, pozastavení, zastavení, návrat do základny, nalezení robota, režim sání a opakovaný úklid místností, se senzory baterie, stavu, chyby, plného koše, úklidu a celkových hodnot. Místní heslo každého robota poskytne samotný robot, zatímco držíte jeho tlačítko „Home“, nebo váš účet iRobot, případně ho zadáte sami. Poté se k robotům přistupuje přímo, bez cloudu iRobot.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Ovládá roboty na adresách, které zadáte, a žádá je o jejich hesla.",
+    "lan:tcp:{discovered}:8883": "Ovládá roboty nalezené v síti a žádá je o jejich hesla.",
+    "lan:udp:{config.robots.address}:5678": "Žádá roboty na adresách, které zadáte, o jejich BLID.",
+    "lan:udp-broadcast:5678": "Hledá roboty v síti a sleduje je, když se změní jejich adresa.",
+    "network:http": "Přihlásí se k vašemu účtu iRobot a načte vaše roboty a jejich místní hesla, pokud účet zadáte. Nepoužívá se k ovládání robotů."
+  },
+  "config": {
+    "robots": {
+      "title": "Roboti",
+      "description": "Volitelné. Roboti nalezení v síti se přidají, jakmile mají heslo. Přidejte položku, chcete-li robotovi dát pevnou adresu nebo jiný název, nebo zadat BLID a heslo, které jste získali jinak."
+    },
+    "cloud_email": {
+      "title": "E-mail účtu iRobot",
+      "description": "Volitelné. Potřeba jen pro roboty, kteří neposkytnou heslo, když se drží jejich tlačítko „Home“."
+    },
+    "cloud_password": {
+      "title": "Heslo účtu iRobot"
+    },
+    "cloud_country": {
+      "title": "Země účtu iRobot",
+      "description": "Dvoupísmenný kód země, ve které byl účet vytvořen, například US, GB, DE nebo AU."
+    },
+    "discover": {
+      "title": "Hledat roboty v síti",
+      "description": "Občas se v síti ptá po robotech iRobot, aby našel jejich adresy a sledoval je, když se změní."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Připojení",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vyžaduje nastavení",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Baterie"
+      },
+      "status": {
+        "name": "Stav",
+        "state": {
+          "charging": "Nabíjí se",
+          "starting": "Spouští se",
+          "cleaning": "Uklízí",
+          "spot_cleaning": "Bodový úklid",
+          "mapping": "Mapuje",
+          "recharging": "Dobíjí se k dokončení",
+          "returning": "Vrací se do základny",
+          "finishing": "Dokončuje",
+          "docking": "Zajíždí do základny",
+          "emptying_the_bin": "Vyprazdňuje koš",
+          "refilling": "Doplňuje nádržku",
+          "stuck": "Uvízl",
+          "base_unplugged": "Základna odpojena",
+          "paused": "Pozastaveno",
+          "stopped": "Zastaveno",
+          "cancelled": "Zrušeno",
+          "completed": "Hotovo",
+          "unknown": "Neznámý"
+        }
+      },
+      "error": {
+        "name": "Chyba",
+        "state": {
+          "none": "Žádná chyba",
+          "wheel_problem": "Problém s koly",
+          "brush_stuck": "Zaseknutý kartáč",
+          "stuck": "Uvízl",
+          "bin_problem": "Koš chybí nebo není správně vložen",
+          "bin_full": "Plný koš",
+          "bumper_stuck": "Zaseknutý nárazník",
+          "cliff_sensor": "Problém se senzorem schodů",
+          "rebooted": "Restartován",
+          "bumped": "Nečekaný náraz",
+          "docking_problem": "Problém se zajetím do základny",
+          "navigation_problem": "Problém s navigací",
+          "battery_problem": "Problém s baterií nebo nabíjením",
+          "reboot_required": "Nutný restart",
+          "vacuum_problem": "Problém se sáním",
+          "software_update": "Nutná aktualizace softwaru",
+          "mop_problem": "Problém s vytíráním",
+          "lid_open": "Otevřené víko",
+          "timed_out": "Vypršel časový limit",
+          "other": "Jiná chyba"
+        }
+      },
+      "mission_time": {
+        "name": "Doba úklidu"
+      },
+      "mission_area": {
+        "name": "Uklizená plocha"
+      },
+      "cleaning_hours": {
+        "name": "Celková doba úklidu"
+      },
+      "missions": {
+        "name": "Počet úklidů"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Plný koš"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt ovládá roboty Roomba a Braava ve vaší vlastní síti pomocí BLID a místního hesla každého robota. Roboti se v síti najdou sami. Heslo poskytne robot, zatímco držíte jeho tlačítko „Home“, nebo váš účet iRobot. K robotovi může být místně připojena vždy jen jedna aplikace.",
+    "steps": {
+      "0": "Nejprve robota nastavte v aplikaci iRobot ve stejné síti jako Runewatt a postavte ho do základny.",
+      "1": "Držte tlačítko „Home“ na robotovi, dokud nezazní tón (asi 2 sekundy; u některých modelů začne blikat kontrolka Wi-Fi).",
+      "2": "Do 2 minut zvolte Získat heslo. Runewatt robota najde, požádá ho o heslo a připojí se.",
+      "3": "Pokud se robot nenajde, přidejte ho v Roboti s jeho adresou a zkuste to znovu. Přidělte mu ve svém routeru pevnou adresu.",
+      "4": "Roboti, kteří heslo poskytují jen přes cloud iRobot: zadejte svůj účet iRobot do E-mail účtu iRobot a Heslo účtu iRobot a uložte."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Získat heslo",
+        "description": "Požádá o heslo každého robota, který ho ještě nemá. Předtím držte tlačítko „Home“ na robotovi, dokud nezazní tón."
+      },
+      "roomba.read_account": {
+        "title": "Načíst účet iRobot",
+        "description": "Přihlásí se k účtu iRobot uloženému v Nastavení a načte vaše roboty a jejich místní hesla. Uložení nového účtu to udělá samo."
+      }
+    }
+  }
+}

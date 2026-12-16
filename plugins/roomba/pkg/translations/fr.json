@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba et Braava",
+  "description": "Robots Roomba et Braava d’iRobot, commandés sur votre propre réseau : démarrer, mettre en pause, arrêter, renvoyer à la base, localiser le robot, mode d’aspiration et nettoyer de nouveau des pièces, avec des capteurs de batterie, d’état, d’erreur, de bac plein, de nettoyage et de totaux. Le mot de passe local de chaque robot vient du robot lui-même pendant que vous maintenez son bouton « Home », de votre compte iRobot, ou vous le saisissez. Ensuite, les robots sont joints directement, sans le cloud iRobot.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Commande les robots aux adresses que vous saisissez et leur demande leur mot de passe.",
+    "lan:tcp:{discovered}:8883": "Commande les robots trouvés sur le réseau et leur demande leur mot de passe.",
+    "lan:udp:{config.robots.address}:5678": "Demande leur BLID aux robots aux adresses que vous saisissez.",
+    "lan:udp-broadcast:5678": "Trouve les robots sur le réseau et les suit quand leur adresse change.",
+    "network:http": "Se connecte à votre compte iRobot pour lire vos robots et leurs mots de passe locaux, si vous saisissez le compte. N’est pas utilisé pour commander les robots."
+  },
+  "config": {
+    "robots": {
+      "title": "Robots",
+      "description": "Facultatif. Les robots trouvés sur le réseau sont ajoutés dès qu’ils ont un mot de passe. Ajoutez une entrée pour donner à un robot une adresse fixe ou un autre nom, ou pour saisir un BLID et un mot de passe obtenus autrement."
+    },
+    "cloud_email": {
+      "title": "E-mail du compte iRobot",
+      "description": "Facultatif. Nécessaire uniquement pour les robots qui ne donnent pas leur mot de passe quand on maintient leur bouton « Home »."
+    },
+    "cloud_password": {
+      "title": "Mot de passe du compte iRobot"
+    },
+    "cloud_country": {
+      "title": "Pays du compte iRobot",
+      "description": "Le code à deux lettres du pays où le compte a été créé, comme US, GB, DE ou AU."
+    },
+    "discover": {
+      "title": "Trouver les robots sur le réseau",
+      "description": "Interroge le réseau de temps en temps pour trouver les robots iRobot et leurs adresses, et les suivre quand elles changent."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connexion",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Configuration requise",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batterie"
+      },
+      "status": {
+        "name": "État",
+        "state": {
+          "charging": "En charge",
+          "starting": "Démarrage",
+          "cleaning": "Nettoyage",
+          "spot_cleaning": "Nettoyage localisé",
+          "mapping": "Cartographie",
+          "recharging": "Recharge avant de finir",
+          "returning": "Retour à la base",
+          "finishing": "Finalisation",
+          "docking": "Amarrage à la base",
+          "emptying_the_bin": "Vidage du bac",
+          "refilling": "Remplissage",
+          "stuck": "Bloqué",
+          "base_unplugged": "Base débranchée",
+          "paused": "En pause",
+          "stopped": "Arrêté",
+          "cancelled": "Annulé",
+          "completed": "Terminé",
+          "unknown": "Inconnu"
+        }
+      },
+      "error": {
+        "name": "Erreur",
+        "state": {
+          "none": "Aucune erreur",
+          "wheel_problem": "Problème de roue",
+          "brush_stuck": "Brosse bloquée",
+          "stuck": "Bloqué",
+          "bin_problem": "Bac absent ou mal inséré",
+          "bin_full": "Bac plein",
+          "bumper_stuck": "Pare-chocs bloqué",
+          "cliff_sensor": "Problème de capteur de vide",
+          "rebooted": "Redémarré",
+          "bumped": "Choc inattendu",
+          "docking_problem": "Problème d’amarrage",
+          "navigation_problem": "Problème de navigation",
+          "battery_problem": "Problème de batterie ou de charge",
+          "reboot_required": "Redémarrage nécessaire",
+          "vacuum_problem": "Problème d’aspiration",
+          "software_update": "Mise à jour logicielle nécessaire",
+          "mop_problem": "Problème de lavage",
+          "lid_open": "Couvercle ouvert",
+          "timed_out": "Délai dépassé",
+          "other": "Autre erreur"
+        }
+      },
+      "mission_time": {
+        "name": "Durée de nettoyage"
+      },
+      "mission_area": {
+        "name": "Surface nettoyée"
+      },
+      "cleaning_hours": {
+        "name": "Durée totale de nettoyage"
+      },
+      "missions": {
+        "name": "Nettoyages"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Bac plein"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt commande les robots Roomba et Braava sur votre propre réseau avec le BLID et le mot de passe local de chaque robot. Les robots sont trouvés sur le réseau automatiquement. Le mot de passe vient du robot pendant que vous maintenez son bouton « Home », ou de votre compte iRobot. Une seule app peut être connectée localement à un robot à la fois.",
+    "steps": {
+      "0": "Configurez d’abord le robot dans l’app iRobot, sur le même réseau que Runewatt, et posez-le sur sa base.",
+      "1": "Maintenez le bouton « Home » du robot jusqu’à ce qu’il joue un son (environ 2 secondes ; sur certains modèles, le voyant Wi-Fi se met à clignoter).",
+      "2": "Dans les 2 minutes, choisissez Obtenir le mot de passe. Runewatt trouve le robot, lui demande son mot de passe et se connecte.",
+      "3": "Si le robot n’est pas trouvé, ajoutez-le sous Robots avec son adresse et réessayez. Donnez-lui une adresse fixe dans votre routeur.",
+      "4": "Robots qui ne donnent leur mot de passe que via le cloud iRobot : saisissez votre compte iRobot sous E-mail du compte iRobot et Mot de passe du compte iRobot, puis enregistrez."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Obtenir le mot de passe",
+        "description": "Demande son mot de passe à chaque robot qui n’en a pas encore. Maintenez d’abord le bouton « Home » du robot jusqu’à ce qu’il joue un son."
+      },
+      "roomba.read_account": {
+        "title": "Lire le compte iRobot",
+        "description": "Se connecte au compte iRobot enregistré dans les Réglages et lit vos robots et leurs mots de passe locaux. Enregistrer un nouveau compte le fait automatiquement."
+      }
+    }
+  }
+}

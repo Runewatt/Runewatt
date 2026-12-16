@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba ja Braava",
+  "description": "iRobotin Roomba- ja Braava-robotit omassa verkossasi: käynnistä, keskeytä, pysäytä, lähetä kotiin, etsi robotti, imutehon tila ja siivoa huoneet uudelleen, sekä anturit akulle, tilalle, virheelle, täydelle roskasäiliölle, siivoukselle ja kokonaismäärille. Kunkin robotin paikallinen salasana saadaan robotilta itseltään, kun pidät sen ”Home”-painiketta painettuna, iRobot-tililtäsi, tai syötät sen itse. Sen jälkeen robotteihin yhdistetään suoraan, ilman iRobot-pilveä.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Ohjaa syöttämissäsi osoitteissa olevia robotteja ja pyytää niiltä niiden salasanat.",
+    "lan:tcp:{discovered}:8883": "Ohjaa verkosta löytyneitä robotteja ja pyytää niiltä niiden salasanat.",
+    "lan:udp:{config.robots.address}:5678": "Pyytää syöttämissäsi osoitteissa olevilta roboteilta niiden BLID:n.",
+    "lan:udp-broadcast:5678": "Löytää robotit verkosta ja seuraa niitä, kun niiden osoite muuttuu.",
+    "network:http": "Kirjautuu iRobot-tilillesi lukeakseen robottisi ja niiden paikalliset salasanat, jos syötät tilin. Ei käytetä robottien ohjaamiseen."
+  },
+  "config": {
+    "robots": {
+      "title": "Robotit",
+      "description": "Valinnainen. Verkosta löytyneet robotit lisätään, kun niillä on salasana. Lisää merkintä, jos haluat antaa robotille kiinteän osoitteen tai toisen nimen tai syöttää muuta kautta saamasi BLID:n ja salasanan."
+    },
+    "cloud_email": {
+      "title": "iRobot-tilin sähköposti",
+      "description": "Valinnainen. Tarvitaan vain roboteille, jotka eivät anna salasanaansa, kun niiden ”Home”-painiketta pidetään painettuna."
+    },
+    "cloud_password": {
+      "title": "iRobot-tilin salasana"
+    },
+    "cloud_country": {
+      "title": "iRobot-tilin maa",
+      "description": "Sen maan kaksikirjaiminen koodi, jossa tili luotiin, esimerkiksi US, GB, DE tai AU."
+    },
+    "discover": {
+      "title": "Etsi robotteja verkosta",
+      "description": "Kysyy verkosta ajoittain iRobot-robotteja löytääkseen niiden osoitteet ja seuratakseen niitä, kun ne muuttuvat."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Yhteys",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vaatii määritystä",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Akku"
+      },
+      "status": {
+        "name": "Tila",
+        "state": {
+          "charging": "Latautuu",
+          "starting": "Käynnistyy",
+          "cleaning": "Siivoaa",
+          "spot_cleaning": "Pistesiivous",
+          "mapping": "Kartoittaa",
+          "recharging": "Latautuu jatkaakseen",
+          "returning": "Palaa telakkaan",
+          "finishing": "Viimeistelee",
+          "docking": "Telakoituu",
+          "emptying_the_bin": "Tyhjentää säiliötä",
+          "refilling": "Täyttää",
+          "stuck": "Jumissa",
+          "base_unplugged": "Telakka irrotettu verkosta",
+          "paused": "Keskeytetty",
+          "stopped": "Pysäytetty",
+          "cancelled": "Peruttu",
+          "completed": "Valmis",
+          "unknown": "Tuntematon"
+        }
+      },
+      "error": {
+        "name": "Virhe",
+        "state": {
+          "none": "Ei virhettä",
+          "wheel_problem": "Pyöräongelma",
+          "brush_stuck": "Harja jumissa",
+          "stuck": "Jumissa",
+          "bin_problem": "Säiliö puuttuu tai ei ole paikallaan",
+          "bin_full": "Säiliö täynnä",
+          "bumper_stuck": "Puskuri jumissa",
+          "cliff_sensor": "Pudotusanturin ongelma",
+          "rebooted": "Käynnistyi uudelleen",
+          "bumped": "Odottamaton törmäys",
+          "docking_problem": "Telakointiongelma",
+          "navigation_problem": "Navigointiongelma",
+          "battery_problem": "Akku- tai latausongelma",
+          "reboot_required": "Uudelleenkäynnistys tarvitaan",
+          "vacuum_problem": "Imurointiongelma",
+          "software_update": "Ohjelmistopäivitys tarvitaan",
+          "mop_problem": "Moppausongelma",
+          "lid_open": "Kansi auki",
+          "timed_out": "Aikakatkaisu",
+          "other": "Muu virhe"
+        }
+      },
+      "mission_time": {
+        "name": "Siivousaika"
+      },
+      "mission_area": {
+        "name": "Siivottu pinta-ala"
+      },
+      "cleaning_hours": {
+        "name": "Siivousaika yhteensä"
+      },
+      "missions": {
+        "name": "Siivouskerrat"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Säiliö täynnä"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt ohjaa Roomba- ja Braava-robotteja omassa verkossasi kunkin robotin BLID:n ja paikallisen salasanan avulla. Robotit löytyvät verkosta itsestään. Salasana saadaan robotilta, kun pidät sen ”Home”-painiketta painettuna, tai iRobot-tililtäsi. Robottiin voi olla paikallisesti yhdistettynä vain yksi sovellus kerrallaan.",
+    "steps": {
+      "0": "Ota robotti ensin käyttöön iRobot-sovelluksessa samassa verkossa kuin Runewatt ja aseta se telakkaansa.",
+      "1": "Pidä robotin ”Home”-painiketta painettuna, kunnes se soittaa äänen (noin 2 sekuntia; joissakin malleissa Wi-Fi-valo alkaa vilkkua).",
+      "2": "Valitse 2 minuutin kuluessa Hae salasana. Runewatt löytää robotin, pyytää siltä salasanan ja yhdistää.",
+      "3": "Jos robottia ei löydy, lisää se osoitteineen kohtaan Robotit ja yritä uudelleen. Anna sille kiinteä osoite reitittimessäsi.",
+      "4": "Robotit, jotka antavat salasanansa vain iRobot-pilven kautta: syötä iRobot-tilisi kohtiin iRobot-tilin sähköposti ja iRobot-tilin salasana ja tallenna."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Hae salasana",
+        "description": "Pyytää salasanaa jokaiselta robotilta, jolla sitä ei vielä ole. Pidä ensin robotin ”Home”-painiketta painettuna, kunnes se soittaa äänen."
+      },
+      "roomba.read_account": {
+        "title": "Lue iRobot-tili",
+        "description": "Kirjautuu Asetuksiin tallennetulle iRobot-tilille ja lukee robottisi ja niiden paikalliset salasanat. Uuden tilin tallentaminen tekee tämän itsestään."
+      }
+    }
+  }
+}

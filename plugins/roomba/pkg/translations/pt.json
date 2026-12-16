@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba e Braava",
+  "description": "Robôs Roomba e Braava da iRobot, controlados na sua própria rede: iniciar, pausar, parar, mandar para a base, localizar o robô, modo de sucção e limpar cômodos de novo, com sensores de bateria, status, erro, compartimento cheio, limpeza e totais. A senha local de cada robô vem do próprio robô enquanto você segura o botão “Home”, da sua conta iRobot, ou você a digita. Depois disso, os robôs são acessados diretamente, sem a nuvem da iRobot.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Controla os robôs nos endereços que você digita e pede as senhas deles.",
+    "lan:tcp:{discovered}:8883": "Controla os robôs encontrados na rede e pede as senhas deles.",
+    "lan:udp:{config.robots.address}:5678": "Pede o BLID aos robôs nos endereços que você digita.",
+    "lan:udp-broadcast:5678": "Encontra os robôs na rede e os acompanha quando o endereço muda.",
+    "network:http": "Entra na sua conta iRobot para ler seus robôs e as senhas locais deles, se você informar a conta. Não é usado para controlar os robôs."
+  },
+  "config": {
+    "robots": {
+      "title": "Robôs",
+      "description": "Opcional. Os robôs encontrados na rede são adicionados assim que têm senha. Adicione uma entrada para dar a um robô um endereço fixo ou outro nome, ou para digitar um BLID e uma senha que você obteve de outra forma."
+    },
+    "cloud_email": {
+      "title": "E-mail da conta iRobot",
+      "description": "Opcional. Só é necessário para robôs que não dão a senha quando o botão “Home” é mantido pressionado."
+    },
+    "cloud_password": {
+      "title": "Senha da conta iRobot"
+    },
+    "cloud_country": {
+      "title": "País da conta iRobot",
+      "description": "O código de duas letras do país em que a conta foi criada, como US, GB, DE ou AU."
+    },
+    "discover": {
+      "title": "Encontrar robôs na rede",
+      "description": "Pergunta à rede de vez em quando por robôs iRobot, para encontrar os endereços e acompanhá-los quando mudam."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Conexão",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Precisa de configuração",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Bateria"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "charging": "Carregando",
+          "starting": "Iniciando",
+          "cleaning": "Limpando",
+          "spot_cleaning": "Limpeza localizada",
+          "mapping": "Mapeando",
+          "recharging": "Recarregando para terminar",
+          "returning": "Voltando para a base",
+          "finishing": "Finalizando",
+          "docking": "Encaixando na base",
+          "emptying_the_bin": "Esvaziando o compartimento",
+          "refilling": "Reabastecendo",
+          "stuck": "Preso",
+          "base_unplugged": "Base desconectada da tomada",
+          "paused": "Pausado",
+          "stopped": "Parado",
+          "cancelled": "Cancelado",
+          "completed": "Concluído",
+          "unknown": "Desconhecido"
+        }
+      },
+      "error": {
+        "name": "Erro",
+        "state": {
+          "none": "Nenhum erro",
+          "wheel_problem": "Problema nas rodas",
+          "brush_stuck": "Escova presa",
+          "stuck": "Preso",
+          "bin_problem": "Compartimento ausente ou mal encaixado",
+          "bin_full": "Compartimento cheio",
+          "bumper_stuck": "Para-choque preso",
+          "cliff_sensor": "Problema no sensor de desnível",
+          "rebooted": "Reiniciado",
+          "bumped": "Batida inesperada",
+          "docking_problem": "Problema ao encaixar na base",
+          "navigation_problem": "Problema de navegação",
+          "battery_problem": "Problema de bateria ou carregamento",
+          "reboot_required": "Precisa reiniciar",
+          "vacuum_problem": "Problema de aspiração",
+          "software_update": "Precisa atualizar o software",
+          "mop_problem": "Problema ao passar pano",
+          "lid_open": "Tampa aberta",
+          "timed_out": "Tempo esgotado",
+          "other": "Outro erro"
+        }
+      },
+      "mission_time": {
+        "name": "Tempo de limpeza"
+      },
+      "mission_area": {
+        "name": "Área limpa"
+      },
+      "cleaning_hours": {
+        "name": "Tempo total de limpeza"
+      },
+      "missions": {
+        "name": "Limpezas"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Compartimento cheio"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "O Runewatt controla robôs Roomba e Braava na sua própria rede com o BLID e a senha local de cada robô. Os robôs são encontrados na rede automaticamente. A senha vem do robô enquanto você segura o botão “Home”, ou da sua conta iRobot. Só um app por vez pode estar conectado localmente a um robô.",
+    "steps": {
+      "0": "Configure o robô primeiro no app iRobot, na mesma rede que o Runewatt, e coloque-o na base.",
+      "1": "Segure o botão “Home” do robô até ele tocar um som (cerca de 2 segundos; em alguns modelos a luz de Wi-Fi começa a piscar).",
+      "2": "Em até 2 minutos, escolha Obter senha. O Runewatt encontra o robô, pede a senha dele e se conecta.",
+      "3": "Se o robô não for encontrado, adicione-o em Robôs com o endereço e tente de novo. Dê a ele um endereço fixo no seu roteador.",
+      "4": "Robôs que só dão a senha pela nuvem da iRobot: informe sua conta iRobot em E-mail da conta iRobot e Senha da conta iRobot, e salve."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Obter senha",
+        "description": "Pede a senha a cada robô que ainda não tem uma. Antes, segure o botão “Home” do robô até ele tocar um som."
+      },
+      "roomba.read_account": {
+        "title": "Ler conta iRobot",
+        "description": "Entra na conta iRobot salva nas Configurações e lê seus robôs e as senhas locais deles. Salvar uma conta nova faz isso automaticamente."
+      }
+    }
+  }
+}

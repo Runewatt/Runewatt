@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba と Braava",
+  "description": "iRobot の Roomba と Braava を自分のネットワーク内で操作します。開始、一時停止、停止、ドックへの帰還、ロボットの呼び出し、吸引モード、部屋の再清掃ができ、バッテリー、状態、エラー、ダスト容器の満杯、清掃、累計のセンサーがあります。各ロボットのローカルパスワードは、「Home」ボタンを長押ししている間にロボット自身から、または iRobot アカウントから取得するか、自分で入力します。その後は iRobot クラウドを使わずにロボットへ直接接続します。",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "入力したアドレスのロボットを操作し、パスワードを問い合わせます。",
+    "lan:tcp:{discovered}:8883": "ネットワークで見つかったロボットを操作し、パスワードを問い合わせます。",
+    "lan:udp:{config.robots.address}:5678": "入力したアドレスのロボットに BLID を問い合わせます。",
+    "lan:udp-broadcast:5678": "ネットワーク上のロボットを見つけ、アドレスが変わったときに追跡します。",
+    "network:http": "アカウントを入力した場合、iRobot アカウントにサインインしてロボットとそのローカルパスワードを読み取ります。ロボットの操作には使いません。"
+  },
+  "config": {
+    "robots": {
+      "title": "ロボット",
+      "description": "任意。ネットワークで見つかったロボットは、パスワードを取得した時点で追加されます。ロボットに固定アドレスや別の名前を付けたり、別の方法で入手した BLID とパスワードを入力したりするには、項目を追加します。"
+    },
+    "cloud_email": {
+      "title": "iRobot アカウントのメールアドレス",
+      "description": "任意。「Home」ボタンを長押ししてもパスワードを返さないロボットにのみ必要です。"
+    },
+    "cloud_password": {
+      "title": "iRobot アカウントのパスワード"
+    },
+    "cloud_country": {
+      "title": "iRobot アカウントの国",
+      "description": "アカウントを作成した国の 2 文字のコード（US、GB、DE、AU など）。"
+    },
+    "discover": {
+      "title": "ネットワーク上のロボットを探す",
+      "description": "ときどきネットワークに iRobot のロボットを問い合わせ、アドレスを見つけて、変わったときに追跡します。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "接続",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "設定が必要",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "バッテリー"
+      },
+      "status": {
+        "name": "状態",
+        "state": {
+          "charging": "充電中",
+          "starting": "開始中",
+          "cleaning": "清掃中",
+          "spot_cleaning": "スポット清掃中",
+          "mapping": "マッピング中",
+          "recharging": "続きのために充電中",
+          "returning": "ドックに帰還中",
+          "finishing": "仕上げ中",
+          "docking": "ドッキング中",
+          "emptying_the_bin": "ゴミを排出中",
+          "refilling": "補充中",
+          "stuck": "動けない",
+          "base_unplugged": "ドックの電源が抜けている",
+          "paused": "一時停止中",
+          "stopped": "停止",
+          "cancelled": "キャンセル",
+          "completed": "完了",
+          "unknown": "不明"
+        }
+      },
+      "error": {
+        "name": "エラー",
+        "state": {
+          "none": "エラーなし",
+          "wheel_problem": "車輪の問題",
+          "brush_stuck": "ブラシの詰まり",
+          "stuck": "動けない",
+          "bin_problem": "ダスト容器がないか正しく装着されていない",
+          "bin_full": "ダスト容器が満杯",
+          "bumper_stuck": "バンパーの引っかかり",
+          "cliff_sensor": "段差センサーの問題",
+          "rebooted": "再起動した",
+          "bumped": "予期しない衝突",
+          "docking_problem": "ドッキングの問題",
+          "navigation_problem": "ナビゲーションの問題",
+          "battery_problem": "バッテリーまたは充電の問題",
+          "reboot_required": "再起動が必要",
+          "vacuum_problem": "吸引の問題",
+          "software_update": "ソフトウェア更新が必要",
+          "mop_problem": "床拭きの問題",
+          "lid_open": "カバーが開いている",
+          "timed_out": "タイムアウト",
+          "other": "その他のエラー"
+        }
+      },
+      "mission_time": {
+        "name": "清掃時間"
+      },
+      "mission_area": {
+        "name": "清掃面積"
+      },
+      "cleaning_hours": {
+        "name": "累計清掃時間"
+      },
+      "missions": {
+        "name": "清掃回数"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "ダスト容器が満杯"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt は、各ロボットの BLID とローカルパスワードを使って、自分のネットワーク内の Roomba と Braava を操作します。ロボットはネットワーク上で自動的に見つかります。パスワードは、「Home」ボタンを長押ししている間にロボットから、または iRobot アカウントから取得します。1 台のロボットにローカル接続できるアプリは一度に 1 つだけです。",
+    "steps": {
+      "0": "まず iRobot アプリで、Runewatt と同じネットワークにロボットを設定し、ドックに置きます。",
+      "1": "ロボットの「Home」ボタンを音が鳴るまで長押しします（約 2 秒。一部のモデルでは Wi-Fi ランプが点滅し始めます）。",
+      "2": "2 分以内に「パスワードを取得」を選びます。Runewatt がロボットを見つけてパスワードを問い合わせ、接続します。",
+      "3": "ロボットが見つからない場合は、「ロボット」にアドレスと一緒に追加してもう一度試します。ルーターでロボットに固定アドレスを割り当ててください。",
+      "4": "iRobot クラウド経由でしかパスワードを返さないロボットの場合は、「iRobot アカウントのメールアドレス」と「iRobot アカウントのパスワード」に iRobot アカウントを入力して保存します。"
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "パスワードを取得",
+        "description": "まだパスワードがない各ロボットにパスワードを問い合わせます。先にロボットの「Home」ボタンを音が鳴るまで長押ししてください。"
+      },
+      "roomba.read_account": {
+        "title": "iRobot アカウントを読み取る",
+        "description": "設定に保存された iRobot アカウントにサインインし、ロボットとそのローカルパスワードを読み取ります。新しいアカウントを保存すると自動的に行われます。"
+      }
+    }
+  }
+}

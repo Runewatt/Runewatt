@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "내 네트워크에서 제어하는 Roborock 로봇 청소기입니다. 시작, 일시 정지, 정지, 도크로 복귀, 로봇 찾기, 흡입력, 방별 청소를 지원하며 배터리, 상태, 오류, 소모품 마모(필터, 메인 브러시, 사이드 브러시, 센서), 마지막 청소 센서를 제공합니다. 각 로봇의 로컬 키는 Roborock이 이메일로 보내는 코드로 Roborock 계정에서 가져오거나 직접 입력합니다. 그 후에는 로봇에 직접 연결하며, 로봇 목록을 새로 고치거나 로봇이 키를 더 이상 받아들이지 않을 때만 클라우드에 다시 요청합니다.",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "입력한 주소의 로봇을 제어합니다.",
+    "lan:tcp:{discovered}:58867": "네트워크에서 알림으로 찾은 로봇을 제어합니다.",
+    "lan:udp-bind:58866": "Roborock 로봇이 브로드캐스트하는 알림을 수신해 로봇을 찾고, 주소가 바뀌면 따라갑니다.",
+    "lan:udp-broadcast:58866": "로봇의 알림이 통과하도록 가끔 브로드캐스트를 보냅니다.",
+    "network:http": "Roborock이 이메일로 보내는 코드로 Roborock 계정에 로그인하고 로봇, 로봇의 로컬 키, 방 이름을 읽습니다. 로봇 제어에는 사용하지 않습니다."
+  },
+  "config": {
+    "email": {
+      "title": "Roborock 계정 이메일",
+      "description": "Roborock 앱에 로그인할 때 쓰는 이메일 주소입니다. 로봇을 직접 추가만 하려면 비워 두세요."
+    },
+    "code": {
+      "title": "이메일로 받은 코드",
+      "description": "코드 보내기를 선택한 다음 Roborock이 이메일로 보내는 코드를 입력하고 저장하세요. 각 코드는 한 번만 사용됩니다."
+    },
+    "devices": {
+      "title": "로봇",
+      "description": "선택 사항입니다. Roborock 계정의 로봇은 자동으로 추가됩니다. 로봇에 고정 주소나 다른 이름을 지정하거나, 다른 방법으로 얻은 로컬 키로 로봇을 추가하려면 항목을 추가하세요."
+    },
+    "discover": {
+      "title": "네트워크에서 로봇 찾기",
+      "description": "Roborock 로봇이 브로드캐스트하는 알림을 수신해 주소를 찾고, 주소가 바뀌면 따라갑니다."
+    },
+    "poll_seconds": {
+      "title": "새로 고침(초)",
+      "description": "각 로봇의 상태를 읽는 빈도입니다. 마모와 방 목록은 10분마다 읽습니다."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "연결",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "설정 필요",
+          "needs_pairing": "코드 대기 중",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "배터리"
+      },
+      "status": {
+        "name": "상태",
+        "state": {
+          "starting": "시작 중",
+          "charger_disconnected": "충전기 분리됨",
+          "idle": "대기 중",
+          "remote_control": "원격 제어",
+          "cleaning": "청소 중",
+          "returning_home": "도크로 복귀 중",
+          "manual_mode": "수동 모드",
+          "charging": "충전 중",
+          "charging_problem": "충전 문제",
+          "paused": "일시 정지됨",
+          "spot_cleaning": "부분 청소",
+          "error": "오류",
+          "shutting_down": "종료 중",
+          "updating": "업데이트 중",
+          "docking": "도킹 중",
+          "going_to_target": "목표 지점으로 이동 중",
+          "zoned_cleaning": "구역 청소",
+          "segment_cleaning": "방 청소",
+          "emptying_the_bin": "먼지통 비우는 중",
+          "washing_the_mop": "걸레 세척 중",
+          "going_to_wash_the_mop": "걸레 세척하러 이동 중",
+          "in_call": "통화 중",
+          "mapping": "맵 생성 중",
+          "charging_complete": "충전 완료",
+          "offline": "오프라인",
+          "locked": "잠김",
+          "drying": "걸레 건조 중",
+          "mopping": "물걸레 청소 중",
+          "unknown": "알 수 없음"
+        }
+      },
+      "error": {
+        "name": "오류",
+        "state": {
+          "none": "오류 없음",
+          "lidar_blocked": "레이저 센서 가려짐",
+          "bumper_stuck": "범퍼 걸림",
+          "wheels_suspended": "바퀴 들림",
+          "cliff_sensor_error": "낙하 방지 센서 문제",
+          "main_brush_jammed": "메인 브러시 걸림",
+          "side_brush_jammed": "사이드 브러시 걸림",
+          "wheels_jammed": "바퀴 걸림",
+          "robot_trapped": "로봇 갇힘",
+          "no_dustbin": "먼지통 없음",
+          "filter_blocked": "필터 막힘 또는 젖음",
+          "compass_error": "자석 띠 감지됨",
+          "low_battery": "배터리 부족",
+          "charging_error": "충전 문제",
+          "battery_error": "배터리 문제",
+          "wall_sensor_dirty": "벽 센서 오염",
+          "robot_tilted": "로봇 기울어짐",
+          "side_brush_error": "사이드 브러시 문제",
+          "fan_error": "팬 문제",
+          "dock_unpowered": "도크에 전원 없음",
+          "optical_flow_sensor_dirt": "바닥 센서 오염",
+          "vertical_bumper_pressed": "상단 범퍼 눌림",
+          "dock_locator_error": "도크를 찾을 수 없음",
+          "return_to_dock_fail": "도크로 복귀하지 못함",
+          "nogo_zone_detected": "금지 구역 안에 있음",
+          "camera_error": "카메라 문제",
+          "vibrarise_jammed": "걸레 리프트 걸림",
+          "robot_on_carpet": "로봇이 카펫 위에 있음",
+          "cannot_cross_carpet": "카펫을 넘을 수 없음",
+          "internal_error": "내부 오류",
+          "auto_empty_dock_error": "자동 비움 도크 문제",
+          "mop_roller_jammed": "걸레 걸림",
+          "clean_water_tank": "깨끗한 물탱크 비었거나 없음",
+          "dirty_water_tank": "오수 탱크 가득 찼거나 없음",
+          "dock_water_filter": "도크 정수 필터 또는 탱크 문제",
+          "water_supply_error": "급수 문제",
+          "temperature_protection": "청소하기에 너무 덥거나 추움",
+          "other": "기타 오류"
+        }
+      },
+      "cleaning_area": {
+        "name": "청소 면적"
+      },
+      "cleaning_time": {
+        "name": "청소 시간"
+      },
+      "main_brush": {
+        "name": "메인 브러시 남은 수명"
+      },
+      "side_brush": {
+        "name": "사이드 브러시 남은 수명"
+      },
+      "filter": {
+        "name": "필터 남은 수명"
+      },
+      "sensors": {
+        "name": "센서 청소까지 남은 시간"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt는 각 로봇의 로컬 키로 내 네트워크에서 Roborock 로봇을 제어합니다. 키를 얻는 가장 쉬운 방법은 Roborock이 이메일로 보내는 코드로 여기서 Roborock 계정에 로그인하는 것입니다. 그러면 로봇, 로봇의 키, 방 이름을 대신 읽어 옵니다. 다른 방법으로 얻은 키로 로봇을 직접 추가할 수도 있습니다. 새로운 B01 또는 A01 프로토콜을 사용하는 로봇은 아직 지원하지 않습니다.",
+    "steps": {
+      "0": "먼저 Roborock 앱에서 로봇을 설정하고 Runewatt를 로봇과 같은 네트워크에 두세요.",
+      "1": "Roborock 계정의 이메일 주소를 입력하고 저장한 다음 코드 보내기를 선택하세요.",
+      "2": "Roborock이 이메일로 코드를 보냅니다. 이메일로 받은 코드에 입력하고 저장하세요. Runewatt가 그 코드로 로그인하고 로봇 목록을 보여 줍니다.",
+      "3": "로봇은 네트워크에서 알림으로 찾습니다. 찾지 못한 로봇은 연결 상태에 표시되는 기기 ID와 주소로 로봇에 추가하고, 라우터에서 고정 주소를 지정하세요.",
+      "4": "계정 없이 사용하려면 각 로봇을 이름, 기기 ID, 주소, 로컬 키와 함께 로봇에 추가하세요."
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "코드 보내기",
+        "description": "설정에 저장한 계정 이메일로 Roborock이 로그인 코드를 보냅니다."
+      },
+      "roborock.sign_in": {
+        "title": "로그인",
+        "description": "설정에 저장한 이메일로 받은 코드로 로그인하고 로봇과 로봇의 로컬 키를 읽습니다. 새 코드를 저장하면 자동으로 이루어집니다."
+      },
+      "roborock.refresh_devices": {
+        "title": "로봇 새로 고침",
+        "description": "Roborock 계정에서 로봇, 로봇의 로컬 키, 방 이름을 다시 읽습니다."
+      }
+    }
+  }
+}

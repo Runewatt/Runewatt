@@ -1,0 +1,187 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.roborock",
+  "name": "Roborock",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": ["runewatt:lan@0.1.0", "runewatt:udp@0.1.0"],
+  "description": "Roborock robot vacuums, controlled on your own network: start, pause, stop, send home, find the robot, suction level and room cleaning, with battery, status, error, consumable wear (filter, main brush, side brush, sensors) and last-clean sensors. Each robot's local key comes from your Roborock account through a code Roborock emails you, or you enter it yourself. After that the robots are reached directly, and the cloud is only asked again when you refresh the robot list or a robot stops accepting its key.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["roborock"],
+  "entity_domains": ["vacuum", "sensor"],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.devices.address}:58867",
+      "reason": "Controls the robots at the addresses you entered."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:58867",
+      "reason": "Controls the robots found on the network by what they announce."
+    },
+    {
+      "capability": "lan:udp-bind:58866",
+      "reason": "Listens for the announcements Roborock robots broadcast, to find them and follow them when their address changes."
+    },
+    {
+      "capability": "lan:udp-broadcast:58866",
+      "reason": "Broadcasts now and then so the robots' announcements are let through."
+    },
+    {
+      "capability": "network:http",
+      "reason": "Signs in to your Roborock account with the code Roborock emails you, and reads your robots, their local keys and your room names. Not used to control the robots.",
+      "optional": true
+    }
+  ],
+  "network": {
+    "allow": [
+      "usiot.roborock.com",
+      "euiot.roborock.com",
+      "cniot.roborock.com",
+      "ruiot.roborock.com",
+      "api-us.roborock.com",
+      "api-eu.roborock.com",
+      "api-cn.roborock.com",
+      "api-ru.roborock.com"
+    ]
+  },
+  "discovery": {
+    "host": [
+      { "hostname": "roborock-vacuum-*" },
+      { "maker": "Beijing Roborock*" }
+    ]
+  },
+  "setup": {
+    "instructions": "Runewatt controls Roborock robots on your own network with each robot's local key. The easiest way to get the keys is to sign in to your Roborock account here with a code Roborock emails you: your robots, their keys and your room names are then read for you. You can also add robots by hand with keys you got another way. Robots that use the newer B01 or A01 protocols aren't supported yet.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "roborock.test_connection",
+    "steps": [
+      "Set up your robots in the Roborock app first and put Runewatt on the same network as them.",
+      "Enter the email address of your Roborock account and save, then choose Send code.",
+      "Roborock emails you a code. Enter it under Emailed code and save: Runewatt signs in with it and lists your robots.",
+      "The robots are found on the network by what they announce. If one isn't, add it under Robots with its device id and address, which the connection status names, and give it a fixed address in your router.",
+      "To skip the account, add each robot under Robots with its name, device id, address and local key."
+    ],
+    "help_fields": ["code", "devices"],
+    "actions": [
+      {
+        "service": "roborock.send_code",
+        "title": "Send code",
+        "description": "Roborock emails a sign-in code to the account email saved in Settings."
+      },
+      {
+        "service": "roborock.sign_in",
+        "title": "Sign in",
+        "description": "Signs in with the emailed code saved in Settings and reads your robots and their local keys. Saving a new code does this by itself."
+      },
+      {
+        "service": "roborock.refresh_devices",
+        "title": "Refresh robots",
+        "description": "Reads your robots, their local keys and room names from the Roborock account again."
+      }
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "email": {
+        "type": "string",
+        "title": "Roborock account email",
+        "maxLength": 254,
+        "description": "The email address you sign in to the Roborock app with. Leave it empty to add robots by hand only."
+      },
+      "code": {
+        "type": "string",
+        "title": "Emailed code",
+        "format": "password",
+        "maxLength": 16,
+        "description": "Choose Send code, then enter the code Roborock emails you and save. Each code is used once."
+      },
+      "devices": {
+        "type": "array",
+        "title": "Robots",
+        "maxItems": 16,
+        "description": "Optional. Robots from your Roborock account are added by themselves. Add an entry to give one a fixed address or another name, or to add a robot with a local key you got another way.",
+        "items": {
+          "type": "object",
+          "title": "Robot",
+          "additionalProperties": false,
+          "required": ["name", "device_id"],
+          "properties": {
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "device_id": {
+              "type": "string",
+              "title": "Device id",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The robot's device id (duid), as the connection status or the Roborock account names it."
+            },
+            "address": {
+              "type": "string",
+              "title": "Address (optional while finding robots is on)",
+              "maxLength": 255,
+              "description": "The robot's IP address. Left empty, the address the robot announces is used."
+            },
+            "local_key": {
+              "type": "string",
+              "title": "Local key",
+              "format": "password",
+              "maxLength": 64,
+              "description": "16 characters. Can be left empty when you sign in to the Roborock account."
+            }
+          }
+        }
+      },
+      "discover": {
+        "type": "boolean",
+        "title": "Find robots on the network",
+        "default": true,
+        "description": "Listens for the announcements Roborock robots broadcast, to find their addresses and follow them when they change."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "title": "Refresh every (seconds)",
+        "default": 15,
+        "minimum": 5,
+        "maximum": 300,
+        "description": "How often each robot's status is read. Wear and the room list are read every 10 minutes."
+      }
+    }
+  },
+  "translations": {
+    "en": "translations/en.json",
+    "cs": "translations/cs.json",
+    "da": "translations/da.json",
+    "de": "translations/de.json",
+    "el": "translations/el.json",
+    "es": "translations/es.json",
+    "fi": "translations/fi.json",
+    "fr": "translations/fr.json",
+    "it": "translations/it.json",
+    "ja": "translations/ja.json",
+    "ko": "translations/ko.json",
+    "nb": "translations/nb.json",
+    "nl": "translations/nl.json",
+    "pl": "translations/pl.json",
+    "pt-PT": "translations/pt-PT.json",
+    "pt": "translations/pt.json",
+    "sv": "translations/sv.json",
+    "tr": "translations/tr.json",
+    "uk": "translations/uk.json",
+    "zh-Hans": "translations/zh-Hans.json",
+    "zh-Hant": "translations/zh-Hant.json"
+  },
+  "keywords": ["Roborock", "robot vacuum", "vacuum", "mop", "S7", "S8", "Q5", "Q7", "Qrevo", "Saros", "local"],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 256
+  }
+}

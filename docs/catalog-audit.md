@@ -98,8 +98,16 @@ requests, push through the bridge's callback when the listen permission is allow
 August / Yale Access and Schlage through their unofficial cloud APIs, with lock, unlock (and
 unlatch for Nuki), jammed, battery, door and named activity in the logbook. Unlocking stays a
 sensitive action with an optional unlock code. Native unit tests and harness tests against a
-fake bridge and fake clouds: 98 integrations and two themes. Real bridges, accounts and locks
+fake bridge and fake clouds. Real bridges, accounts and locks
 remain untested.
+
+Robot vacuums follow: Roborock robots over the local protocol (TCP 58867, "1.0" and L01
+framing with the local key, which the plugin reads from the Roborock account after an emailed
+code, or which is entered by hand), and iRobot Roomba and Braava robots over local MQTT on TLS
+8883 (the password read from the robot while its Home button is held, or from the iRobot
+account), with controls, suction, room cleaning, battery, status and error sensors, native
+unit tests and harness tests against fake robots and clouds: 100 integrations and two themes.
+Real robots and the live clouds remain untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -206,7 +214,9 @@ providers share a test module; the preview module tests only status/contract beh
 | [redfish](../plugins/redfish/src/lib.rs) | [redfish](../crates/runewatt-plugin-harness/tests/plugins/redfish.rs) | Included |
 | [reolink](../plugins/reolink/src/lib.rs) | [reolink](../crates/runewatt-plugin-harness/tests/plugins/reolink.rs) | Included |
 | [rest](../plugins/rest/src/lib.rs) | [rest](../crates/runewatt-plugin-harness/tests/plugins/rest.rs) | Included |
+| [roborock](../plugins/roborock/src/lib.rs) | [roborock](../crates/runewatt-plugin-harness/tests/plugins/roborock.rs) | Included; real robot verification outstanding |
 | [roku](../plugins/roku/src/lib.rs) | [roku](../crates/runewatt-plugin-harness/tests/plugins/roku.rs) | Included |
+| [roomba](../plugins/roomba/src/lib.rs) | [roomba](../crates/runewatt-plugin-harness/tests/plugins/roomba.rs) | Included; real robot verification outstanding |
 | [rtsp-camera](../plugins/rtsp-camera/src/lib.rs) | [rtsp_camera](../crates/runewatt-plugin-harness/tests/plugins/rtsp_camera.rs) | Included |
 | [samsung-smartthings](../plugins/samsung-smartthings/src/lib.rs) | [smartthings](../crates/runewatt-plugin-harness/tests/plugins/smartthings.rs) | Included |
 | [samsung-tv](../plugins/samsung-tv/src/lib.rs) | [samsung_tv](../crates/runewatt-plugin-harness/tests/plugins/samsung_tv.rs) | Included |

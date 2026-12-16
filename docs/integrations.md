@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 98 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 100 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -119,6 +119,8 @@ and where the prototype stands. Status as of 2026-11-29.
 | 79 | Nuki smart locks and Openers | `nuki` | **functional** (unit + 10 harness tests) | LAN HTTP to each Nuki Bridge (port 8080) with the hashed token (`ts`, `rnr`, `hash`): `/info`, `/list`, `/lockAction` with `nowait=1`, `/callback/add`, `/callback/list`, `/callback/remove`; push through the bridge's HTTP callback to an optional `lan:listen` port, `/list` polling otherwise; discovery through `api.nuki.io/discover/bridges` and Runewatt's network scan | needs `runewatt:lan` |
 | 80 | August / Yale Access smart locks | `august` | **functional, unofficial cloud** (unit + 10 harness tests) | internet HTTPS: the August app API (`api-production.august.com`): `POST /session`, `/validation/{email,phone}` and `/validate/...` for the one-time code, `/users/locks/mine`, `/locks/{id}`, `/houses/{id}/activities`, `PUT /remoteoperate/{id}/lock\|unlock`; polled | **core contract only** |
 | 81 | Schlage Wi-Fi locks (Encode, Encode Plus, Encode Lever) | `schlage` | **functional, unofficial cloud** (unit + 10 harness tests) | internet HTTPS: Amazon Cognito `USER_SRP_AUTH` and refresh in us-west-2, then the Schlage app API (`api.allegion.yonomi.cloud/v1`): `devices?archetype=lock`, `devices/{id}/logs`, `devices/{id}/storage/accesscode` (names only), `PUT devices/{id}` or the bridge's `changelockstate` command; polled | **core contract only** |
+| 82 | Roborock robot vacuums | `roborock` | **functional** (unit + 7 harness tests) | LAN TCP 58867, "1.0" framing (AES-128-ECB, md5-derived key) and "L01" framing (AES-GCM, sha256 key, hello nonces), CRC32 per message; JSON-RPC in data point 101/102 (`get_status`, `get_consumable`, `get_room_mapping`, `app_start`, `app_segment_clean`, `set_custom_mode`...); UDP 58866 announcements; optional internet HTTPS account sign-in with an emailed code (`*iot.roborock.com`, Hawk-signed `api-*.roborock.com`) for local keys and room names | needs `runewatt:lan` |
+| 83 | iRobot Roomba and Braava | `roomba` | **functional** (unit + 7 harness tests) | LAN MQTT 3.1.1 over TLS 8883 (BLID and local password; `$aws/things/<blid>/shadow/update` reports, `cmd` and `delta` topics); UDP 5678 `irobotmcs` discovery; password from the robot in pairing mode (TLS 8883 magic packet) or the optional internet HTTPS iRobot account (`disc-prod.iot.irobotapi.com`, Gigya `accounts.login`, `v2/login`) | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2594,6 +2596,72 @@ enter the account's username and password.
   and unlock sent once, a lock behind a bridge, an offline lock, a cloud that stops
   answering, the unlock code). **Not yet tried with a real account or lock.** Not yet:
   door sensors, auto-lock and keypad settings.
+## 82. Roborock (`roborock`): functional
+
+- **Transport:** Roborock's local protocol on LAN TCP 58867. The "1.0" framing encrypts each
+  payload with AES-128-ECB under md5 of a scrambled timestamp, the device's local key and a
+  salt; the newer "L01" framing uses AES-GCM keyed by sha256, with nonces swapped in a hello
+  handshake. Every message ends in a CRC32. The plugin tries 1.0 first and falls back to L01.
+  Commands are JSON-RPC in data point 101, answered in 102; robots also push status changes.
+  Robots announce themselves on UDP 58866 (an AES-ECB encrypted JSON with duid and address).
+- **Setup:** the local key is read from the Roborock account: the region lookup, an emailed
+  one-time code (`roborock.send_code`, then `roborock.sign_in` with the code), and the home's
+  devices with their local keys and room names over Hawk-signed requests. The session is
+  kept; a refused key reads the account again at most every 30 minutes. Without the account,
+  robots are entered as a list of objects (name, device id, address, local key); the README
+  says where the key can be found.
+- **Control is local only.** There is no cloud fallback: Roborock's cloud control is MQTT on
+  the internet, which a plugin can't reach.
+- **Entities:** per robot, a `vacuum` (`cleaning`, `docked`, `returning`, `idle`, `paused`,
+  `error`; `fan_speed` from `set_custom_mode` codes `quiet`, `balanced`, `turbo`, `max`,
+  `max_plus`; `segments` from `get_room_mapping`), battery, status and error enum sensors
+  (the robot's number kept in a `code` attribute), cleaning area and time, and main brush, side
+  brush, filter and sensor life left (%, with `hours_used`). A `connection` status sensor.
+- **Services:** `start` (resumes a paused room or zone clean), `pause`, `stop`,
+  `return_to_base`, `locate`, `clean_spot`, `set_fan_speed`, and `clean_area` through
+  `app_segment_clean`, refused when the room list changed since the areas were assigned.
+  `roborock.send_code`, `sign_in`, `refresh_devices` and `test_connection` are the Setup
+  panel's buttons.
+- **Verification:** native unit tests of both framings, the CRC, the discovery decoder, the
+  account signing and the status codes; harness tests against a fake robot and a fake
+  Roborock cloud (both framings, a wrong local key, robot errors and missing methods, a robot
+  going offline, the emailed-code sign-in, a wrong or expired code, a robot added again with
+  a new key). **Not yet tried with a real robot or the live Roborock cloud.** Not yet: maps,
+  B01 and A01 robots.
+
+## 83. iRobot Roomba and Braava (`roomba`): functional
+
+- **Transport:** MQTT 3.1.1 over TLS on LAN port 8883, with the robot's BLID as client id and
+  user name and its local password. Robots use self-signed certificates, so the first one
+  seen is pinned. The robot reports its state on `$aws/things/<blid>/shadow/update`
+  (`state.reported`, merged object by object; QoS 1 messages are acknowledged); commands go
+  to `cmd` and settings to `delta`. A quiet connection gets PINGREQ after 30 seconds.
+  Discovery broadcasts `irobotmcs` on UDP 5678 (robots entered by address are asked
+  directly), and robots answer with their BLID, name, model and firmware.
+- **Password:** with the robot on its dock and its Home button held until it plays a tone,
+  `roomba.get_password` asks it over TLS 8883 for the password. Models that only give it
+  through the cloud say so, and then the iRobot account is used: endpoint discovery, a Gigya
+  `accounts.login`, and iRobot's `v2/login`, which lists the robots with their passwords.
+  Saving an account reads it by itself; a refused password reads it again at most every 30
+  minutes. BLID and password can also be entered by hand.
+- **Entities:** per robot, a `vacuum` (`cleaning`, `docked`, `returning`, `idle`, `paused`,
+  `error`; `fan_speed` `automatic`, `eco`, `performance` from `carpetBoost` and `vacHigh`
+  where the robot reports them; `segments` once rooms are known), battery, status and error
+  enum sensors, a bin full binary sensor, mission time and area, lifetime cleaning hours and
+  missions. A `connection` status sensor. Roombas report no consumable wear locally, so there
+  are no filter or brush sensors.
+- **Services:** `start` (resumes when paused), `pause`, `stop`, `return_to_base` (a cleaning
+  robot is paused first, then sent to dock), `locate` (`find`), `set_fan_speed`, and
+  `clean_area` for rooms learned from cleanings started in the iRobot app (`lastCommand`
+  with `pmap_id`, `regions` and `user_pmapv_id`, named "Room 5" or "Zone 2"), forgotten when
+  their map is gone. `roomba.get_password`, `read_account` and `test_connection` are the
+  Setup panel's buttons.
+- **Verification:** native unit tests of MQTT framing, discovery and password answers, state
+  merging, room learning and the codes; harness tests against a fake robot and a fake iRobot
+  cloud (password from the Home button, controls, reports, QoS 1, room cleaning, a wrong
+  password, another client connected, a cloud-only robot, account mistakes). **Not yet tried
+  with a real robot or the live iRobot cloud.** Some older firmware only offers TLS ciphers the
+  host doesn't support. Not yet: maps and room names.
 
 ---
 

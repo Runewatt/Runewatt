@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba og Braava",
+  "description": "Roomba- og Braava-roboter fra iRobot, styrt på ditt eget nettverk: start, pause, stopp, send hjem, finn roboten, sugemodus og rengjør rom på nytt, med sensorer for batteri, status, feil, full beholder, rengjøring og totalverdier. Hver robots lokale passord kommer fra roboten selv mens du holder inne «Home»-knappen, fra iRobot-kontoen din, eller du skriver det inn. Deretter nås robotene direkte, uten iRobot-skyen.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Styrer robotene på adressene du skriver inn, og ber dem om passordene deres.",
+    "lan:tcp:{discovered}:8883": "Styrer robotene som blir funnet på nettverket, og ber dem om passordene deres.",
+    "lan:udp:{config.robots.address}:5678": "Ber robotene på adressene du skriver inn, om BLID-en deres.",
+    "lan:udp-broadcast:5678": "Finner robotene på nettverket og følger dem når adressen deres endres.",
+    "network:http": "Logger på iRobot-kontoen din for å lese robotene dine og de lokale passordene deres, hvis du skriver inn kontoen. Brukes ikke til å styre robotene."
+  },
+  "config": {
+    "robots": {
+      "title": "Roboter",
+      "description": "Valgfritt. Roboter som blir funnet på nettverket, legges til når de har et passord. Legg til en oppføring for å gi en robot en fast adresse eller et annet navn, eller for å skrive inn en BLID og et passord du har fått på annen måte."
+    },
+    "cloud_email": {
+      "title": "E-post for iRobot-konto",
+      "description": "Valgfritt. Bare nødvendig for roboter som ikke gir fra seg passordet når «Home»-knappen holdes inne."
+    },
+    "cloud_password": {
+      "title": "Passord for iRobot-konto"
+    },
+    "cloud_country": {
+      "title": "Land for iRobot-konto",
+      "description": "Koden på to bokstaver for landet kontoen ble opprettet i, for eksempel US, GB, DE eller AU."
+    },
+    "discover": {
+      "title": "Finn roboter på nettverket",
+      "description": "Spør nettverket etter iRobot-roboter nå og da, for å finne adressene deres og følge dem når de endres."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Tilkobling",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Må konfigureres",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batteri"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "charging": "Lader",
+          "starting": "Starter",
+          "cleaning": "Rengjør",
+          "spot_cleaning": "Punktrengjøring",
+          "mapping": "Kartlegger",
+          "recharging": "Lader for å fullføre",
+          "returning": "Kjører tilbake til basen",
+          "finishing": "Avslutter",
+          "docking": "Dokker",
+          "emptying_the_bin": "Tømmer beholderen",
+          "refilling": "Fyller på",
+          "stuck": "Sitter fast",
+          "base_unplugged": "Basen er ikke koblet til",
+          "paused": "Satt på pause",
+          "stopped": "Stoppet",
+          "cancelled": "Avbrutt",
+          "completed": "Ferdig",
+          "unknown": "Ukjent"
+        }
+      },
+      "error": {
+        "name": "Feil",
+        "state": {
+          "none": "Ingen feil",
+          "wheel_problem": "Problem med hjul",
+          "brush_stuck": "Børste sitter fast",
+          "stuck": "Sitter fast",
+          "bin_problem": "Beholder mangler eller sitter feil",
+          "bin_full": "Beholder full",
+          "bumper_stuck": "Støtfanger sitter fast",
+          "cliff_sensor": "Problem med fallsensor",
+          "rebooted": "Startet på nytt",
+          "bumped": "Uventet støt",
+          "docking_problem": "Problem med dokking",
+          "navigation_problem": "Navigasjonsproblem",
+          "battery_problem": "Problem med batteri eller lading",
+          "reboot_required": "Omstart nødvendig",
+          "vacuum_problem": "Problem med suging",
+          "software_update": "Programvareoppdatering nødvendig",
+          "mop_problem": "Problem med mopping",
+          "lid_open": "Lokk åpent",
+          "timed_out": "Tidsavbrudd",
+          "other": "Annen feil"
+        }
+      },
+      "mission_time": {
+        "name": "Rengjøringstid"
+      },
+      "mission_area": {
+        "name": "Rengjort areal"
+      },
+      "cleaning_hours": {
+        "name": "Total rengjøringstid"
+      },
+      "missions": {
+        "name": "Rengjøringer"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Beholder full"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt styrer Roomba- og Braava-roboter på ditt eget nettverk med hver robots BLID og lokale passord. Robotene blir funnet på nettverket av seg selv. Passordet kommer fra roboten mens du holder inne «Home»-knappen, eller fra iRobot-kontoen din. Bare én app kan være koblet lokalt til en robot om gangen.",
+    "steps": {
+      "0": "Konfigurer roboten i iRobot-appen først, på samme nettverk som Runewatt, og sett den i basen.",
+      "1": "Hold inne «Home»-knappen på roboten til den spiller en tone (omtrent 2 sekunder; på noen modeller begynner Wi-Fi-lampen å blinke).",
+      "2": "Velg Hent passord innen 2 minutter. Runewatt finner roboten, ber den om passordet og kobler til.",
+      "3": "Hvis roboten ikke blir funnet, legg den til under Roboter med adressen, og prøv igjen. Gi den en fast adresse i ruteren din.",
+      "4": "Roboter som bare gir passordet via iRobot-skyen: Skriv inn iRobot-kontoen din under E-post for iRobot-konto og Passord for iRobot-konto, og lagre."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Hent passord",
+        "description": "Ber hver robot som ikke har passord ennå, om det. Hold først inne «Home»-knappen på roboten til den spiller en tone."
+      },
+      "roomba.read_account": {
+        "title": "Les iRobot-konto",
+        "description": "Logger på iRobot-kontoen som er lagret i Innstillinger, og leser robotene dine og de lokale passordene deres. Dette skjer av seg selv når du lagrer en ny konto."
+      }
+    }
+  }
+}

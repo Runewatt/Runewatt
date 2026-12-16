@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "Robots aspiradores Roborock, controlados en tu propia red: iniciar, pausar, detener, enviar a la base, localizar el robot, potencia de succión y limpieza por habitaciones, con sensores de batería, estado, error, desgaste de consumibles (filtro, cepillo principal, cepillo lateral, sensores) y última limpieza. La clave local de cada robot se obtiene de tu cuenta de Roborock con un código que Roborock te envía por correo, o la introduces tú. Después, los robots se alcanzan directamente, y solo se vuelve a consultar la nube cuando actualizas la lista de robots o un robot deja de aceptar su clave.",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "Controla los robots en las direcciones que has introducido.",
+    "lan:tcp:{discovered}:58867": "Controla los robots encontrados en la red por lo que anuncian.",
+    "lan:udp-bind:58866": "Escucha los anuncios que emiten los robots Roborock, para encontrarlos y seguirlos cuando cambia su dirección.",
+    "lan:udp-broadcast:58866": "Emite de vez en cuando para que los anuncios de los robots puedan pasar.",
+    "network:http": "Inicia sesión en tu cuenta de Roborock con el código que Roborock te envía por correo y lee tus robots, sus claves locales y los nombres de tus habitaciones. No se usa para controlar los robots."
+  },
+  "config": {
+    "email": {
+      "title": "Correo de la cuenta de Roborock",
+      "description": "La dirección de correo con la que inicias sesión en la app de Roborock. Déjala vacía para añadir robots solo a mano."
+    },
+    "code": {
+      "title": "Código recibido por correo",
+      "description": "Elige Enviar código, introduce el código que Roborock te envía por correo y guarda. Cada código sirve una sola vez."
+    },
+    "devices": {
+      "title": "Robots",
+      "description": "Opcional. Los robots de tu cuenta de Roborock se añaden solos. Añade una entrada para dar a un robot una dirección fija u otro nombre, o para añadir un robot con una clave local que hayas obtenido de otra forma."
+    },
+    "discover": {
+      "title": "Buscar robots en la red",
+      "description": "Escucha los anuncios que emiten los robots Roborock, para encontrar sus direcciones y seguirlas cuando cambian."
+    },
+    "poll_seconds": {
+      "title": "Actualización (segundos)",
+      "description": "Cada cuánto se lee el estado de cada robot. El desgaste y la lista de habitaciones se leen cada 10 minutos."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Conexión",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Requiere configuración",
+          "needs_pairing": "Esperando el código",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batería"
+      },
+      "status": {
+        "name": "Estado",
+        "state": {
+          "starting": "Iniciando",
+          "charger_disconnected": "Cargador desconectado",
+          "idle": "Inactivo",
+          "remote_control": "Control remoto",
+          "cleaning": "Limpiando",
+          "returning_home": "Volviendo a la base",
+          "manual_mode": "Modo manual",
+          "charging": "Cargando",
+          "charging_problem": "Problema de carga",
+          "paused": "En pausa",
+          "spot_cleaning": "Limpieza puntual",
+          "error": "Error",
+          "shutting_down": "Apagándose",
+          "updating": "Actualizando",
+          "docking": "Acoplándose",
+          "going_to_target": "Yendo al destino",
+          "zoned_cleaning": "Limpieza por zonas",
+          "segment_cleaning": "Limpieza por habitaciones",
+          "emptying_the_bin": "Vaciando el depósito",
+          "washing_the_mop": "Lavando la mopa",
+          "going_to_wash_the_mop": "Yendo a lavar la mopa",
+          "in_call": "En una llamada",
+          "mapping": "Creando el mapa",
+          "charging_complete": "Cargado",
+          "offline": "Sin conexión",
+          "locked": "Bloqueado",
+          "drying": "Secando la mopa",
+          "mopping": "Fregando",
+          "unknown": "Desconocido"
+        }
+      },
+      "error": {
+        "name": "Error",
+        "state": {
+          "none": "Sin errores",
+          "lidar_blocked": "Sensor láser obstruido",
+          "bumper_stuck": "Parachoques atascado",
+          "wheels_suspended": "Ruedas levantadas",
+          "cliff_sensor_error": "Problema del sensor de caída",
+          "main_brush_jammed": "Cepillo principal atascado",
+          "side_brush_jammed": "Cepillo lateral atascado",
+          "wheels_jammed": "Ruedas atascadas",
+          "robot_trapped": "Robot atrapado",
+          "no_dustbin": "Falta el depósito de polvo",
+          "filter_blocked": "Filtro obstruido o mojado",
+          "compass_error": "Banda magnética detectada",
+          "low_battery": "Batería baja",
+          "charging_error": "Problema de carga",
+          "battery_error": "Problema de batería",
+          "wall_sensor_dirty": "Sensor de pared sucio",
+          "robot_tilted": "Robot inclinado",
+          "side_brush_error": "Problema del cepillo lateral",
+          "fan_error": "Problema del ventilador",
+          "dock_unpowered": "La base no tiene corriente",
+          "optical_flow_sensor_dirt": "Sensor de suelo sucio",
+          "vertical_bumper_pressed": "Parachoques superior pulsado",
+          "dock_locator_error": "No encuentra la base",
+          "return_to_dock_fail": "No pudo volver a la base",
+          "nogo_zone_detected": "En una zona prohibida",
+          "camera_error": "Problema de la cámara",
+          "vibrarise_jammed": "Elevación de la mopa atascada",
+          "robot_on_carpet": "Robot sobre alfombra",
+          "cannot_cross_carpet": "No puede cruzar la alfombra",
+          "internal_error": "Error interno",
+          "auto_empty_dock_error": "Problema de la base de autovaciado",
+          "mop_roller_jammed": "Mopa atascada",
+          "clean_water_tank": "Depósito de agua limpia vacío o ausente",
+          "dirty_water_tank": "Depósito de agua sucia lleno o ausente",
+          "dock_water_filter": "Problema del filtro de agua o del depósito de la base",
+          "water_supply_error": "Problema de suministro de agua",
+          "temperature_protection": "Demasiado calor o frío para limpiar",
+          "other": "Otro error"
+        }
+      },
+      "cleaning_area": {
+        "name": "Área limpiada"
+      },
+      "cleaning_time": {
+        "name": "Tiempo de limpieza"
+      },
+      "main_brush": {
+        "name": "Vida restante del cepillo principal"
+      },
+      "side_brush": {
+        "name": "Vida restante del cepillo lateral"
+      },
+      "filter": {
+        "name": "Vida restante del filtro"
+      },
+      "sensors": {
+        "name": "Hasta la limpieza de sensores"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt controla los robots Roborock en tu propia red con la clave local de cada robot. La forma más fácil de obtener las claves es iniciar sesión aquí en tu cuenta de Roborock con un código que Roborock te envía por correo: así se leen por ti tus robots, sus claves y los nombres de tus habitaciones. También puedes añadir robots a mano con claves obtenidas de otra forma. Los robots que usan los protocolos más nuevos B01 o A01 aún no son compatibles.",
+    "steps": {
+      "0": "Configura primero tus robots en la app de Roborock y pon Runewatt en la misma red que ellos.",
+      "1": "Introduce el correo de tu cuenta de Roborock y guarda, y luego elige Enviar código.",
+      "2": "Roborock te envía un código por correo. Introdúcelo en Código recibido por correo y guarda: Runewatt inicia sesión con él y muestra tus robots.",
+      "3": "Los robots se encuentran en la red por lo que anuncian. Si alguno no aparece, añádelo en Robots con el ID de dispositivo y la dirección que indica el estado de la conexión, y dale una dirección fija en tu router.",
+      "4": "Para prescindir de la cuenta, añade cada robot en Robots con su nombre, ID de dispositivo, dirección y clave local."
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "Enviar código",
+        "description": "Roborock envía un código de inicio de sesión al correo de la cuenta guardado en Ajustes."
+      },
+      "roborock.sign_in": {
+        "title": "Iniciar sesión",
+        "description": "Inicia sesión con el código recibido por correo guardado en Ajustes y lee tus robots y sus claves locales. Al guardar un código nuevo, esto se hace solo."
+      },
+      "roborock.refresh_devices": {
+        "title": "Actualizar robots",
+        "description": "Vuelve a leer tus robots, sus claves locales y los nombres de las habitaciones desde la cuenta de Roborock."
+      }
+    }
+  }
+}

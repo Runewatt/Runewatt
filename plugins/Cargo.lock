@@ -2864,11 +2864,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "roborock"
+version = "0.1.0"
+dependencies = [
+ "aes 0.8.4",
+ "aes-gcm",
+ "getrandom 0.3.4",
+ "hmac 0.12.1",
+ "md-5",
+ "runewatt-plugin-sdk",
+ "serde",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "roku"
 version = "0.1.0"
 dependencies = [
  "runewatt-plugin-sdk",
  "serde",
+]
+
+[[package]]
+name = "roomba"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+ "sha2 0.10.9",
 ]
 
 [[package]]

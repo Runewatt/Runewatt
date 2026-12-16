@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba ve Braava",
+  "description": "iRobot'un Roomba ve Braava robotları, kendi ağında kontrol edilir: başlat, duraklat, durdur, üsse gönder, robotu bul, emiş modu ve odaları yeniden temizle; pil, durum, hata, dolu hazne, temizlik ve toplam değer sensörleriyle. Her robotun yerel parolası, “Home” düğmesini basılı tutarken robotun kendisinden, iRobot hesabından gelir ya da sen girersin. Bundan sonra robotlara iRobot bulutu olmadan doğrudan ulaşılır.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Girdiğin adreslerdeki robotları kontrol eder ve onlardan parolalarını ister.",
+    "lan:tcp:{discovered}:8883": "Ağda bulunan robotları kontrol eder ve onlardan parolalarını ister.",
+    "lan:udp:{config.robots.address}:5678": "Girdiğin adreslerdeki robotlardan BLID'lerini ister.",
+    "lan:udp-broadcast:5678": "Ağdaki robotları bulur ve adresleri değiştiğinde onları izler.",
+    "network:http": "Hesabı girersen, robotlarını ve yerel parolalarını okumak için iRobot hesabında oturum açar. Robotları kontrol etmek için kullanılmaz."
+  },
+  "config": {
+    "robots": {
+      "title": "Robotlar",
+      "description": "İsteğe bağlı. Ağda bulunan robotlar, parolaları olunca eklenir. Bir robota sabit bir adres ya da başka bir ad vermek veya başka bir yoldan aldığın BLID ve parolayı girmek için bir giriş ekle."
+    },
+    "cloud_email": {
+      "title": "iRobot hesabı e-postası",
+      "description": "İsteğe bağlı. Yalnızca “Home” düğmesi basılı tutulduğunda parolasını vermeyen robotlar için gerekir."
+    },
+    "cloud_password": {
+      "title": "iRobot hesabı parolası"
+    },
+    "cloud_country": {
+      "title": "iRobot hesabı ülkesi",
+      "description": "Hesabın oluşturulduğu ülkenin iki harfli kodu, örneğin US, GB, DE veya AU."
+    },
+    "discover": {
+      "title": "Ağda robot bul",
+      "description": "Adreslerini bulmak ve değiştiklerinde izlemek için ağa ara sıra iRobot robotlarını sorar."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Bağlantı",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Kurulum gerekli",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Pil"
+      },
+      "status": {
+        "name": "Durum",
+        "state": {
+          "charging": "Şarj oluyor",
+          "starting": "Başlıyor",
+          "cleaning": "Temizliyor",
+          "spot_cleaning": "Nokta temizliği",
+          "mapping": "Haritalıyor",
+          "recharging": "Bitirmek için şarj oluyor",
+          "returning": "Üsse dönüyor",
+          "finishing": "Bitiriyor",
+          "docking": "Üsse yerleşiyor",
+          "emptying_the_bin": "Hazneyi boşaltıyor",
+          "refilling": "Dolduruyor",
+          "stuck": "Sıkıştı",
+          "base_unplugged": "Üssün fişi çekili",
+          "paused": "Duraklatıldı",
+          "stopped": "Durduruldu",
+          "cancelled": "İptal edildi",
+          "completed": "Bitti",
+          "unknown": "Bilinmiyor"
+        }
+      },
+      "error": {
+        "name": "Hata",
+        "state": {
+          "none": "Hata yok",
+          "wheel_problem": "Tekerlek sorunu",
+          "brush_stuck": "Fırça sıkıştı",
+          "stuck": "Sıkıştı",
+          "bin_problem": "Hazne yok veya yerine oturmamış",
+          "bin_full": "Hazne dolu",
+          "bumper_stuck": "Tampon sıkıştı",
+          "cliff_sensor": "Düşme sensörü sorunu",
+          "rebooted": "Yeniden başlatıldı",
+          "bumped": "Beklenmedik çarpma",
+          "docking_problem": "Üsse yerleşme sorunu",
+          "navigation_problem": "Gezinme sorunu",
+          "battery_problem": "Pil veya şarj sorunu",
+          "reboot_required": "Yeniden başlatma gerekli",
+          "vacuum_problem": "Emiş sorunu",
+          "software_update": "Yazılım güncellemesi gerekli",
+          "mop_problem": "Paspaslama sorunu",
+          "lid_open": "Kapak açık",
+          "timed_out": "Zaman aşımı",
+          "other": "Diğer hata"
+        }
+      },
+      "mission_time": {
+        "name": "Temizlik süresi"
+      },
+      "mission_area": {
+        "name": "Temizlenen alan"
+      },
+      "cleaning_hours": {
+        "name": "Toplam temizlik süresi"
+      },
+      "missions": {
+        "name": "Temizlik sayısı"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Hazne dolu"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt, kendi ağındaki Roomba ve Braava robotlarını her robotun BLID'si ve yerel parolasıyla kontrol eder. Robotlar ağda kendiliğinden bulunur. Parola, “Home” düğmesini basılı tutarken robottan ya da iRobot hesabından gelir. Bir robota aynı anda yalnızca bir uygulama yerel olarak bağlanabilir.",
+    "steps": {
+      "0": "Robotu önce iRobot uygulamasında, Runewatt ile aynı ağda kur ve üssüne yerleştir.",
+      "1": "Robotun “Home” düğmesini bir ses çalana kadar basılı tut (yaklaşık 2 saniye; bazı modellerde Wi-Fi ışığı yanıp sönmeye başlar).",
+      "2": "2 dakika içinde Parolayı al'ı seç. Runewatt robotu bulur, parolasını ister ve bağlanır.",
+      "3": "Robot bulunamazsa Robotlar altında adresiyle ekle ve tekrar dene. Yönlendiricinde ona sabit bir adres ver.",
+      "4": "Parolasını yalnızca iRobot bulutu üzerinden veren robotlar: iRobot hesabını iRobot hesabı e-postası ve iRobot hesabı parolası altında gir ve kaydet."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Parolayı al",
+        "description": "Henüz parolası olmayan her robottan parolasını ister. Önce robotun “Home” düğmesini bir ses çalana kadar basılı tut."
+      },
+      "roomba.read_account": {
+        "title": "iRobot hesabını oku",
+        "description": "Ayarlar'da kayıtlı iRobot hesabında oturum açar, robotlarını ve yerel parolalarını okur. Yeni bir hesabı kaydetmek bunu kendiliğinden yapar."
+      }
+    }
+  }
+}

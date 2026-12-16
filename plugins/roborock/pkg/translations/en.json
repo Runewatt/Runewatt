@@ -1,0 +1,99 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "needs_pairing": "Waiting for the code",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": { "name": "Battery" },
+      "status": {
+        "name": "Status",
+        "state": {
+          "starting": "Starting",
+          "charger_disconnected": "Charger disconnected",
+          "idle": "Idle",
+          "remote_control": "Remote control",
+          "cleaning": "Cleaning",
+          "returning_home": "Returning to the dock",
+          "manual_mode": "Manual mode",
+          "charging": "Charging",
+          "charging_problem": "Charging problem",
+          "paused": "Paused",
+          "spot_cleaning": "Spot cleaning",
+          "error": "Error",
+          "shutting_down": "Shutting down",
+          "updating": "Updating",
+          "docking": "Docking",
+          "going_to_target": "Going to target",
+          "zoned_cleaning": "Zone cleaning",
+          "segment_cleaning": "Room cleaning",
+          "emptying_the_bin": "Emptying the bin",
+          "washing_the_mop": "Washing the mop",
+          "going_to_wash_the_mop": "Going to wash the mop",
+          "in_call": "In a call",
+          "mapping": "Mapping",
+          "charging_complete": "Charged",
+          "offline": "Offline",
+          "locked": "Locked",
+          "drying": "Drying the mop",
+          "mopping": "Mopping",
+          "unknown": "Unknown"
+        }
+      },
+      "error": {
+        "name": "Error",
+        "state": {
+          "none": "No error",
+          "lidar_blocked": "Laser sensor blocked",
+          "bumper_stuck": "Bumper stuck",
+          "wheels_suspended": "Wheels lifted",
+          "cliff_sensor_error": "Cliff sensor problem",
+          "main_brush_jammed": "Main brush jammed",
+          "side_brush_jammed": "Side brush jammed",
+          "wheels_jammed": "Wheels jammed",
+          "robot_trapped": "Robot trapped",
+          "no_dustbin": "Dustbin missing",
+          "filter_blocked": "Filter blocked or wet",
+          "compass_error": "Magnetic strip detected",
+          "low_battery": "Battery low",
+          "charging_error": "Charging problem",
+          "battery_error": "Battery problem",
+          "wall_sensor_dirty": "Wall sensor dirty",
+          "robot_tilted": "Robot tilted",
+          "side_brush_error": "Side brush problem",
+          "fan_error": "Fan problem",
+          "dock_unpowered": "Dock has no power",
+          "optical_flow_sensor_dirt": "Floor sensor dirty",
+          "vertical_bumper_pressed": "Top bumper pressed",
+          "dock_locator_error": "Cannot find the dock",
+          "return_to_dock_fail": "Could not return to the dock",
+          "nogo_zone_detected": "In a no-go zone",
+          "camera_error": "Camera problem",
+          "vibrarise_jammed": "Mop lift jammed",
+          "robot_on_carpet": "Robot on carpet",
+          "cannot_cross_carpet": "Cannot cross carpet",
+          "internal_error": "Internal error",
+          "auto_empty_dock_error": "Auto-empty dock problem",
+          "mop_roller_jammed": "Mop jammed",
+          "clean_water_tank": "Clean water tank empty or missing",
+          "dirty_water_tank": "Dirty water tank full or missing",
+          "dock_water_filter": "Dock water filter or tank problem",
+          "water_supply_error": "Water supply problem",
+          "temperature_protection": "Too hot or cold to clean",
+          "other": "Other error"
+        }
+      },
+      "cleaning_area": { "name": "Cleaning area" },
+      "cleaning_time": { "name": "Cleaning time" },
+      "main_brush": { "name": "Main brush left" },
+      "side_brush": { "name": "Side brush left" },
+      "filter": { "name": "Filter left" },
+      "sensors": { "name": "Sensor cleaning left" }
+    }
+  }
+}

@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba och Braava",
+  "description": "Roomba- och Braava-robotar från iRobot, styrda i ditt eget nätverk: starta, pausa, stoppa, skicka hem, hitta roboten, sugläge och städa rum igen, med sensorer för batteri, status, fel, full behållare, städning och totalvärden. Varje robots lokala lösenord kommer från roboten själv medan du håller in dess ”Home”-knapp, från ditt iRobot-konto, eller så anger du det. Därefter nås robotarna direkt, utan iRobot-molnet.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Styr robotarna på adresserna du anger och ber dem om deras lösenord.",
+    "lan:tcp:{discovered}:8883": "Styr robotarna som hittas i nätverket och ber dem om deras lösenord.",
+    "lan:udp:{config.robots.address}:5678": "Ber robotarna på adresserna du anger om deras BLID.",
+    "lan:udp-broadcast:5678": "Hittar robotarna i nätverket och följer dem när deras adress ändras.",
+    "network:http": "Loggar in på ditt iRobot-konto för att läsa dina robotar och deras lokala lösenord, om du anger kontot. Används inte för att styra robotarna."
+  },
+  "config": {
+    "robots": {
+      "title": "Robotar",
+      "description": "Valfritt. Robotar som hittas i nätverket läggs till när de har ett lösenord. Lägg till en post för att ge en robot en fast adress eller ett annat namn, eller för att ange ett BLID och lösenord som du fått på annat sätt."
+    },
+    "cloud_email": {
+      "title": "E-post för iRobot-konto",
+      "description": "Valfritt. Behövs bara för robotar som inte lämnar ut sitt lösenord när deras ”Home”-knapp hålls in."
+    },
+    "cloud_password": {
+      "title": "Lösenord för iRobot-konto"
+    },
+    "cloud_country": {
+      "title": "Land för iRobot-konto",
+      "description": "Den tvåbokstaviga koden för landet där kontot skapades, till exempel US, GB, DE eller AU."
+    },
+    "discover": {
+      "title": "Hitta robotar i nätverket",
+      "description": "Frågar nätverket efter iRobot-robotar då och då, för att hitta deras adresser och följa dem när de ändras."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Anslutning",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Behöver konfigureras",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batteri"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "charging": "Laddar",
+          "starting": "Startar",
+          "cleaning": "Städar",
+          "spot_cleaning": "Punktstädning",
+          "mapping": "Kartlägger",
+          "recharging": "Laddar för att slutföra",
+          "returning": "Åker tillbaka till basen",
+          "finishing": "Avslutar",
+          "docking": "Dockar",
+          "emptying_the_bin": "Tömmer behållaren",
+          "refilling": "Fyller på",
+          "stuck": "Fastnat",
+          "base_unplugged": "Basen är urkopplad",
+          "paused": "Pausad",
+          "stopped": "Stoppad",
+          "cancelled": "Avbruten",
+          "completed": "Klar",
+          "unknown": "Okänd"
+        }
+      },
+      "error": {
+        "name": "Fel",
+        "state": {
+          "none": "Inget fel",
+          "wheel_problem": "Problem med hjulen",
+          "brush_stuck": "Borsten har fastnat",
+          "stuck": "Fastnat",
+          "bin_problem": "Behållaren saknas eller sitter fel",
+          "bin_full": "Behållaren är full",
+          "bumper_stuck": "Stötfångaren har fastnat",
+          "cliff_sensor": "Problem med fallsensorn",
+          "rebooted": "Omstartad",
+          "bumped": "Oväntad stöt",
+          "docking_problem": "Problem med dockning",
+          "navigation_problem": "Navigeringsproblem",
+          "battery_problem": "Problem med batteri eller laddning",
+          "reboot_required": "Omstart krävs",
+          "vacuum_problem": "Problem med sugning",
+          "software_update": "Programuppdatering krävs",
+          "mop_problem": "Problem med moppning",
+          "lid_open": "Locket är öppet",
+          "timed_out": "Tidsgränsen nåddes",
+          "other": "Annat fel"
+        }
+      },
+      "mission_time": {
+        "name": "Städtid"
+      },
+      "mission_area": {
+        "name": "Städad yta"
+      },
+      "cleaning_hours": {
+        "name": "Total städtid"
+      },
+      "missions": {
+        "name": "Städningar"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Behållaren är full"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt styr Roomba- och Braava-robotar i ditt eget nätverk med varje robots BLID och lokala lösenord. Robotarna hittas i nätverket av sig själva. Lösenordet kommer från roboten medan du håller in dess ”Home”-knapp, eller från ditt iRobot-konto. Bara en app i taget kan vara lokalt ansluten till en robot.",
+    "steps": {
+      "0": "Konfigurera först roboten i iRobot-appen, i samma nätverk som Runewatt, och ställ den i dess bas.",
+      "1": "Håll in robotens ”Home”-knapp tills den spelar en ton (ungefär 2 sekunder; på vissa modeller börjar Wi-Fi-lampan blinka).",
+      "2": "Välj Hämta lösenord inom 2 minuter. Runewatt hittar roboten, ber den om dess lösenord och ansluter.",
+      "3": "Om roboten inte hittas lägger du till den under Robotar med dess adress och försöker igen. Ge den en fast adress i din router.",
+      "4": "Robotar som bara lämnar ut sitt lösenord via iRobot-molnet: ange ditt iRobot-konto under E-post för iRobot-konto och Lösenord för iRobot-konto och spara."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Hämta lösenord",
+        "description": "Ber varje robot som ännu inte har något lösenord om det. Håll först in robotens ”Home”-knapp tills den spelar en ton."
+      },
+      "roomba.read_account": {
+        "title": "Läs iRobot-konto",
+        "description": "Loggar in på iRobot-kontot som sparats i Inställningar och läser dina robotar och deras lokala lösenord. Det sker av sig självt när du sparar ett nytt konto."
+      }
+    }
+  }
+}

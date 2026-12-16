@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba i Braava",
+  "description": "Roboty Roomba i Braava firmy iRobot sterowane w twojej własnej sieci: start, pauza, stop, powrót do stacji, znajdowanie robota, tryb ssania i ponowne sprzątanie pomieszczeń, z czujnikami baterii, stanu, błędu, pełnego pojemnika, sprzątania i wartości łącznych. Lokalne hasło każdego robota pochodzi od samego robota, gdy przytrzymujesz jego przycisk „Home”, z twojego konta iRobot albo wpisujesz je sam. Potem roboty są osiągane bezpośrednio, bez chmury iRobot.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Steruje robotami pod adresami, które wpisujesz, i prosi je o hasła.",
+    "lan:tcp:{discovered}:8883": "Steruje robotami znalezionymi w sieci i prosi je o hasła.",
+    "lan:udp:{config.robots.address}:5678": "Prosi roboty pod adresami, które wpisujesz, o ich BLID.",
+    "lan:udp-broadcast:5678": "Znajduje roboty w sieci i śledzi je, gdy zmienia się ich adres.",
+    "network:http": "Loguje się na twoje konto iRobot, aby odczytać twoje roboty i ich lokalne hasła, jeśli wpiszesz konto. Nie służy do sterowania robotami."
+  },
+  "config": {
+    "robots": {
+      "title": "Roboty",
+      "description": "Opcjonalne. Roboty znalezione w sieci są dodawane, gdy tylko mają hasło. Dodaj wpis, aby nadać robotowi stały adres lub inną nazwę albo wpisać BLID i hasło zdobyte w inny sposób."
+    },
+    "cloud_email": {
+      "title": "E-mail konta iRobot",
+      "description": "Opcjonalne. Potrzebne tylko dla robotów, które nie podają hasła po przytrzymaniu ich przycisku „Home”."
+    },
+    "cloud_password": {
+      "title": "Hasło konta iRobot"
+    },
+    "cloud_country": {
+      "title": "Kraj konta iRobot",
+      "description": "Dwuliterowy kod kraju, w którym utworzono konto, na przykład US, GB, DE lub AU."
+    },
+    "discover": {
+      "title": "Szukaj robotów w sieci",
+      "description": "Co jakiś czas pyta sieć o roboty iRobot, aby znaleźć ich adresy i śledzić je, gdy się zmieniają."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Połączenie",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Wymaga konfiguracji",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Bateria"
+      },
+      "status": {
+        "name": "Stan",
+        "state": {
+          "charging": "Ładowanie",
+          "starting": "Uruchamianie",
+          "cleaning": "Sprzątanie",
+          "spot_cleaning": "Sprzątanie punktowe",
+          "mapping": "Mapowanie",
+          "recharging": "Doładowanie przed dokończeniem",
+          "returning": "Powrót do stacji",
+          "finishing": "Kończenie",
+          "docking": "Dokowanie",
+          "emptying_the_bin": "Opróżnianie pojemnika",
+          "refilling": "Uzupełnianie",
+          "stuck": "Utknął",
+          "base_unplugged": "Stacja odłączona od zasilania",
+          "paused": "Wstrzymany",
+          "stopped": "Zatrzymany",
+          "cancelled": "Anulowany",
+          "completed": "Gotowe",
+          "unknown": "Nieznany"
+        }
+      },
+      "error": {
+        "name": "Błąd",
+        "state": {
+          "none": "Brak błędu",
+          "wheel_problem": "Problem z kołami",
+          "brush_stuck": "Zablokowana szczotka",
+          "stuck": "Utknął",
+          "bin_problem": "Brak pojemnika lub jest źle włożony",
+          "bin_full": "Pełny pojemnik",
+          "bumper_stuck": "Zablokowany zderzak",
+          "cliff_sensor": "Problem z czujnikiem uskoku",
+          "rebooted": "Uruchomiony ponownie",
+          "bumped": "Nieoczekiwane uderzenie",
+          "docking_problem": "Problem z dokowaniem",
+          "navigation_problem": "Problem z nawigacją",
+          "battery_problem": "Problem z baterią lub ładowaniem",
+          "reboot_required": "Wymagany restart",
+          "vacuum_problem": "Problem z odkurzaniem",
+          "software_update": "Wymagana aktualizacja oprogramowania",
+          "mop_problem": "Problem z mopowaniem",
+          "lid_open": "Otwarta pokrywa",
+          "timed_out": "Przekroczono limit czasu",
+          "other": "Inny błąd"
+        }
+      },
+      "mission_time": {
+        "name": "Czas sprzątania"
+      },
+      "mission_area": {
+        "name": "Posprzątana powierzchnia"
+      },
+      "cleaning_hours": {
+        "name": "Łączny czas sprzątania"
+      },
+      "missions": {
+        "name": "Liczba sprzątań"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Pełny pojemnik"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt steruje robotami Roomba i Braava w twojej własnej sieci za pomocą BLID i lokalnego hasła każdego robota. Roboty są znajdowane w sieci automatycznie. Hasło pochodzi od robota, gdy przytrzymujesz jego przycisk „Home”, albo z twojego konta iRobot. Z robotem może być lokalnie połączona tylko jedna aplikacja naraz.",
+    "steps": {
+      "0": "Najpierw skonfiguruj robota w aplikacji iRobot, w tej samej sieci co Runewatt, i postaw go na stacji.",
+      "1": "Przytrzymaj przycisk „Home” robota, aż zagra dźwięk (około 2 sekund; w niektórych modelach zaczyna migać lampka Wi-Fi).",
+      "2": "W ciągu 2 minut wybierz Pobierz hasło. Runewatt znajduje robota, prosi go o hasło i łączy się.",
+      "3": "Jeśli robot nie zostanie znaleziony, dodaj go w Roboty z jego adresem i spróbuj ponownie. Nadaj mu stały adres w routerze.",
+      "4": "Roboty, które podają hasło tylko przez chmurę iRobot: wpisz swoje konto iRobot w E-mail konta iRobot i Hasło konta iRobot, i zapisz."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Pobierz hasło",
+        "description": "Prosi o hasło każdego robota, który jeszcze go nie ma. Najpierw przytrzymaj przycisk „Home” robota, aż zagra dźwięk."
+      },
+      "roomba.read_account": {
+        "title": "Odczytaj konto iRobot",
+        "description": "Loguje się na konto iRobot zapisane w Ustawieniach i odczytuje twoje roboty i ich lokalne hasła. Zapisanie nowego konta robi to automatycznie."
+      }
+    }
+  }
+}

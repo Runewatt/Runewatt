@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba en Braava",
+  "description": "Roomba- en Braava-robots van iRobot, bediend op je eigen netwerk: starten, pauzeren, stoppen, terugsturen naar het dock, de robot zoeken, zuigstand en kamers opnieuw schoonmaken, met sensoren voor batterij, status, fout, volle stofbak, schoonmaakbeurt en totalen. Het lokale wachtwoord van elke robot komt van de robot zelf terwijl je de ‘Home’-knop ingedrukt houdt, uit je iRobot-account, of je voert het zelf in. Daarna worden de robots rechtstreeks bereikt, zonder de iRobot-cloud.",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "Bedient de robots op de adressen die je invoert en vraagt ze om hun wachtwoord.",
+    "lan:tcp:{discovered}:8883": "Bedient de robots die op het netwerk gevonden zijn en vraagt ze om hun wachtwoord.",
+    "lan:udp:{config.robots.address}:5678": "Vraagt de robots op de adressen die je invoert om hun BLID.",
+    "lan:udp-broadcast:5678": "Vindt de robots op het netwerk en volgt ze als hun adres verandert.",
+    "network:http": "Meldt zich aan bij je iRobot-account om je robots en hun lokale wachtwoorden te lezen, als je het account invoert. Wordt niet gebruikt om de robots te bedienen."
+  },
+  "config": {
+    "robots": {
+      "title": "Robots",
+      "description": "Optioneel. Robots die op het netwerk gevonden worden, worden toegevoegd zodra ze een wachtwoord hebben. Voeg een item toe om een robot een vast adres of een andere naam te geven, of om een BLID en wachtwoord in te voeren die je op een andere manier hebt gekregen."
+    },
+    "cloud_email": {
+      "title": "E-mail van iRobot-account",
+      "description": "Optioneel. Alleen nodig voor robots die hun wachtwoord niet geven als hun ‘Home’-knap ingedrukt wordt gehouden."
+    },
+    "cloud_password": {
+      "title": "Wachtwoord van iRobot-account"
+    },
+    "cloud_country": {
+      "title": "Land van iRobot-account",
+      "description": "De tweeletterige code van het land waarin het account is aangemaakt, zoals US, GB, DE of AU."
+    },
+    "discover": {
+      "title": "Robots op het netwerk zoeken",
+      "description": "Vraagt het netwerk af en toe naar iRobot-robots, om hun adressen te vinden en die te volgen als ze veranderen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbinding",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Instellen nodig",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batterij"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "charging": "Opladen",
+          "starting": "Starten",
+          "cleaning": "Schoonmaken",
+          "spot_cleaning": "Plekreiniging",
+          "mapping": "Kaart maken",
+          "recharging": "Opladen om af te maken",
+          "returning": "Terug naar het dock",
+          "finishing": "Afronden",
+          "docking": "Docken",
+          "emptying_the_bin": "Stofbak legen",
+          "refilling": "Bijvullen",
+          "stuck": "Vast",
+          "base_unplugged": "Dock niet aangesloten",
+          "paused": "Gepauzeerd",
+          "stopped": "Gestopt",
+          "cancelled": "Geannuleerd",
+          "completed": "Klaar",
+          "unknown": "Onbekend"
+        }
+      },
+      "error": {
+        "name": "Fout",
+        "state": {
+          "none": "Geen fout",
+          "wheel_problem": "Probleem met wielen",
+          "brush_stuck": "Borstel vast",
+          "stuck": "Vast",
+          "bin_problem": "Stofbak ontbreekt of zit niet goed",
+          "bin_full": "Stofbak vol",
+          "bumper_stuck": "Bumper vast",
+          "cliff_sensor": "Probleem met valsensor",
+          "rebooted": "Herstart",
+          "bumped": "Onverwachte botsing",
+          "docking_problem": "Probleem met docken",
+          "navigation_problem": "Navigatieprobleem",
+          "battery_problem": "Probleem met batterij of opladen",
+          "reboot_required": "Herstart nodig",
+          "vacuum_problem": "Probleem met zuigen",
+          "software_update": "Software-update nodig",
+          "mop_problem": "Probleem met dweilen",
+          "lid_open": "Klep open",
+          "timed_out": "Time-out",
+          "other": "Andere fout"
+        }
+      },
+      "mission_time": {
+        "name": "Schoonmaaktijd"
+      },
+      "mission_area": {
+        "name": "Schoongemaakt oppervlak"
+      },
+      "cleaning_hours": {
+        "name": "Totale schoonmaaktijd"
+      },
+      "missions": {
+        "name": "Schoonmaakbeurten"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "Stofbak vol"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt bedient Roomba- en Braava-robots op je eigen netwerk met de BLID en het lokale wachtwoord van elke robot. De robots worden vanzelf op het netwerk gevonden. Het wachtwoord komt van de robot terwijl je de ‘Home’-knop ingedrukt houdt, of uit je iRobot-account. Er kan maar één app tegelijk lokaal met een robot verbonden zijn.",
+    "steps": {
+      "0": "Stel de robot eerst in met de iRobot-app, op hetzelfde netwerk als Runewatt, en zet hem op zijn dock.",
+      "1": "Houd de ‘Home’-knop van de robot ingedrukt tot hij een toon laat horen (ongeveer 2 seconden; bij sommige modellen gaat het wifilampje knipperen).",
+      "2": "Kies binnen 2 minuten Wachtwoord ophalen. Runewatt vindt de robot, vraagt hem om zijn wachtwoord en maakt verbinding.",
+      "3": "Wordt de robot niet gevonden, voeg hem dan met zijn adres toe onder Robots en probeer het opnieuw. Geef hem een vast adres in je router.",
+      "4": "Robots die hun wachtwoord alleen via de iRobot-cloud geven: voer je iRobot-account in onder E-mail van iRobot-account en Wachtwoord van iRobot-account, en sla op."
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "Wachtwoord ophalen",
+        "description": "Vraagt elke robot die nog geen wachtwoord heeft erom. Houd eerst de ‘Home’-knop van de robot ingedrukt tot hij een toon laat horen."
+      },
+      "roomba.read_account": {
+        "title": "iRobot-account lezen",
+        "description": "Meldt zich aan bij het iRobot-account dat in Instellingen is opgeslagen en leest je robots en hun lokale wachtwoorden. Een nieuw account opslaan doet dit vanzelf."
+      }
+    }
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "Roborock のロボット掃除機を自分のネットワーク内で操作します。開始、一時停止、停止、ドックへの帰還、ロボットの捜索、吸引力、部屋ごとの掃除に対応し、バッテリー、状態、エラー、消耗品の摩耗（フィルター、メインブラシ、サイドブラシ、センサー）、前回の掃除のセンサーがあります。各ロボットのローカルキーは、Roborock からメールで届くコードを使って Roborock アカウントから取得するか、自分で入力します。その後はロボットに直接接続し、クラウドに再び問い合わせるのはロボットの一覧を更新したときか、ロボットがキーを受け付けなくなったときだけです。",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "入力したアドレスのロボットを操作します。",
+    "lan:tcp:{discovered}:58867": "ネットワーク上でアナウンスから見つかったロボットを操作します。",
+    "lan:udp-bind:58866": "Roborock のロボットがブロードキャストするアナウンスを受信し、ロボットを見つけて、アドレスが変わったときに追従します。",
+    "lan:udp-broadcast:58866": "ロボットのアナウンスが通過できるよう、ときどきブロードキャストを送信します。",
+    "network:http": "Roborock からメールで届くコードで Roborock アカウントにサインインし、ロボット、そのローカルキー、部屋の名前を読み取ります。ロボットの操作には使いません。"
+  },
+  "config": {
+    "email": {
+      "title": "Roborock アカウントのメール",
+      "description": "Roborock アプリへのサインインに使うメールアドレス。ロボットを手動でのみ追加する場合は空のままにします。"
+    },
+    "code": {
+      "title": "メールで届いたコード",
+      "description": "「コードを送信」を選び、Roborock からメールで届いたコードを入力して保存します。各コードは一度だけ使えます。"
+    },
+    "devices": {
+      "title": "ロボット",
+      "description": "任意。Roborock アカウントのロボットは自動で追加されます。ロボットに固定アドレスや別の名前を付けたり、別の方法で入手したローカルキーでロボットを追加したりするには、項目を追加します。"
+    },
+    "discover": {
+      "title": "ネットワーク上のロボットを探す",
+      "description": "Roborock のロボットがブロードキャストするアナウンスを受信し、アドレスを見つけて、変わったときに追従します。"
+    },
+    "poll_seconds": {
+      "title": "更新間隔（秒）",
+      "description": "各ロボットの状態を読み取る頻度。摩耗と部屋の一覧は 10 分ごとに読み取ります。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "接続",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "設定が必要",
+          "needs_pairing": "コード待ち",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "バッテリー"
+      },
+      "status": {
+        "name": "状態",
+        "state": {
+          "starting": "起動中",
+          "charger_disconnected": "充電器が外れています",
+          "idle": "待機中",
+          "remote_control": "リモート操作",
+          "cleaning": "掃除中",
+          "returning_home": "ドックに帰還中",
+          "manual_mode": "手動モード",
+          "charging": "充電中",
+          "charging_problem": "充電の問題",
+          "paused": "一時停止中",
+          "spot_cleaning": "スポット掃除",
+          "error": "エラー",
+          "shutting_down": "シャットダウン中",
+          "updating": "アップデート中",
+          "docking": "ドッキング中",
+          "going_to_target": "目的地へ移動中",
+          "zoned_cleaning": "ゾーン掃除",
+          "segment_cleaning": "部屋の掃除",
+          "emptying_the_bin": "ダストボックスを空にしています",
+          "washing_the_mop": "モップを洗浄中",
+          "going_to_wash_the_mop": "モップの洗浄に移動中",
+          "in_call": "通話中",
+          "mapping": "マップ作成中",
+          "charging_complete": "充電完了",
+          "offline": "オフライン",
+          "locked": "ロック中",
+          "drying": "モップを乾燥中",
+          "mopping": "水拭き中",
+          "unknown": "不明"
+        }
+      },
+      "error": {
+        "name": "エラー",
+        "state": {
+          "none": "エラーなし",
+          "lidar_blocked": "レーザーセンサーがふさがれています",
+          "bumper_stuck": "バンパーが引っかかっています",
+          "wheels_suspended": "車輪が浮いています",
+          "cliff_sensor_error": "落下防止センサーの問題",
+          "main_brush_jammed": "メインブラシが詰まっています",
+          "side_brush_jammed": "サイドブラシが詰まっています",
+          "wheels_jammed": "車輪が詰まっています",
+          "robot_trapped": "ロボットが動けません",
+          "no_dustbin": "ダストボックスがありません",
+          "filter_blocked": "フィルターの詰まりまたは濡れ",
+          "compass_error": "磁気テープを検出",
+          "low_battery": "バッテリー残量低下",
+          "charging_error": "充電の問題",
+          "battery_error": "バッテリーの問題",
+          "wall_sensor_dirty": "壁センサーの汚れ",
+          "robot_tilted": "ロボットが傾いています",
+          "side_brush_error": "サイドブラシの問題",
+          "fan_error": "ファンの問題",
+          "dock_unpowered": "ドックに電源がありません",
+          "optical_flow_sensor_dirt": "床センサーの汚れ",
+          "vertical_bumper_pressed": "上部バンパーが押されています",
+          "dock_locator_error": "ドックが見つかりません",
+          "return_to_dock_fail": "ドックに戻れませんでした",
+          "nogo_zone_detected": "進入禁止エリア内",
+          "camera_error": "カメラの問題",
+          "vibrarise_jammed": "モップの昇降が詰まっています",
+          "robot_on_carpet": "ロボットがカーペット上にあります",
+          "cannot_cross_carpet": "カーペットを越えられません",
+          "internal_error": "内部エラー",
+          "auto_empty_dock_error": "自動ゴミ収集ドックの問題",
+          "mop_roller_jammed": "モップが詰まっています",
+          "clean_water_tank": "給水タンクが空か、ありません",
+          "dirty_water_tank": "汚水タンクが満杯か、ありません",
+          "dock_water_filter": "ドックの浄水フィルターまたはタンクの問題",
+          "water_supply_error": "給水の問題",
+          "temperature_protection": "掃除するには暑すぎるか寒すぎます",
+          "other": "その他のエラー"
+        }
+      },
+      "cleaning_area": {
+        "name": "掃除面積"
+      },
+      "cleaning_time": {
+        "name": "掃除時間"
+      },
+      "main_brush": {
+        "name": "メインブラシの残り"
+      },
+      "side_brush": {
+        "name": "サイドブラシの残り"
+      },
+      "filter": {
+        "name": "フィルターの残り"
+      },
+      "sensors": {
+        "name": "センサー清掃までの残り"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt は各ロボットのローカルキーを使って、自分のネットワーク内で Roborock のロボットを操作します。キーを手に入れる一番簡単な方法は、Roborock からメールで届くコードを使ってここで Roborock アカウントにサインインすることです。ロボット、そのキー、部屋の名前が自動で読み取られます。別の方法で入手したキーを使って、ロボットを手動で追加することもできます。新しい B01 または A01 プロトコルを使うロボットにはまだ対応していません。",
+    "steps": {
+      "0": "まず Roborock アプリでロボットをセットアップし、Runewatt をロボットと同じネットワークに置きます。",
+      "1": "Roborock アカウントのメールアドレスを入力して保存し、「コードを送信」を選びます。",
+      "2": "Roborock からコードがメールで届きます。「メールで届いたコード」に入力して保存すると、Runewatt がそれでサインインし、ロボットを一覧表示します。",
+      "3": "ロボットはアナウンスによってネットワーク上で見つかります。見つからないロボットは、接続状態に表示されるデバイス ID とアドレスで「ロボット」に追加し、ルーターで固定アドレスを割り当てます。",
+      "4": "アカウントを使わない場合は、各ロボットを名前、デバイス ID、アドレス、ローカルキーで「ロボット」に追加します。"
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "コードを送信",
+        "description": "設定に保存したアカウントのメールアドレスに、Roborock がサインインコードを送ります。"
+      },
+      "roborock.sign_in": {
+        "title": "サインイン",
+        "description": "設定に保存した、メールで届いたコードでサインインし、ロボットとそのローカルキーを読み取ります。新しいコードを保存すると自動で行われます。"
+      },
+      "roborock.refresh_devices": {
+        "title": "ロボットを更新",
+        "description": "Roborock アカウントからロボット、そのローカルキー、部屋の名前を読み取り直します。"
+      }
+    }
+  }
+}

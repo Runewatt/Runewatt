@@ -1,0 +1,132 @@
+{
+  "name": "iRobot Roomba 和 Braava",
+  "description": "在你自己的网络中控制 iRobot 的 Roomba 和 Braava 机器人：开始、暂停、停止、返回基座、查找机器人、吸力模式和重新清扫房间，并提供电池、状态、错误、尘盒已满、清扫和累计数据传感器。每台机器人的本地密码可在你按住其“Home”按钮时由机器人本身提供，也可来自你的 iRobot 账户，或由你输入。之后直接连接机器人，无需经过 iRobot 云。",
+  "capabilities": {
+    "lan:tcp:{config.robots.address}:8883": "控制你输入的地址上的机器人，并向它们索取密码。",
+    "lan:tcp:{discovered}:8883": "控制在网络中找到的机器人，并向它们索取密码。",
+    "lan:udp:{config.robots.address}:5678": "向你输入的地址上的机器人索取 BLID。",
+    "lan:udp-broadcast:5678": "在网络中查找机器人，并在其地址变化时跟踪它们。",
+    "network:http": "如果你输入了账户，会登录你的 iRobot 账户，读取你的机器人及其本地密码。不用于控制机器人。"
+  },
+  "config": {
+    "robots": {
+      "title": "机器人",
+      "description": "可选。在网络中找到的机器人取得密码后即会添加。添加一个条目，可为机器人设置固定地址或其他名称，或输入以其他方式获得的 BLID 和密码。"
+    },
+    "cloud_email": {
+      "title": "iRobot 账户邮箱",
+      "description": "可选。仅当机器人在按住“Home”按钮时不提供密码时才需要。"
+    },
+    "cloud_password": {
+      "title": "iRobot 账户密码"
+    },
+    "cloud_country": {
+      "title": "iRobot 账户国家/地区",
+      "description": "创建账户时所在国家/地区的两字母代码，例如 US、GB、DE 或 AU。"
+    },
+    "discover": {
+      "title": "在网络中查找机器人",
+      "description": "不时在网络中查询 iRobot 机器人，以找到它们的地址，并在地址变化时跟踪。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "连接",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "需要设置",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "电池"
+      },
+      "status": {
+        "name": "状态",
+        "state": {
+          "charging": "充电中",
+          "starting": "启动中",
+          "cleaning": "清扫中",
+          "spot_cleaning": "局部清扫",
+          "mapping": "建图中",
+          "recharging": "充电后继续",
+          "returning": "正在返回基座",
+          "finishing": "即将完成",
+          "docking": "正在对接基座",
+          "emptying_the_bin": "正在清空尘盒",
+          "refilling": "正在补水",
+          "stuck": "被困",
+          "base_unplugged": "基座未接电源",
+          "paused": "已暂停",
+          "stopped": "已停止",
+          "cancelled": "已取消",
+          "completed": "已完成",
+          "unknown": "未知"
+        }
+      },
+      "error": {
+        "name": "错误",
+        "state": {
+          "none": "无错误",
+          "wheel_problem": "轮子故障",
+          "brush_stuck": "刷子卡住",
+          "stuck": "被困",
+          "bin_problem": "尘盒缺失或未装好",
+          "bin_full": "尘盒已满",
+          "bumper_stuck": "防撞条卡住",
+          "cliff_sensor": "防跌落传感器故障",
+          "rebooted": "已重启",
+          "bumped": "意外碰撞",
+          "docking_problem": "对接基座故障",
+          "navigation_problem": "导航故障",
+          "battery_problem": "电池或充电故障",
+          "reboot_required": "需要重启",
+          "vacuum_problem": "吸尘故障",
+          "software_update": "需要更新软件",
+          "mop_problem": "拖地故障",
+          "lid_open": "盖子打开",
+          "timed_out": "超时",
+          "other": "其他错误"
+        }
+      },
+      "mission_time": {
+        "name": "清扫时长"
+      },
+      "mission_area": {
+        "name": "清扫面积"
+      },
+      "cleaning_hours": {
+        "name": "累计清扫时长"
+      },
+      "missions": {
+        "name": "清扫次数"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "name": "尘盒已满"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt 使用每台机器人的 BLID 和本地密码，在你自己的网络中控制 Roomba 和 Braava 机器人。机器人会在网络中被自动找到。密码可在你按住机器人的“Home”按钮时由机器人提供，或来自你的 iRobot 账户。同一时间只能有一个应用在本地连接到一台机器人。",
+    "steps": {
+      "0": "先在 iRobot 应用中设置机器人，使其与 Runewatt 处于同一网络，并将其放在基座上。",
+      "1": "按住机器人的“Home”按钮，直到它发出提示音（约 2 秒；部分型号的 Wi-Fi 指示灯会开始闪烁）。",
+      "2": "在 2 分钟内选择“获取密码”。Runewatt 会找到机器人、向它索取密码并连接。",
+      "3": "如果找不到机器人，在“机器人”中添加它及其地址，然后重试。在路由器中为它分配固定地址。",
+      "4": "只通过 iRobot 云提供密码的机器人：在“iRobot 账户邮箱”和“iRobot 账户密码”中输入你的 iRobot 账户，然后保存。"
+    },
+    "actions": {
+      "roomba.get_password": {
+        "title": "获取密码",
+        "description": "向每台还没有密码的机器人索取密码。请先按住机器人的“Home”按钮，直到它发出提示音。"
+      },
+      "roomba.read_account": {
+        "title": "读取 iRobot 账户",
+        "description": "登录保存在设置中的 iRobot 账户，读取你的机器人及其本地密码。保存新账户时会自动执行此操作。"
+      }
+    }
+  }
+}

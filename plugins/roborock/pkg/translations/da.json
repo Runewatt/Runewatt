@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "Roborock-robotstøvsugere, styret på dit eget netværk: start, pause, stop, send hjem til docken, find robotten, sugestyrke og rengøring af rum, med sensorer for batteri, status, fejl, slid på forbrugsdele (filter, hovedbørste, sidebørste, sensorer) og seneste rengøring. Hver robots lokale nøgle hentes fra din Roborock-konto med en kode, som Roborock sender dig på mail, eller du indtaster den selv. Derefter nås robotterne direkte, og skyen spørges kun igen, når du opdaterer robotlisten, eller en robot holder op med at acceptere sin nøgle.",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "Styrer robotterne på de adresser, du har indtastet.",
+    "lan:tcp:{discovered}:58867": "Styrer de robotter, der er fundet på netværket ud fra det, de annoncerer.",
+    "lan:udp-bind:58866": "Lytter efter de annonceringer, Roborock-robotter udsender, for at finde dem og følge dem, når deres adresse skifter.",
+    "lan:udp-broadcast:58866": "Sender en gang imellem et broadcast, så robotternes annonceringer bliver lukket igennem.",
+    "network:http": "Logger ind på din Roborock-konto med den kode, Roborock sender dig på mail, og læser dine robotter, deres lokale nøgler og dine rumnavne. Bruges ikke til at styre robotterne."
+  },
+  "config": {
+    "email": {
+      "title": "Mail til Roborock-kontoen",
+      "description": "Den mailadresse, du logger ind i Roborock-appen med. Lad den være tom for kun at tilføje robotter manuelt."
+    },
+    "code": {
+      "title": "Kode fra mail",
+      "description": "Vælg Send kode, indtast så den kode, Roborock sender dig på mail, og gem. Hver kode bruges én gang."
+    },
+    "devices": {
+      "title": "Robotter",
+      "description": "Valgfrit. Robotter fra din Roborock-konto tilføjes af sig selv. Tilføj en post for at give en robot en fast adresse eller et andet navn, eller for at tilføje en robot med en lokal nøgle, du har fået på anden vis."
+    },
+    "discover": {
+      "title": "Find robotter på netværket",
+      "description": "Lytter efter de annonceringer, Roborock-robotter udsender, for at finde deres adresser og følge dem, når de skifter."
+    },
+    "poll_seconds": {
+      "title": "Opdatering (sekunder)",
+      "description": "Hvor ofte hver robots status læses. Slid og rumlisten læses hvert 10. minut."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Forbindelse",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Skal konfigureres",
+          "needs_pairing": "Venter på koden",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Batteri"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "starting": "Starter",
+          "charger_disconnected": "Oplader frakoblet",
+          "idle": "Inaktiv",
+          "remote_control": "Fjernstyring",
+          "cleaning": "Gør rent",
+          "returning_home": "Kører tilbage til docken",
+          "manual_mode": "Manuel tilstand",
+          "charging": "Oplader",
+          "charging_problem": "Opladningsproblem",
+          "paused": "Sat på pause",
+          "spot_cleaning": "Punktrengøring",
+          "error": "Fejl",
+          "shutting_down": "Lukker ned",
+          "updating": "Opdaterer",
+          "docking": "Docker",
+          "going_to_target": "På vej til målet",
+          "zoned_cleaning": "Zonerengøring",
+          "segment_cleaning": "Rengøring af rum",
+          "emptying_the_bin": "Tømmer beholderen",
+          "washing_the_mop": "Vasker moppen",
+          "going_to_wash_the_mop": "På vej til at vaske moppen",
+          "in_call": "I et opkald",
+          "mapping": "Kortlægger",
+          "charging_complete": "Opladet",
+          "offline": "Offline",
+          "locked": "Låst",
+          "drying": "Tørrer moppen",
+          "mopping": "Mopper",
+          "unknown": "Ukendt"
+        }
+      },
+      "error": {
+        "name": "Fejl",
+        "state": {
+          "none": "Ingen fejl",
+          "lidar_blocked": "Lasersensor blokeret",
+          "bumper_stuck": "Kofanger sidder fast",
+          "wheels_suspended": "Hjul løftet",
+          "cliff_sensor_error": "Problem med faldsensor",
+          "main_brush_jammed": "Hovedbørste sidder fast",
+          "side_brush_jammed": "Sidebørste sidder fast",
+          "wheels_jammed": "Hjul sidder fast",
+          "robot_trapped": "Robotten sidder fast",
+          "no_dustbin": "Støvbeholder mangler",
+          "filter_blocked": "Filter tilstoppet eller vådt",
+          "compass_error": "Magnetstrimmel registreret",
+          "low_battery": "Lavt batteri",
+          "charging_error": "Opladningsproblem",
+          "battery_error": "Batteriproblem",
+          "wall_sensor_dirty": "Vægsensor snavset",
+          "robot_tilted": "Robotten hælder",
+          "side_brush_error": "Problem med sidebørste",
+          "fan_error": "Problem med blæser",
+          "dock_unpowered": "Docken har ingen strøm",
+          "optical_flow_sensor_dirt": "Gulvsensor snavset",
+          "vertical_bumper_pressed": "Øverste kofanger trykket ind",
+          "dock_locator_error": "Kan ikke finde docken",
+          "return_to_dock_fail": "Kunne ikke vende tilbage til docken",
+          "nogo_zone_detected": "I en forbudt zone",
+          "camera_error": "Kameraproblem",
+          "vibrarise_jammed": "Moppeløft sidder fast",
+          "robot_on_carpet": "Robotten er på et tæppe",
+          "cannot_cross_carpet": "Kan ikke krydse tæppet",
+          "internal_error": "Intern fejl",
+          "auto_empty_dock_error": "Problem med tømmestation",
+          "mop_roller_jammed": "Moppe sidder fast",
+          "clean_water_tank": "Rentvandstank tom eller mangler",
+          "dirty_water_tank": "Snavsevandstank fuld eller mangler",
+          "dock_water_filter": "Problem med dockens vandfilter eller tank",
+          "water_supply_error": "Problem med vandforsyningen",
+          "temperature_protection": "For varmt eller koldt til rengøring",
+          "other": "Anden fejl"
+        }
+      },
+      "cleaning_area": {
+        "name": "Rengjort areal"
+      },
+      "cleaning_time": {
+        "name": "Rengøringstid"
+      },
+      "main_brush": {
+        "name": "Hovedbørste tilbage"
+      },
+      "side_brush": {
+        "name": "Sidebørste tilbage"
+      },
+      "filter": {
+        "name": "Filter tilbage"
+      },
+      "sensors": {
+        "name": "Til sensorrengøring"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt styrer Roborock-robotter på dit eget netværk med hver robots lokale nøgle. Den nemmeste måde at få nøglerne på er at logge ind på din Roborock-konto her med en kode, som Roborock sender dig på mail: dine robotter, deres nøgler og dine rumnavne læses så for dig. Du kan også tilføje robotter manuelt med nøgler, du har fået på anden vis. Robotter, der bruger de nyere protokoller B01 eller A01, understøttes endnu ikke.",
+    "steps": {
+      "0": "Konfigurer først dine robotter i Roborock-appen, og sæt Runewatt på samme netværk som dem.",
+      "1": "Indtast mailadressen til din Roborock-konto og gem. Vælg derefter Send kode.",
+      "2": "Roborock sender dig en kode på mail. Indtast den under Kode fra mail, og gem: Runewatt logger ind med den og viser dine robotter.",
+      "3": "Robotterne findes på netværket ud fra det, de annoncerer. Mangler en, så tilføj den under Robotter med dens enheds-id og adresse, som forbindelsesstatussen nævner, og giv den en fast adresse i din router.",
+      "4": "Vil du springe kontoen over, tilføjer du hver robot under Robotter med navn, enheds-id, adresse og lokal nøgle."
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "Send kode",
+        "description": "Roborock sender en loginkode på mail til kontoens mailadresse, som er gemt i Indstillinger."
+      },
+      "roborock.sign_in": {
+        "title": "Log ind",
+        "description": "Logger ind med koden fra mail, som er gemt i Indstillinger, og læser dine robotter og deres lokale nøgler. Når du gemmer en ny kode, sker det af sig selv."
+      },
+      "roborock.refresh_devices": {
+        "title": "Opdater robotter",
+        "description": "Læser dine robotter, deres lokale nøgler og rumnavne fra Roborock-kontoen igen."
+      }
+    }
+  }
+}

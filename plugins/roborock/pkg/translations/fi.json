@@ -1,0 +1,168 @@
+{
+  "name": "Roborock",
+  "description": "Roborock-robotti-imurit, joita ohjataan omassa verkossasi: käynnistys, tauko, pysäytys, lähetys telakkaan, robotin etsiminen, imuteho ja huonekohtainen siivous sekä anturit akulle, tilalle, virheelle, kulutusosien kulumiselle (suodatin, pääharja, sivuharja, anturit) ja viimeisimmälle siivoukselle. Kunkin robotin paikallinen avain haetaan Roborock-tililtäsi koodilla, jonka Roborock lähettää sinulle sähköpostitse, tai syötät sen itse. Sen jälkeen robotit tavoitetaan suoraan, ja pilveltä kysytään uudelleen vain, kun päivität robottiluettelon tai kun robotti lakkaa hyväksymästä avaintaan.",
+  "capabilities": {
+    "lan:tcp:{config.devices.address}:58867": "Ohjaa robotteja antamissasi osoitteissa.",
+    "lan:tcp:{discovered}:58867": "Ohjaa robotteja, jotka on löydetty verkosta niiden ilmoitusten perusteella.",
+    "lan:udp-bind:58866": "Kuuntelee Roborock-robottien lähettämiä ilmoituksia löytääkseen ne ja seuratakseen niitä, kun niiden osoite muuttuu.",
+    "lan:udp-broadcast:58866": "Lähettää silloin tällöin yleislähetyksen, jotta robottien ilmoitukset päästetään läpi.",
+    "network:http": "Kirjautuu Roborock-tilillesi koodilla, jonka Roborock lähettää sinulle sähköpostitse, ja lukee robottisi, niiden paikalliset avaimet ja huoneidesi nimet. Ei käytetä robottien ohjaamiseen."
+  },
+  "config": {
+    "email": {
+      "title": "Roborock-tilin sähköposti",
+      "description": "Sähköpostiosoite, jolla kirjaudut Roborock-sovellukseen. Jätä tyhjäksi, jos lisäät robotit vain käsin."
+    },
+    "code": {
+      "title": "Sähköpostin koodi",
+      "description": "Valitse Lähetä koodi, syötä sitten koodi, jonka Roborock lähettää sinulle sähköpostitse, ja tallenna. Kutakin koodia käytetään kerran."
+    },
+    "devices": {
+      "title": "Robotit",
+      "description": "Valinnainen. Roborock-tilisi robotit lisätään itsestään. Lisää merkintä, jos haluat antaa robotille kiinteän osoitteen tai toisen nimen tai lisätä robotin paikallisella avaimella, jonka sait muuta kautta."
+    },
+    "discover": {
+      "title": "Etsi robotteja verkosta",
+      "description": "Kuuntelee Roborock-robottien lähettämiä ilmoituksia löytääkseen niiden osoitteet ja seuratakseen niitä, kun ne muuttuvat."
+    },
+    "poll_seconds": {
+      "title": "Päivitysväli (sekuntia)",
+      "description": "Kuinka usein kunkin robotin tila luetaan. Kuluminen ja huoneluettelo luetaan 10 minuutin välein."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Yhteys",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Vaatii määritystä",
+          "needs_pairing": "Odottaa koodia",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": {
+        "name": "Akku"
+      },
+      "status": {
+        "name": "Tila",
+        "state": {
+          "starting": "Käynnistyy",
+          "charger_disconnected": "Laturi irrotettu",
+          "idle": "Jouten",
+          "remote_control": "Kauko-ohjaus",
+          "cleaning": "Siivoaa",
+          "returning_home": "Palaa telakkaan",
+          "manual_mode": "Käsitila",
+          "charging": "Latautuu",
+          "charging_problem": "Latausongelma",
+          "paused": "Tauolla",
+          "spot_cleaning": "Pistesiivous",
+          "error": "Virhe",
+          "shutting_down": "Sammuu",
+          "updating": "Päivittyy",
+          "docking": "Telakoituu",
+          "going_to_target": "Matkalla kohteeseen",
+          "zoned_cleaning": "Aluesiivous",
+          "segment_cleaning": "Huonesiivous",
+          "emptying_the_bin": "Tyhjentää säiliötä",
+          "washing_the_mop": "Pesee moppia",
+          "going_to_wash_the_mop": "Menossa pesemään moppia",
+          "in_call": "Puhelussa",
+          "mapping": "Kartoittaa",
+          "charging_complete": "Ladattu",
+          "offline": "Offline",
+          "locked": "Lukittu",
+          "drying": "Kuivaa moppia",
+          "mopping": "Moppaa",
+          "unknown": "Tuntematon"
+        }
+      },
+      "error": {
+        "name": "Virhe",
+        "state": {
+          "none": "Ei virhettä",
+          "lidar_blocked": "Laseranturi peittynyt",
+          "bumper_stuck": "Puskuri jumissa",
+          "wheels_suspended": "Pyörät ilmassa",
+          "cliff_sensor_error": "Putoamisanturin ongelma",
+          "main_brush_jammed": "Pääharja jumissa",
+          "side_brush_jammed": "Sivuharja jumissa",
+          "wheels_jammed": "Pyörät jumissa",
+          "robot_trapped": "Robotti jumissa",
+          "no_dustbin": "Pölysäiliö puuttuu",
+          "filter_blocked": "Suodatin tukossa tai märkä",
+          "compass_error": "Magneettinauha havaittu",
+          "low_battery": "Akku vähissä",
+          "charging_error": "Latausongelma",
+          "battery_error": "Akkuongelma",
+          "wall_sensor_dirty": "Seinäanturi likainen",
+          "robot_tilted": "Robotti kallellaan",
+          "side_brush_error": "Sivuharjan ongelma",
+          "fan_error": "Puhaltimen ongelma",
+          "dock_unpowered": "Telakassa ei ole virtaa",
+          "optical_flow_sensor_dirt": "Lattia-anturi likainen",
+          "vertical_bumper_pressed": "Yläpuskuri painunut",
+          "dock_locator_error": "Telakkaa ei löydy",
+          "return_to_dock_fail": "Telakkaan palaaminen epäonnistui",
+          "nogo_zone_detected": "Kieltoalueella",
+          "camera_error": "Kameran ongelma",
+          "vibrarise_jammed": "Mopin nosto jumissa",
+          "robot_on_carpet": "Robotti matolla",
+          "cannot_cross_carpet": "Ei pääse maton yli",
+          "internal_error": "Sisäinen virhe",
+          "auto_empty_dock_error": "Tyhjennysaseman ongelma",
+          "mop_roller_jammed": "Moppi jumissa",
+          "clean_water_tank": "Puhdasvesisäiliö tyhjä tai puuttuu",
+          "dirty_water_tank": "Likavesisäiliö täynnä tai puuttuu",
+          "dock_water_filter": "Telakan vesisuodattimen tai säiliön ongelma",
+          "water_supply_error": "Vedensyötön ongelma",
+          "temperature_protection": "Liian kuuma tai kylmä siivoamiseen",
+          "other": "Muu virhe"
+        }
+      },
+      "cleaning_area": {
+        "name": "Siivottu pinta-ala"
+      },
+      "cleaning_time": {
+        "name": "Siivousaika"
+      },
+      "main_brush": {
+        "name": "Pääharjaa jäljellä"
+      },
+      "side_brush": {
+        "name": "Sivuharjaa jäljellä"
+      },
+      "filter": {
+        "name": "Suodatinta jäljellä"
+      },
+      "sensors": {
+        "name": "Anturien puhdistukseen"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Runewatt ohjaa Roborock-robotteja omassa verkossasi kunkin robotin paikallisella avaimella. Helpoimmin saat avaimet kirjautumalla tässä Roborock-tilillesi koodilla, jonka Roborock lähettää sinulle sähköpostitse: robottisi, niiden avaimet ja huoneidesi nimet luetaan silloin puolestasi. Voit myös lisätä robotteja käsin avaimilla, jotka sait muuta kautta. Uudempia B01- tai A01-protokollia käyttäviä robotteja ei vielä tueta.",
+    "steps": {
+      "0": "Ota robotit ensin käyttöön Roborock-sovelluksessa ja liitä Runewatt samaan verkkoon niiden kanssa.",
+      "1": "Syötä Roborock-tilisi sähköpostiosoite ja tallenna, valitse sitten Lähetä koodi.",
+      "2": "Roborock lähettää sinulle koodin sähköpostitse. Syötä se kohtaan Sähköpostin koodi ja tallenna: Runewatt kirjautuu sillä ja luettelee robottisi.",
+      "3": "Robotit löydetään verkosta niiden ilmoitusten perusteella. Jos jokin puuttuu, lisää se kohtaan Robotit laitetunnuksella ja osoitteella, jotka yhteyden tila kertoo, ja anna sille kiinteä osoite reitittimessäsi.",
+      "4": "Jos et halua käyttää tiliä, lisää jokainen robotti kohtaan Robotit nimellä, laitetunnuksella, osoitteella ja paikallisella avaimella."
+    },
+    "actions": {
+      "roborock.send_code": {
+        "title": "Lähetä koodi",
+        "description": "Roborock lähettää kirjautumiskoodin asetuksiin tallennettuun tilin sähköpostiosoitteeseen."
+      },
+      "roborock.sign_in": {
+        "title": "Kirjaudu",
+        "description": "Kirjautuu asetuksiin tallennetulla sähköpostin koodilla ja lukee robottisi ja niiden paikalliset avaimet. Uuden koodin tallentaminen tekee tämän itsestään."
+      },
+      "roborock.refresh_devices": {
+        "title": "Päivitä robotit",
+        "description": "Lukee robottisi, niiden paikalliset avaimet ja huoneiden nimet Roborock-tililtä uudelleen."
+      }
+    }
+  }
+}
