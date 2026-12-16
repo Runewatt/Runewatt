@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.80 (2026-12-15)
+
+- BLE Sensors, BTHome and ESPHome 0.2.0: encrypted Bluetooth sensors are a list of devices, each with its address, its bindkey (kept hidden) and an optional name, instead of address-and-key lines. Older lines still work; a device in the list uses the list's key. A re-saved device keeps its stored bindkey while its address stays the same.
+- Plugin settings: found addresses are offered for an entry's address field only when they fit its pattern, so network addresses aren't offered as Bluetooth addresses.
+
 ## v0.9.79 (2026-12-15)
 
 - HomeKit Bridge 0.2.0: accessories are a list of entries, each with an entity, what to show it as (a choice) and an optional name, instead of entity:type:Name lines. Older lines still work; an entry takes the place of the line for the same entity, and pairings are kept.
