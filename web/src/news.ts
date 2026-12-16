@@ -41,6 +41,16 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'camera-talk', date: '2026-12-16', where: '/', crumb: ['Home', 'A camera', 'Hold to talk'],
+    title: 'Talk through a camera',
+    body: 'Cameras with a speaker now have a hold-to-talk button: hold it and speak, and the camera says it out loud. ONVIF cameras with an audio output work through their RTSP backchannel. It needs the page opened over https and an account allowed to call camera.talk; guest share links never can. Turn it off under Settings › Server › Cameras. Not yet tried with a physical camera.',
+  },
+  {
+    id: 'camera-sound', date: '2026-12-16', where: '/', crumb: ['Home', 'A camera', 'Sound'],
+    title: 'Cameras bring their sound',
+    body: 'Camera players now carry the camera\'s sound along with its picture. They start muted, and a sound button appears once the camera\'s audio arrives. AAC sound is turned into a form every browser plays, at home, with nothing extra to install. Turn it off under Settings › Server › Cameras.',
+  },
+  {
     id: 'device-lists', date: '2026-12-15', where: '/plugins', crumb: ['Plugins', 'Installed'],
     title: 'Devices as lists, each with its own fields',
     body: 'More plugins now take a list of devices, each with its own boxes, instead of lines of text with parts to separate yourself: encrypted Bluetooth sensors in BLE Sensors, BTHome and ESPHome (an address and its bindkey), accessories in HomeKit Bridge (an entity, what to show it as and its name), local devices in Tuya (an id, address, local key and protocol version), group addresses in KNX, and registers in Modbus, with their options as choices and switches. Settings saved the old way keep working, and a device added to the new list takes the place of its old line.',

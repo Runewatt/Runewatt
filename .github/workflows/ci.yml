@@ -137,9 +137,9 @@ jobs:
       # Redfish logins per BMC, older settings, redirects and error messages.
       - name: Redfish unit tests (native)
         run: cargo test --manifest-path plugins/Cargo.toml -p redfish --lib --target x86_64-unknown-linux-gnu --locked
-      # Settings parsing, older settings and decoding in the BLE, ESPHome, HomeKit Bridge, Tuya, KNX and Modbus plugins.
-      - name: BLE, ESPHome, HomeKit Bridge, Tuya, KNX and Modbus unit tests (native)
-        run: cargo test --manifest-path plugins/Cargo.toml -p ble-formats -p ble-sensors -p bthome -p esphome -p homekit-bridge -p tuya -p knx -p modbus --lib --target x86_64-unknown-linux-gnu --locked
+      # Settings parsing, older settings and decoding in the BLE, ESPHome, HomeKit Bridge, Tuya, KNX, Modbus and ONVIF plugins.
+      - name: BLE, ESPHome, HomeKit Bridge, Tuya, KNX, Modbus and ONVIF unit tests (native)
+        run: cargo test --manifest-path plugins/Cargo.toml -p ble-formats -p ble-sensors -p bthome -p esphome -p homekit-bridge -p tuya -p knx -p modbus -p onvif --lib --target x86_64-unknown-linux-gnu --locked
       - name: SDK unit tests (native)
         run: cd sdk && cargo test --lib --locked
       - name: Build the example plugins
