@@ -265,7 +265,9 @@ Long-term statistics (docs/statistics.md) come from HA's `recorder/statistics_du
 `recorder/list_statistic_ids` and `recorder/get_statistics_metadata`, with the same scope and
 the same skipping.
 The energy page's settings (docs/energy.md) use HA's `energy/get_prefs`, `energy/validate` and
-`energy/info` (scope `history:read`) and `energy/save_prefs` (admin).
+`energy/info` (scope `history:read`) and `energy/save_prefs` (admin). Runewatt's own
+`runewatt/energy/cost` (hourly cost at the rate in force, for slots given as `bounds`) and
+`runewatt/energy/rates` (the rates now and their next change) take the same `history:read` scope.
 
 The recorder keeps two layers:
 - **Memory**: the last 48 hours, bounded by bytes (1 MiB per entity, 64 MiB in total).
