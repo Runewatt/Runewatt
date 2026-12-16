@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.87 (2026-12-16)
+
+- New Nuki plugin: Smart Locks and Openers through the Nuki Bridge's local HTTP API, with hashed tokens, unlatch, door sensors, battery and keypad state, and instant updates through the bridge's callback when allowed.
+- New August / Yale Access plugin and new Schlage plugin, through their companies' unofficial cloud APIs: lock, unlock, jammed, battery, door and who locked or unlocked, by name, in the logbook.
+- Each lock plugin can require an unlock code, paused for five minutes after five wrong tries, on top of unlocking being a sensitive action.
+
 ## v0.9.86 (2026-12-16)
 
 - Energy rate plans: time-of-use and tiered prices, with seasons and weekdays, for what you buy and what you sell, or a price sensor. Cost is worked out hour by hour in the home's time zone, and hours with no price are counted.
