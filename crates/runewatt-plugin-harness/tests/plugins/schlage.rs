@@ -477,7 +477,7 @@ fn lock_and_unlock_are_sent_once() {
 fn a_lock_behind_a_bridge_gets_the_lock_command() {
     let cloud = Cloud::new();
     cloud.set(|s| {
-        s.locks.push(Lock { id: BRIDGED, name: "Back door", type_id: "be479", state: 1, battery: 40, connected: true })
+        s.locks.push(Lock { id: BRIDGED, name: "Back door", type_id: "be479", state: 1, battery: 40, connected: true });
     });
     let mut h = start(&cloud, config(json!({})));
     let back = h.find("lock", BRIDGED);
