@@ -45,7 +45,9 @@ fn signs_in_with_the_account_and_reads_a_metered_gateway() {
     assert_eq!(h.attr(&conn, "token"), json!("enlighten"));
     assert_eq!(h.attr(&conn, "token_expires"), json!("2027-01-01"));
     assert_eq!(h.attr(&conn, "firmware"), json!("D7.6.175"));
-    assert_eq!((e.state().logins, e.state().tokens_made), (1, 1));
+    let s = e.state();
+    assert_eq!((s.logins, s.tokens_made), (1, 1));
+    drop(s);
 
     assert_eq!(state(&h, "solar_power"), "2310");
     assert_eq!(state(&h, "grid_power"), "-1500");

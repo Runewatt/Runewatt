@@ -60,7 +60,7 @@
           "base_unplugged": "Base desenchufada",
           "paused": "En pausa",
           "stopped": "Detenido",
-          "cancelled": "Cancelado",
+          "canceled": "Cancelado",
           "completed": "Terminado",
           "unknown": "Desconocido"
         }

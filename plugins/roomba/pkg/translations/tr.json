@@ -60,7 +60,7 @@
           "base_unplugged": "Üssün fişi çekili",
           "paused": "Duraklatıldı",
           "stopped": "Durduruldu",
-          "cancelled": "İptal edildi",
+          "canceled": "İptal edildi",
           "completed": "Bitti",
           "unknown": "Bilinmiyor"
         }

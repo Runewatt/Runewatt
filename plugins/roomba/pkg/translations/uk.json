@@ -60,7 +60,7 @@
           "base_unplugged": "База не підключена до мережі",
           "paused": "Призупинено",
           "stopped": "Зупинено",
-          "cancelled": "Скасовано",
+          "canceled": "Скасовано",
           "completed": "Готово",
           "unknown": "Невідомо"
         }

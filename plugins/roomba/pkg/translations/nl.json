@@ -60,7 +60,7 @@
           "base_unplugged": "Dock niet aangesloten",
           "paused": "Gepauzeerd",
           "stopped": "Gestopt",
-          "cancelled": "Geannuleerd",
+          "canceled": "Geannuleerd",
           "completed": "Klaar",
           "unknown": "Onbekend"
         }

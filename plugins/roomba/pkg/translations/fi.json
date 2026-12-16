@@ -60,7 +60,7 @@
           "base_unplugged": "Telakka irrotettu verkosta",
           "paused": "Keskeytetty",
           "stopped": "Pysäytetty",
-          "cancelled": "Peruttu",
+          "canceled": "Peruttu",
           "completed": "Valmis",
           "unknown": "Tuntematon"
         }

@@ -60,7 +60,7 @@
           "base_unplugged": "Basen er ikke tilsluttet",
           "paused": "Sat på pause",
           "stopped": "Stoppet",
-          "cancelled": "Annulleret",
+          "canceled": "Annulleret",
           "completed": "Færdig",
           "unknown": "Ukendt"
         }

@@ -28,7 +28,7 @@
           "base_unplugged": "Dock unplugged",
           "paused": "Paused",
           "stopped": "Stopped",
-          "cancelled": "Canceled",
+          "canceled": "Canceled",
           "completed": "Done",
           "unknown": "Unknown"
         }

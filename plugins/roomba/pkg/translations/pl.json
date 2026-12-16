@@ -60,7 +60,7 @@
           "base_unplugged": "Stacja odłączona od zasilania",
           "paused": "Wstrzymany",
           "stopped": "Zatrzymany",
-          "cancelled": "Anulowany",
+          "canceled": "Anulowany",
           "completed": "Gotowe",
           "unknown": "Nieznany"
         }

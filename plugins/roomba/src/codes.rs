@@ -33,7 +33,7 @@ pub fn status(phase: &str) -> &'static str {
         "chargingerror" => "base_unplugged",
         "pause" => "paused",
         "stop" => "stopped",
-        "cancelled" => "cancelled",
+        "cancelled" => "canceled",
         "completed" => "completed",
         _ => "unknown",
     }
@@ -56,7 +56,7 @@ pub const STATUSES: &[&str] = &[
     "base_unplugged",
     "paused",
     "stopped",
-    "cancelled",
+    "canceled",
     "completed",
     "unknown",
 ];

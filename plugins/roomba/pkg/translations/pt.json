@@ -60,7 +60,7 @@
           "base_unplugged": "Base desconectada da tomada",
           "paused": "Pausado",
           "stopped": "Parado",
-          "cancelled": "Cancelado",
+          "canceled": "Cancelado",
           "completed": "Concluído",
           "unknown": "Desconhecido"
         }

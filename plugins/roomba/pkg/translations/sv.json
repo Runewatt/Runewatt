@@ -60,7 +60,7 @@
           "base_unplugged": "Basen är urkopplad",
           "paused": "Pausad",
           "stopped": "Stoppad",
-          "cancelled": "Avbruten",
+          "canceled": "Avbruten",
           "completed": "Klar",
           "unknown": "Okänd"
         }

@@ -520,7 +520,7 @@ const meterFields = computed(() => [
         </div>
         <fieldset v-for="dir in (['import', 'export'] as const)" v-show="dir === 'import' || choice.gridOut" :key="dir" class="pricing" :data-testid="`energy-pricing-${dir}`">
           <legend>{{ tr(dir === 'import' ? 'eg.price_in' : 'eg.price_out') }}<NewPip v-if="dir === 'import'" id="energy-rates" /></legend>
-          <div class="modes" role="radiogroup" :aria-label="tr(dir === 'import' ? 'eg.price_in' : 'eg.price_out')">
+          <div class="modes">
             <label v-for="m in MODES" :key="m.mode" class="check">
               <input v-model="choice[dir === 'import' ? 'importMode' : 'exportMode']" type="radio" :name="`energy-mode-${dir}`" :value="m.mode" :data-testid="`energy-${dir}-mode-${m.mode}`" />
               {{ tr(m.key) }}

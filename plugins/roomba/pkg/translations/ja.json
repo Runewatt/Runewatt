@@ -60,7 +60,7 @@
           "base_unplugged": "ドックの電源が抜けている",
           "paused": "一時停止中",
           "stopped": "停止",
-          "cancelled": "キャンセル",
+          "canceled": "キャンセル",
           "completed": "完了",
           "unknown": "不明"
         }

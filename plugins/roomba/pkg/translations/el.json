@@ -60,7 +60,7 @@
           "base_unplugged": "Η βάση είναι αποσυνδεδεμένη",
           "paused": "Σε παύση",
           "stopped": "Σταμάτησε",
-          "cancelled": "Ακυρώθηκε",
+          "canceled": "Ακυρώθηκε",
           "completed": "Ολοκληρώθηκε",
           "unknown": "Άγνωστο"
         }
