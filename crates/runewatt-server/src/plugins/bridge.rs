@@ -388,6 +388,12 @@ impl CoreBridge {
         self.state_ids.read().get(id).cloned().unwrap_or_else(|| id.into())
     }
 
+    /// One value a plugin stored, for the few server routes that publish something a plugin
+    /// keeps (the Tesla plugin's public key). `None` when it isn't there or can't be read.
+    pub fn plugin_storage_value(&self, plugin_id: &str, key: &str) -> Option<Vec<u8>> {
+        self.storage.get(&self.state_id(plugin_id), key).ok().flatten()
+    }
+
     /// Set (before loading) a plugin's translations.
     /// `domains`: those of its declared domains it holds.
     pub fn set_catalog(&self, m: &runewatt_pkg::Manifest, domains: &[String], catalog: runewatt_pkg::i18n::Catalog) {

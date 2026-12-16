@@ -33,6 +33,7 @@ pub mod registry;
 mod setup;
 pub mod smtp;
 pub mod storage;
+pub mod tesla_key;
 mod tracker_location;
 pub mod translations;
 pub mod ui;
@@ -2845,6 +2846,7 @@ fn network_routes(sys: &Arc<PluginSystem>) -> Vec<RouteSpec> {
 pub fn plugin_routes(sys: Arc<PluginSystem>) -> Vec<RouteSpec> {
     let mut routes = network_routes(&sys);
     routes.extend(media_relay::routes(&sys));
+    routes.extend(tesla_key::routes(&sys));
     routes.extend([RouteSpec::get(
         "/api/runewatt/plugins",
         "list_plugins",

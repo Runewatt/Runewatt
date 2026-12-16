@@ -146,6 +146,13 @@ something.
   `nosniff` and a sandbox CSP, and only their type, length and range headers. The source's
   address and credential headers stay on the server, out of logs and errors. 64 addresses
   and 8 streams per plugin.
+- **Tesla's public key** is served without a sign-in at `GET
+  /.well-known/appspecific/com.tesla.3p.public-key.pem`, which Tesla fetches to check an
+  owner's Fleet API domain. The route is fixed in the server to the `runewatt.tesla` plugin
+  and its one `fleet_public_point` storage value, answers only while that plugin is enabled,
+  and serves the value only if it has the shape of an uncompressed P-256 point (65 bytes,
+  starting `04`), wrapped in PEM. The private key stays
+  in the plugin's storage; no other plugin or key can be served there.
 - **No way out through the browser.** Nothing a plugin supplies makes a browser reach a host
   on its own, so a plugin can't carry data out in a request it gets the web app to make:
   - Plugins supply data and bounded component JSON, never HTML, CSS, scripts or URLs to load
