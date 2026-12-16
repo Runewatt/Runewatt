@@ -181,6 +181,9 @@ fn is_fresh(name: &str) -> bool {
     if name == "xtool" {
         sources.extend([root.join("plugins/xtool-protocol/src"), root.join("plugins/xtool-protocol/Cargo.toml")]);
     }
+    if matches!(name, "modbus" | "solaredge") {
+        sources.extend([root.join("plugins/modbus-protocol/src"), root.join("plugins/modbus-protocol/Cargo.toml")]);
+    }
     sources.iter().filter_map(|p| newest(p)).all(|t| t <= built)
 }
 

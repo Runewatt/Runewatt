@@ -3,7 +3,7 @@
 [workspace]
 resolver = "3"
 members = [
-    "xtool-protocol", "xtool", "miele", "subzero", "lg-thinq",
+    "xtool-protocol", "xtool", "modbus-protocol", "miele", "subzero", "lg-thinq",
     "calendars", "caldav-common", "caldav-todo",
     "router-presence", "openwrt", "fritzbox",
     "open-meteo",
@@ -25,6 +25,7 @@ license = "MIT-0"
 publish = false
 
 [workspace.dependencies]
+modbus-protocol = { path = "modbus-protocol" }
 notification-common = { path = "notification-common" }
 router-presence = { path = "router-presence" }
 runewatt-plugin-sdk = { path = "../sdk" }

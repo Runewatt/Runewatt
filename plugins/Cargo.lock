@@ -1487,8 +1487,16 @@ dependencies = [
 name = "modbus"
 version = "0.1.0"
 dependencies = [
+ "modbus-protocol",
  "runewatt-plugin-sdk",
  "serde",
+]
+
+[[package]]
+name = "modbus-protocol"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
 ]
 
 [[package]]
