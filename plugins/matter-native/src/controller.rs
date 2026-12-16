@@ -18,7 +18,9 @@ use rs_matter::cert::MAX_CERT_TLV_AND_ASN1_LEN;
 use rs_matter::cert::r#gen::VALID_FOREVER;
 use rs_matter::crypto::{Crypto, Rng as _};
 use rs_matter::dm::clusters::decl::basic_information::BasicInformationClient;
+use rs_matter::dm::clusters::decl::descriptor::DescriptorClient;
 use rs_matter::dm::clusters::decl::general_commissioning::{CommissioningErrorEnum, GeneralCommissioningClient};
+use rs_matter::dm::clusters::decl::level_control::{LevelControlClient, OptionsBitmap};
 use rs_matter::dm::clusters::decl::on_off::OnOffClient;
 use rs_matter::dm::clusters::decl::operational_credentials::{
     CertificateChainTypeEnum, NodeOperationalCertStatusEnum, OperationalCredentialsClient,
@@ -26,12 +28,14 @@ use rs_matter::dm::clusters::decl::operational_credentials::{
 use rs_matter::error::{Error, ErrorCode};
 use rs_matter::onboard::noc::NocGenerator;
 use rs_matter::sc::ExchangeInitiator as _;
-use rs_matter::tlv::{FromTLV, OctetStr, TLVElement};
+use rs_matter::tlv::{FromTLV, Nullable, OctetStr, TLVElement};
 use rs_matter::transport::exchange::Exchange;
 use rs_matter::transport::network::Address;
 use rs_matter::transport::session::SessionMode;
 
 const ROOT: u16 = 0;
+const ON_OFF: u32 = 0x0006;
+const LEVEL_CONTROL: u32 = 0x0008;
 /// Fail-safe for the whole PASE part, as the CHIP SDK's commissioner uses.
 const FAIL_SAFE_SECS: u16 = 60;
 
@@ -322,6 +326,80 @@ impl<'m, C: Crypto> Controller<'m, C> {
         let exchange = self.exchange(node_id).await?;
         if on { exchange.on_off().on(endpoint).await } else { exchange.on_off().off(endpoint).await }
     }
+
+    /// CurrentLevel, `None` when the device reports it as null.
+    pub async fn read_level(&self, node_id: u64, endpoint: u16) -> Result<Option<u8>, Error> {
+        Ok(self.exchange(node_id).await?.level_control().current_level_read(endpoint).await?.into_option())
+    }
+
+    /// MoveToLevelWithOnOff, immediately: level 0 or the minimum turns the
+    /// light off, anything else on (Application Cluster spec 1.6.7).
+    pub async fn set_level(&self, node_id: u64, endpoint: u16, level: u8) -> Result<(), Error> {
+        let exchange = self.exchange(node_id).await?;
+        exchange
+            .level_control()
+            .move_to_level_with_on_off(endpoint, |req| {
+                req.level(level)?
+                    .transition_time(Nullable::some(0))?
+                    .options_mask(OptionsBitmap::empty())?
+                    .options_override(OptionsBitmap::empty())?
+                    .end()
+            })
+            .await
+    }
+
+    /// Basic Information and the endpoints with On/Off, from the Descriptor
+    /// of every endpoint the root lists.
+    pub async fn describe(&self, node_id: u64) -> Result<Description, Error> {
+        let text = |r: Result<rs_matter::tlv::Utf8Str<'_>, Error>| r.map(str::to_owned).unwrap_or_default();
+        let mut d = Description {
+            vendor_name: self.exchange(node_id).await?.basic_information().vendor_name_read_with(ROOT, text).await?,
+            product_name: self.exchange(node_id).await?.basic_information().product_name_read_with(ROOT, text).await?,
+            node_label: self.exchange(node_id).await?.basic_information().node_label_read_with(ROOT, text).await?,
+            serial_number: self
+                .exchange(node_id)
+                .await?
+                .basic_information()
+                .serial_number_read_with(ROOT, text)
+                .await?,
+            lights: vec![],
+        };
+        let parts: Vec<u16> = self
+            .exchange(node_id)
+            .await?
+            .descriptor()
+            .parts_list_read_with(ROOT, |r| r.map(|a| a.iter().filter_map(Result::ok).collect()))
+            .await??;
+        for endpoint in parts {
+            let servers: Vec<u32> = self
+                .exchange(node_id)
+                .await?
+                .descriptor()
+                .server_list_read_with(endpoint, |r| r.map(|a| a.iter().filter_map(Result::ok).collect()))
+                .await??;
+            if servers.contains(&ON_OFF) {
+                d.lights.push(Light { endpoint, dimmable: servers.contains(&LEVEL_CONTROL) });
+            }
+        }
+        Ok(d)
+    }
+}
+
+/// What a commissioned node says about itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Description {
+    pub vendor_name: String,
+    pub product_name: String,
+    pub node_label: String,
+    pub serial_number: String,
+    pub lights: Vec<Light>,
+}
+
+/// An endpoint with the On/Off cluster; `dimmable` when it also has Level Control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Light {
+    pub endpoint: u16,
+    pub dimmable: bool,
 }
 
 #[cfg(test)]
@@ -450,6 +528,33 @@ mod e2e {
             let on =
                 bench.life(leak(test_only_crypto()), DEVELOPMENT, async move |ctl| ctl.read_on_off(node_id, 1).await);
             assert!(on.unwrap(), "the light kept its state and answered the restarted controller");
+        });
+    }
+
+    /// The light describes itself through Basic Information and its
+    /// Descriptors, and its level follows MoveToLevelWithOnOff.
+    #[test]
+    fn describe_and_dim_the_light() {
+        big_stack(|| {
+            let _clock = crate::time::clock_lock();
+            let mut bench = Bench::new();
+            let device = address(&bench.device_ep).unwrap();
+            let (description, levels, on) = bench.life(leak(test_only_crypto()), DEVELOPMENT, async move |ctl| {
+                let node = ctl.commission(device, PASSCODE, NOW).await.expect("commissioning");
+                let description = ctl.describe(node.node_id).await.unwrap();
+                let before = ctl.read_level(node.node_id, 1).await.unwrap();
+                ctl.set_level(node.node_id, 1, 128).await.unwrap();
+                let after = ctl.read_level(node.node_id, 1).await.unwrap();
+                let on = ctl.read_on_off(node.node_id, 1).await.unwrap();
+                (description, (before, after), on)
+            });
+            let dev = &rs_matter::dm::devices::test::TEST_DEV_DET;
+            assert_eq!(description.vendor_name, dev.vendor_name);
+            assert_eq!(description.product_name, dev.product_name);
+            assert_eq!(description.serial_number, dev.serial_no);
+            assert_eq!(description.lights, vec![Light { endpoint: 1, dimmable: true }]);
+            assert_eq!(levels, (Some(1), Some(128)));
+            assert!(on, "moving to a level above the minimum turns the light on");
         });
     }
 

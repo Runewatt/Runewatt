@@ -4,14 +4,15 @@
 //! The device is built as rs-matter 0.5.1 builds it in
 //! `tests/commissioning.rs` and `examples/src/bin/onoff_light.rs`
 //! (Apache-2.0, Project CHIP Authors): root endpoint plus endpoint 1 with
-//! Descriptor and On/Off, its test attestation credentials, passcode
-//! 20202021. Both stacks use this crate's network adapter and clock, and one
+//! Descriptor and On/Off coupled to Level Control as in
+//! `tests/unreadable_persistence.rs`, its test attestation credentials,
+//! passcode 20202021. Both stacks use this crate's network adapter and clock, and one
 //! `Task` runs them, so the test exercises the same polling the plugin does.
 use crate::net::{Datagrams, MatterUdp};
 use crate::time;
 use rs_matter::Matter;
 use rs_matter::crypto::{Crypto, test_only_crypto};
-use rs_matter::dm::clusters::app::level_control::LevelControlHooks;
+use rs_matter::dm::clusters::app::level_control::{self, LevelControlHooks, test::TestLevelControlDeviceLogic};
 use rs_matter::dm::clusters::app::on_off::{self, OnOffHooks, test::TestOnOffDeviceLogic};
 use rs_matter::dm::clusters::desc::{self, ClusterHandler as _};
 use rs_matter::dm::devices::DEV_TYPE_ON_OFF_LIGHT;
@@ -93,7 +94,7 @@ const NODE: Node<'static> = Node {
         DmEndpoint::new(
             1,
             devices!(DEV_TYPE_ON_OFF_LIGHT),
-            clusters!(desc::DescHandler::CLUSTER, TestOnOffDeviceLogic::CLUSTER),
+            clusters!(desc::DescHandler::CLUSTER, TestOnOffDeviceLogic::CLUSTER, TestLevelControlDeviceLogic::CLUSTER),
         ),
     ],
 };
@@ -102,6 +103,7 @@ fn data_model<'a, OH: OnOffHooks, LH: LevelControlHooks>(
     matter: &'a Matter<'a>,
     mut rand: impl rand_core::Rng + Copy,
     on_off: &'a on_off::OnOffHandler<'a, OH, LH>,
+    level: &'a level_control::LevelControlHandler<'a, LH, OH>,
 ) -> impl DataModel + 'a {
     (
         NODE,
@@ -111,7 +113,11 @@ fn data_model<'a, OH: OnOffHooks, LH: LevelControlHooks>(
                 |e, c| e == 1 && c == desc::DescHandler::CLUSTER.id,
                 Async(desc::DescHandler::new(Dataver::new_rand(&mut rand)).adapt()),
             )
-            .chain(|e, c| e == 1 && c == TestOnOffDeviceLogic::CLUSTER.id, Async(on_off::HandlerAdaptor(on_off))),
+            .chain(|e, c| e == 1 && c == TestOnOffDeviceLogic::CLUSTER.id, Async(on_off::HandlerAdaptor(on_off)))
+            .chain(
+                |e, c| e == 1 && c == TestLevelControlDeviceLogic::CLUSTER.id,
+                Async(level_control::HandlerAdaptor(level)),
+            ),
     )
 }
 
@@ -130,14 +136,22 @@ pub fn device(
         slot.init_with(MatterBuffers::init())
     };
     let state = leak(InteractionModelState::<DEFAULT_MAX_SUBSCRIPTIONS, 0>::new());
-    let on_off = leak(on_off::OnOffHandler::new_standalone(
+    let on_off = leak(on_off::OnOffHandler::new(
         Dataver::new_rand(&mut rand),
         1,
         rs_matter::persist::VENDOR_KEYS_START + 0x10,
         TestOnOffDeviceLogic::new(false),
     ));
+    let level = leak(level_control::LevelControlHandler::new(
+        Dataver::new_rand(&mut rand),
+        1,
+        rs_matter::persist::VENDOR_KEYS_START + 0x11,
+        TestLevelControlDeviceLogic::new(),
+    ));
+    on_off.init(Some(level));
+    level.init(Some(on_off));
     let kv = leak(matter.kv(DummyKvBlobStore));
-    let dm = leak(InteractionModel::new(matter, crypto, buffers, data_model(matter, rand, on_off), kv, state));
+    let dm = leak(InteractionModel::new(matter, crypto, buffers, data_model(matter, rand, on_off, level), kv, state));
     matter.open_basic_comm_window(MAX_COMM_WINDOW_TIMEOUT_SECS, crypto, &()).unwrap();
     let responder = leak(DefaultResponder::new(dm));
     let net = udp(link, me);

@@ -5,6 +5,7 @@ pub mod fabric;
 pub mod net;
 pub mod resolve;
 pub mod rng;
+pub mod setup;
 #[cfg(test)]
 pub(crate) mod testbed;
 pub mod time;
