@@ -2,13 +2,13 @@
   "manifest_version": 1,
   "id": "runewatt.onvif",
   "name": "ONVIF cameras",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
     "runewatt:udp@0.1.0"
   ],
-  "description": "IP cameras and NVRs that speak ONVIF (most do), found on the network by themselves or at the addresses you enter: every stream as a camera with live video in the web app, motion, people, tamper and the camera's other events as sensors, and pan, tilt, zoom and presets for cameras that move. Runewatt plays the video itself; this plugin only asks the camera where it is.",
+  "description": "IP cameras and NVRs that speak ONVIF (most do), found on the network by themselves or at the addresses you enter: every stream as a camera with live video in the web app, motion, people, tamper and the camera's other events as sensors, and pan, tilt, zoom and presets for cameras that move, and push-to-talk on cameras with a speaker. Runewatt plays the video itself; this plugin only asks the camera where it is.",
   "authors": [
     "Runewatt contributors"
   ],

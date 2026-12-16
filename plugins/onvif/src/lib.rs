@@ -12,7 +12,9 @@
 //! profiles (main stream, sub-stream) and each profile's RTSP and snapshot addresses. Every
 //! video profile becomes a camera entity; Runewatt's core plays it (docs/cameras.md) after
 //! asking this plugin through `camera.stream_source`. `onvif.ptz` moves a camera that
-//! can: continuously for a moment, by a step, or to a preset.
+//! can: continuously for a moment, by a step, or to a preset. A profile with an audio
+//! output (`AudioOutputConfiguration`) is marked `talk`: the core then sends push-to-talk
+//! sound over the stream's RTSP backchannel.
 //!
 //! What the camera said is kept, so its cameras are there (unavailable) when it's away at
 //! a restart. Every `check_seconds` the camera's clock is asked again: it keeps the
@@ -111,6 +113,11 @@ fn rehost(uri: &str, host: &str) -> String {
     format!("{scheme}://{cred}{}{port}{path}", bare(host))
 }
 
+/// A profile with an audio output configuration has a speaker to talk through.
+fn has_speaker(profile: &str) -> bool {
+    first(profile, "AudioOutputConfiguration").is_some()
+}
+
 /// A video profile: one stream the camera offers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Prof {
@@ -122,6 +129,10 @@ struct Prof {
     ptz: bool,
     stream: String,
     snapshot: Option<String>,
+    /// The profile has an audio output (a speaker): Runewatt can talk through it over the
+    /// RTSP backchannel (ONVIF Streaming Specification, "Back channel connection").
+    #[serde(default)]
+    talk: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -224,6 +235,7 @@ fn describe(host: &str, login: &mut Login) -> Result<Desc> {
             ptz: first(p.body, "PTZConfiguration").is_some() && ptz_url.is_some(),
             stream: rehost(&stream, host),
             snapshot,
+            talk: has_speaker(p.body),
         });
     }
     if profiles.is_empty() {
@@ -403,6 +415,9 @@ impl Cam {
         }
         if !p.encoding.is_empty() {
             a["codec"] = json!(p.encoding);
+        }
+        if p.talk {
+            a["talk"] = json!(true);
         }
         if p.ptz {
             a["ptz"] = json!(true);
@@ -892,6 +907,9 @@ impl Plugin for Onvif {
             let c = &self.cams[i];
             let p = &c.desc.as_ref().expect("has entities").profiles[j];
             let mut answer = json!({ "stream_url": p.stream });
+            if p.talk {
+                answer["talk"] = json!("backchannel");
+            }
             if let Some(s) = &p.snapshot {
                 answer["snapshot_url"] = json!(s);
             }
@@ -949,5 +967,21 @@ mod tests {
         assert!(e.to_string().contains("Driveway"), "{e}");
         assert_eq!(ptz_body("main", &json!({ "move_mode": "Stop" }), &[]).unwrap().0, "Stop");
         assert!(ptz_body("main", &json!({ "move_mode": "Dance" }), &[]).is_err());
+    }
+
+    #[test]
+    fn profiles_with_an_audio_output_can_talk() {
+        let x = r#"<trt:GetProfilesResponse>
+            <trt:Profiles token="main"><tt:Name>main</tt:Name>
+              <tt:AudioOutputConfiguration token="out"><tt:OutputToken>speaker</tt:OutputToken></tt:AudioOutputConfiguration>
+            </trt:Profiles>
+            <trt:Profiles token="sub"><tt:Name>sub</tt:Name></trt:Profiles>
+            </trt:GetProfilesResponse>"#;
+        let talk: Vec<bool> = all(x, "Profiles").iter().map(|p| has_speaker(p.body)).collect();
+        assert_eq!(talk, [true, false]);
+        // Profiles stored before talk was known read back without it.
+        let old = json!({ "token": "main", "name": "main", "encoding": "H264", "width": 0, "height": 0,
+            "ptz": false, "stream": "rtsp://cam/live", "snapshot": null });
+        assert!(!runewatt_plugin_sdk::serde_json::from_value::<Prof>(old).unwrap().talk);
     }
 }
