@@ -3330,6 +3330,11 @@ mod secret_tests {
         let (shown, set) = redact_config(config, &manifest("esphome"));
         assert_eq!(shown, json!({ "hosts": ["192.168.1.40"] }));
         assert_eq!((&set["encryption_keys"], &set["bindkeys"]), (&json!(true), &json!(false)));
+        // The list of keys shows each device and hides its key.
+        let config = json!({ "api_keys": [{ "device": "ratgdov25i-1a2b3c", "key": "px7tsbK3C7bpXHr2OevEV2ZMg/FrNBw2+O2pNPbedtA=" }] });
+        let (shown, set) = redact_config(config, &manifest("esphome"));
+        assert_eq!(shown, json!({ "api_keys": [{ "device": "ratgdov25i-1a2b3c" }] }));
+        assert_eq!(set["api_keys"], json!([{ "key": true }]));
         for dir in ["bthome", "ble-sensors"] {
             assert!(secret_fields(&manifest(dir)).contains(&"keys".to_owned()), "{dir}");
         }

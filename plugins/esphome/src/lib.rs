@@ -34,9 +34,11 @@ const SERVICE: &str = "_esphomelib._tcp.local.";
 struct Cfg {
     #[serde(default)]
     hosts: Vec<String>,
-    /// device name (from mDNS) or host -> base64 API encryption key.
-    /// The manifest schema is flat, so this arrives as `["name=key", ...]`;
-    /// the object form `{"name": "key"}` is still accepted.
+    /// Each device's base64 API encryption key, by the name it announces (mDNS) or its host.
+    #[serde(default)]
+    api_keys: Vec<ApiKey>,
+    /// The older form of the same: `["name=key", ...]`, or the object form `{"name": "key"}`.
+    /// Still read; `api_keys` wins for a device in both (see `Cfg::keys`).
     #[serde(default, deserialize_with = "keys_de")]
     encryption_keys: BTreeMap<String, String>,
     /// key for every device that has no entry above
@@ -55,6 +57,21 @@ struct Cfg {
     #[serde(default)]
     bindkeys: Vec<String>,
 }
+#[derive(Deserialize)]
+struct ApiKey {
+    device: String,
+    key: String,
+}
+
+impl Cfg {
+    /// Folds `api_keys` into `encryption_keys`, over the older entries for the same device.
+    fn merge_keys(&mut self) {
+        for k in self.api_keys.drain(..) {
+            self.encryption_keys.insert(k.device.trim().to_string(), k.key.trim().to_string());
+        }
+    }
+}
+
 fn yes() -> bool {
     true
 }
@@ -562,7 +579,7 @@ impl EspHome {
             let d = &self.devs[host];
             if d.encrypted_hint && self.psk_for(d)?.is_none() {
                 bail!(
-                    "needs an API encryption key (add \"{}=<key>\" to encryption_keys)",
+                    "needs an API encryption key (add {} and its key under API encryption keys)",
                     d.mdns_name.as_deref().unwrap_or(host)
                 );
             }
@@ -779,7 +796,8 @@ impl Dev {
 
 impl Plugin for EspHome {
     fn init(config: Config) -> Result<Self> {
-        let cfg: Cfg = config.de().unwrap_or_default();
+        let mut cfg: Cfg = config.de().unwrap_or_default();
+        cfg.merge_keys();
         ServiceDef::new("esphome_native", "devices")
             .description("ESPHome devices Runewatt knows about and their connection state.")
             .response(ResponseSupport::Only)

@@ -34,7 +34,7 @@ fn start(h: &Home, config: Value) -> Harness {
 }
 
 fn running(h: &Home) -> Harness {
-    start(h, json!({ "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")] }))
+    start(h, json!({ "api_keys": [{ "device": "ratgdov25i-1a2b3c", "key": KEY_B64 }] }))
 }
 
 fn uid(mac: &str, domain: &str, key: u32) -> String {
@@ -153,11 +153,28 @@ fn pushes_pings_and_reconnect() {
     assert_eq!(x.entity_ids().len(), before, "entities reused after reconnect");
 }
 
+const WRONG_KEY_B64: &str = "//////////////////////////////////////////8=";
+
+#[test]
+fn older_encryption_key_lines_still_work() {
+    let opened = |config: Value| {
+        let h = home();
+        let x = start(&h, config);
+        x.entity_ids().iter().any(|e| e.starts_with("cover."))
+    };
+    let line = |key: &str| format!("ratgdov25i-1a2b3c={key}");
+    let entry = |key: &str| json!([{ "device": "ratgdov25i-1a2b3c", "key": key }]);
+    assert!(opened(json!({ "encryption_keys": [line(KEY_B64)] })));
+    // The list wins for a device in both.
+    assert!(opened(json!({ "encryption_keys": [line(WRONG_KEY_B64)], "api_keys": entry(KEY_B64) })));
+    assert!(!opened(json!({ "encryption_keys": [line(KEY_B64)], "api_keys": entry(WRONG_KEY_B64) })));
+}
+
 #[test]
 fn encryption_errors_are_clear() {
     // Wrong key.
     let h = home();
-    let x = start(&h, json!({ "encryption_keys": ["ratgdov25i-1a2b3c=//////////////////////////////////////////8="] }));
+    let x = start(&h, json!({ "api_keys": [{ "device": "ratgdov25i-1a2b3c", "key": WRONG_KEY_B64 }] }));
     assert!(x.host().logs.iter().any(|(_, m)| m.contains("invalid encryption key")), "{:?}", x.host().logs);
     assert_eq!(h.ratgdo.0.lock().unwrap().handshake_failures, 1);
     assert!(!x.entity_ids().iter().any(|e| e.starts_with("cover.")));
@@ -254,7 +271,7 @@ fn encrypted_bthome_and_dimmers_through_the_bluetooth_proxy() {
     let mut x = start(
         &h,
         json!({
-            "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
+            "api_keys": [{ "device": "ratgdov25i-1a2b3c", "key": KEY_B64 }],
             "bluetooth_bindkeys": [{ "address": MAC, "bindkey": "231d39c1d7cc1ab1aee224cd096db932", "name": "Hallway" }],
         }),
     );
@@ -300,7 +317,7 @@ fn xiaomi_and_govee_sensors_through_the_bluetooth_proxy() {
     let mut x = start(
         &h,
         json!({
-            "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
+            "api_keys": [{ "device": "ratgdov25i-1a2b3c", "key": KEY_B64 }],
             "bluetooth_bindkeys": [{ "address": ENCRYPTED_MAC, "bindkey": KEY }],
         }),
     );
@@ -390,13 +407,13 @@ fn older_bindkey_lines_still_work() {
     };
     let keys = |older: &str, list: &str| {
         json!({
-            "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
+            "api_keys": [{ "device": "ratgdov25i-1a2b3c", "key": KEY_B64 }],
             "bindkeys": [format!("{ENCRYPTED_MAC} {older}")],
             "bluetooth_bindkeys": [{ "address": ENCRYPTED_MAC, "bindkey": list }],
         })
     };
     assert!(opened(json!({
-        "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
+        "api_keys": [{ "device": "ratgdov25i-1a2b3c", "key": KEY_B64 }],
         "bindkeys": [format!("{ENCRYPTED_MAC} {KEY}")],
     })));
     assert!(opened(keys(WRONG, KEY)));

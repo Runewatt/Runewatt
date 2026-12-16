@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.esphome",
   "name": "ESPHome",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -58,20 +58,53 @@
         },
         "title": "Devices to add by address (discovered ones are added automatically)"
       },
+      "api_keys": {
+        "type": "array",
+        "title": "API encryption keys",
+        "description": "Each device that encrypts its API, with its key: the api: encryption: key from the device's YAML.",
+        "maxItems": 64,
+        "items": {
+          "type": "object",
+          "title": "Device",
+          "additionalProperties": false,
+          "required": [
+            "device",
+            "key"
+          ],
+          "properties": {
+            "device": {
+              "type": "string",
+              "title": "Device name or address",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "The name the device announces itself by, such as ratgdov25i-1a2b3c, or its address."
+            },
+            "key": {
+              "type": "string",
+              "title": "Encryption key",
+              "format": "password",
+              "maxLength": 64,
+              "pattern": "^\\s*[A-Za-z0-9+/]{43}=\\s*$",
+              "description": "44 characters of base64, ending in =."
+            }
+          }
+        }
+      },
       "encryption_keys": {
         "type": "array",
-        "title": "Per-device API encryption keys",
-        "description": "One per device: device-name-or-address=base64-key (e.g. \"ratgdov25i-1a2b3c=…\").",
+        "title": "Per-device API encryption keys (older setting)",
+        "description": "From an older version: name=key text for each device. Still used; an entry under API encryption keys wins for the same device.",
         "items": {
           "type": "string",
           "format": "password",
           "maxLength": 256
-        }
+        },
+        "deprecated": true
       },
       "encryption_key": {
         "type": "string",
         "format": "password",
-        "title": "API encryption key used for any device not listed above"
+        "title": "API encryption key for any device not listed"
       },
       "password": {
         "type": "string",

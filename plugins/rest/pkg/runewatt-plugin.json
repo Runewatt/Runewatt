@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.rest",
   "name": "HTTP devices",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -43,7 +43,7 @@
           "type": "string"
         },
         "title": "Addresses",
-        "description": "The devices' addresses, one a line, like 192.168.1.60 or pump.local:8080. The plugin may talk to these and nothing else."
+        "description": "Each device's address, like 192.168.1.60 or pump.local:8080. The plugin may talk to these and nothing else."
       },
       "devices": {
         "type": "string",

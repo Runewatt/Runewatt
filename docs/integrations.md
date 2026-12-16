@@ -405,8 +405,10 @@ needs none of them.
   light (brightness, color temperature, RGB, effects, transitions), cover, fan, lock, button,
   number, climate. Keys are stable, so unique ids are `mac-domain-key`.
 - **Discovery and keys:** mDNS `_esphomelib._tcp`; the TXT `api_encryption` flag tells it a key is
-  needed, and keys are looked up by device name or address (or one default key). Clear errors for
-  a wrong key, a missing key and a key on a plaintext device.
+  needed, and keys are looked up by device name or address (or one default key). The keys are a
+  list, `api_keys` (plugin 0.3.0), each entry a `device` and its hidden `key`; the older
+  `encryption_keys` text (`device=key`) is still read, and the list wins for a device in both.
+  Clear errors for a wrong key, a missing key and a key on a plaintext device.
 - **Bluetooth:** devices that advertise passive-scan proxy support get
   `SubscribeBluetoothLEAdvertisements(raw)`; BTHome v2 service data (UUID 0xFCD2) becomes sensors
   and binary sensors per BLE address, decoded by the same code as the `bthome` plugin (in
