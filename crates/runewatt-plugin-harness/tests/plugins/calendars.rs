@@ -861,7 +861,8 @@ fn each_account_uses_its_own_login() {
     assert_eq!(status.state, "needs_setup");
     assert!(status.attributes["detail"].as_str().unwrap().contains("same name"), "{}", status.attributes);
     let mut repeat = cfg.clone();
-    repeat["calendars"][1] = json!({"name":"Again","address":"https://cal.example/account/","username":"alice"});
+    repeat["calendars"][1] =
+        json!({"name":"Again","address":"https://cal.example/account/","username":"alice","password":"app-secret"});
     h.reconfigure(repeat).unwrap();
     let status = h.state(&h.find("sensor", "connection"));
     assert!(status.attributes["detail"].as_str().unwrap().contains("repeats"), "{}", status.attributes);
