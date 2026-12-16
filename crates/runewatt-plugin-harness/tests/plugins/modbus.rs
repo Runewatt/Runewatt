@@ -341,7 +341,10 @@ fn explains_settings_it_cant_use() {
 }
 
 /// Every entity's id, unique id, state, unit, class and attributes.
-fn shown(h: &Harness) -> Vec<(String, String, String, Option<String>, Option<String>, Value)> {
+/// An entity as the tests compare it.
+type Shown = (String, String, String, Option<String>, Option<String>, Value);
+
+fn shown(h: &Harness) -> Vec<Shown> {
     let mut ids = h.entity_ids();
     ids.sort();
     ids.into_iter()

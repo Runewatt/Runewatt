@@ -59,7 +59,10 @@ fn started_with(g: &Gateway, config: Value) -> (Harness, FakeUdp) {
 }
 
 /// Every entity's id, unique id, state, unit, class, features and attributes.
-fn shown(h: &Harness) -> Vec<(String, String, String, Option<String>, Option<String>, u32, Value)> {
+/// An entity as the tests compare it.
+type Shown = (String, String, String, Option<String>, Option<String>, u32, Value);
+
+fn shown(h: &Harness) -> Vec<Shown> {
     let mut ids = h.entity_ids();
     ids.sort();
     ids.into_iter()
