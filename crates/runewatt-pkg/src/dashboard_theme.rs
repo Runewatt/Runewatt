@@ -84,6 +84,7 @@ pub const CARD_TYPES: &[&str] = &[
     "slideshow",
     "todo",
     "people",
+    "floorplan",
 ];
 /// The bar over a dashboard: its tabs, or a breadcrumb with the home's status (`bar`).
 pub const BARS: &[&str] = &["tabs", "breadcrumb"];

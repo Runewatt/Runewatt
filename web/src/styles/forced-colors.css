@@ -139,4 +139,26 @@
     forced-color-adjust: none;
     background: Highlight !important;
   }
+
+  /* A floor plan: a device's dot had a background and a glow, a room a tinted fill. A device that's on, and a room
+     that's lit or busy, show in Highlight; the rest keep an edge. */
+  .floorplan .pin,
+  .floorplan .ri {
+    border: 1px solid CanvasText !important;
+  }
+  .floorplan .pin.on .dot,
+  .floorplan .row.on .ri {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .floorplan .room {
+    forced-color-adjust: none;
+    fill: none !important;
+    stroke: CanvasText !important;
+  }
+  .floorplan .room:is(.lights, .motion, .heat, .cool) {
+    stroke: Highlight !important;
+    stroke-width: 3px !important;
+  }
 }

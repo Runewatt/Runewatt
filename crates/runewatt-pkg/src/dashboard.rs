@@ -94,6 +94,7 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "code" => &["card", "config"],
         "plugin" => &["plugin_id", "page_id"],
         "slideshow" => SLIDESHOW_OPTIONS,
+        "floorplan" => crate::dashboard_floorplan::OPTIONS,
         _ => crate::dashboard_calendar::option_keys(ty),
     }
 }
@@ -316,7 +317,7 @@ pub fn parse_source(s: &str) -> Result<Source, String> {
     Err(format!("unknown source {:?} (use state(), attr() or name())", truncate(s, 40)))
 }
 
-fn entity(v: &mut V, path: &str, val: Option<&Value>, required: bool) -> Option<String> {
+pub(crate) fn entity(v: &mut V, path: &str, val: Option<&Value>, required: bool) -> Option<String> {
     match val {
         None if required => {
             v.err(path, "is required");
@@ -446,7 +447,7 @@ pub(crate) fn valid_icon(s: &str) -> bool {
     slug(s, 32) || s.split_once(':').is_some_and(|(namespace, name)| slug(namespace, 48) && slug(name, 128))
 }
 
-fn icon_name(v: &mut V, path: &str, val: &Value) -> Option<String> {
+pub(crate) fn icon_name(v: &mut V, path: &str, val: &Value) -> Option<String> {
     match val.as_str() {
         Some(s) if valid_icon(s) => Some(s.to_owned()),
         _ => {
@@ -619,7 +620,7 @@ fn conditions(v: &mut V, path: &str, val: &Value) -> Option<Value> {
     }
 }
 
-fn tap(v: &mut V, path: &str, val: &Value, card_entity: Option<&str>) -> Option<Value> {
+pub(crate) fn tap(v: &mut V, path: &str, val: &Value, card_entity: Option<&str>) -> Option<Value> {
     let o = v.obj(path, val)?;
     let kind = o.get("action").and_then(Value::as_str).unwrap_or("");
     let keys: &[&str] = match kind {
@@ -1005,6 +1006,7 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
         "climate" => home::climate_options(v, &op, opts, &mut om),
         "mood" => home::mood_options(v, &op, opts, &mut om),
         "button-row" => choice(v, &mut om, "layout", ACTION_LAYOUTS),
+        "floorplan" => crate::dashboard_floorplan::check_options(v, &op, opts, &mut om),
         _ => {}
     }
     if !om.is_empty() {
@@ -1297,7 +1299,7 @@ pub const TODO_SERVICES: &[&str] =
     &["todo.add_item", "todo.update_item", "todo.remove_item", "todo.remove_completed_items", "todo.move_item"];
 
 /// Whether a dashboard (or a template or theme) has a card of type `ty`, or styles one: how a
-/// package's required format is worked out (1.3 added `todo`, 1.4 `people`).
+/// package's required format is worked out (1.3 added `todo`, 1.4 `people`, 1.7 `floorplan`).
 pub fn uses_card(v: &Value, ty: &str) -> bool {
     match v {
         Value::Object(m) => {
@@ -1313,7 +1315,7 @@ pub fn uses_card(v: &Value, ty: &str) -> bool {
 }
 
 /// Every service a dashboard's cards can call, for the consent sheet of a template shipped in
-/// a pack: button-row actions, tap/hold calls and alarm panels. `(service, sensitive)`,
+/// a pack: button-row actions, tap/hold calls (a floor plan's items' too) and alarm panels. `(service, sensitive)`,
 /// deduplicated.
 pub fn dashboard_actions(d: &Value) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
@@ -1323,13 +1325,19 @@ pub fn dashboard_actions(d: &Value) -> Vec<(String, bool)> {
     };
     for s in d.get("sections").and_then(Value::as_array).into_iter().flatten() {
         for c in s.get("cards").and_then(Value::as_array).into_iter().flatten() {
-            let calls = c.get("actions").and_then(Value::as_array).into_iter().flatten().chain(
-                ["tap_action", "hold_action"]
-                    .into_iter()
-                    .filter_map(|k| c.get(k))
-                    .filter(|t| t.get("action").and_then(Value::as_str) == Some("call"))
-                    .filter_map(|t| t.get("call")),
-            );
+            let calls = c
+                .get("actions")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .chain(
+                    ["tap_action", "hold_action"]
+                        .into_iter()
+                        .filter_map(|k| c.get(k))
+                        .filter(|t| t.get("action").and_then(Value::as_str) == Some("call"))
+                        .filter_map(|t| t.get("call")),
+                )
+                .chain(crate::dashboard_floorplan::item_calls(c));
             for a in calls {
                 if let Some(svc) = a.get("service").and_then(Value::as_str) {
                     let targets: Vec<&str> = a

@@ -93,6 +93,8 @@ const PAGES: [path: string, ready: string][] = [
   ['/plugins', '#main h1'],
   ['/plugin-pages', '#main h1'],
   ['/dashboards/themes', '#main h1'],
+  // The showcase's floor plan: its devices are buttons (in a list here, where the picture doesn't load).
+  ['/d/showcase-rooms', '.floorplan [role="button"]'],
   ['/settings', '[data-route-focus]'],
   ['/settings/performance', '[data-route-focus]'],
   ['/settings/audit', '[data-route-focus]'],

@@ -98,9 +98,9 @@ than loosening that, the manifest has a format version of its own, alongside the
   that adds a field or a choice gets a new minor version, recorded there: 1.0 is the format as
   first released, 1.1 adds `by_area` on dashboard suggestion sections, 1.2 the `skyscape`
   backdrop pattern in app themes, 1.3 the `todo` dashboard card, 1.4 the `people` card in templates and themes' card
-  styles, 1.5 `{config.<list>.<field>}` in `network.allow` (a field of each entry in a list of objects), and
+  styles, 1.5 `{config.<list>.<field>}` in `network.allow` (a field of each entry in a list of objects),
   1.6 `x-enum-labels` on a choice field of a list's entries, and up to 24 fields in each
-  entry. A major
+  entry, and 1.7 the `floorplan` card in templates and themes' card styles. A major
   bump would mean
   manifests older builds can't tell apart; none has happened.
 - Authors don't write it. `Package::required_format()` works out the oldest format that has

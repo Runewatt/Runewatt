@@ -656,7 +656,8 @@ impl DashboardSystem {
             .map_err(|e| err("unknown_error", e.to_string()))
     }
 
-    /// An image card shows only artwork from an installed theme pack, by asset id. Artwork the
+    /// An image card or a floor plan shows only artwork from an installed theme pack or the
+    /// picture library, by asset id. Artwork the
     /// dashboard already showed stays, so uninstalling a pack doesn't stop it being edited (the
     /// card shows its placeholder until the pack is back).
     fn check_card_assets(&self, d: &Value, before: Option<&Value>) -> Result<(), WsError> {
@@ -670,7 +671,7 @@ impl DashboardSystem {
             let installed = a.strip_prefix("asset:").is_some_and(|id| self.is_installed_asset(id));
             if !installed {
                 return Err(WsError::invalid(format!(
-                    "an image card shows {a}, which is not an installed theme-pack image or an uploaded picture"
+                    "a card shows {a}, which is not an installed theme-pack image or an uploaded picture"
                 )));
             }
         }
@@ -1118,12 +1119,17 @@ impl runewatt_api::auth::ShareResolver for DashboardSystem {
             if c["type"] == "map" {
                 grant.places.extend(card_entities(c).into_iter().filter(|e| readable(e)));
             }
-            // An area card summarizes its area's entities.
-            if c["type"] == "area"
-                && let (Some(h), Some(a)) = (h, c.pointer("/options/area").and_then(Value::as_str))
+            // An area card summarizes its area's entities, and a floor plan tints its rooms by theirs.
+            let areas: Vec<String> = if c["type"] == "area" {
+                c.pointer("/options/area").and_then(Value::as_str).map(str::to_owned).into_iter().collect()
+            } else {
+                runewatt_pkg::dashboard_floorplan::room_areas(c)
+            };
+            if let Some(h) = h
+                && !areas.is_empty()
             {
                 let mut q = serde_json::Map::new();
-                q.insert("area_id".into(), json!([a]));
+                q.insert("area_id".into(), json!(areas));
                 if let Ok(Some(ids)) = h.services.resolve_targets("homeassistant", &q) {
                     reads.extend(ids.iter().map(ToString::to_string).filter(|e| readable(e)));
                 }
@@ -1135,7 +1141,8 @@ impl runewatt_api::auth::ShareResolver for DashboardSystem {
                 .get("entity")
                 .and_then(Value::as_str)
                 .into_iter()
-                .chain(c.get("entities").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str));
+                .chain(c.get("entities").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str))
+                .chain(runewatt_pkg::dashboard_floorplan::items(c).filter_map(|i| i["entity"].as_str()));
             for e in shown {
                 let Some((dom, _)) = e.split_once('.') else { continue };
                 for s in share_controls(dom) {
@@ -1194,6 +1201,9 @@ fn card_entities(c: &Value) -> Vec<String> {
     {
         out.extend(es);
     }
+    for i in runewatt_pkg::dashboard_floorplan::items(c) {
+        out.extend(runewatt_pkg::dashboard_floorplan::item_entities(i));
+    }
     out
 }
 
@@ -1206,6 +1216,16 @@ fn filter_for(d: &Value, scopes: &ScopeSet) -> Value {
     if let Some(sections) = d.get_mut("sections").and_then(Value::as_array_mut) {
         for s in sections {
             if let Some(cards) = s.get_mut("cards").and_then(Value::as_array_mut) {
+                // A floor plan keeps its picture and loses only the devices the reader can't see.
+                for c in cards.iter_mut().filter(|c| c["type"] == "floorplan") {
+                    if let Some(items) = c.pointer_mut("/options/items").and_then(Value::as_array_mut) {
+                        items.retain(|i| {
+                            runewatt_pkg::dashboard_floorplan::item_entities(i)
+                                .iter()
+                                .all(|e| scopes.can_read_entity(e))
+                        });
+                    }
+                }
                 cards.retain(|c| card_entities(c).iter().all(|e| scopes.can_read_entity(e)));
             }
         }
@@ -1630,6 +1650,52 @@ mod tests {
         // An unused picture goes at once.
         let q = sys.add_picture(&picture_png(12, 12), None, &admin).unwrap();
         assert_eq!(sys.delete_picture(q["asset_id"].as_str().unwrap(), false, &admin).unwrap()["deleted"], true);
+    }
+
+    #[test]
+    fn floor_plans_show_library_pictures_and_only_the_devices_a_reader_sees() {
+        let dir = tempfile::tempdir().unwrap();
+        let sys = DashboardSystem::load(dir.path(), None);
+        let admin = ScopeSet::admin();
+        let id = sys.add_picture(&picture_png(40, 30), Some("Ground floor"), &admin).unwrap()["asset_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let plan = |asset: &str| {
+            json!({"format": 1, "id": "plan", "title": "Plan", "sections": [{"id": "s", "cards": [
+                {"id": "p", "type": "floorplan", "w": 4, "h": 4, "options": {
+                    "asset": asset,
+                    "items": [
+                        {"entity": "light.kitchen", "x": 0.2, "y": 0.3},
+                        {"entity": "lock.front_door", "x": 0.8, "y": 0.9},
+                        {"entity": "light.porch", "x": 0.5, "y": 0.1,
+                         "hold_action": {"action": "more-info", "entity": "camera.porch"}},
+                    ],
+                    "rooms": [{"area": "kitchen", "points": [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]], "tint": "lights"}],
+                }},
+            ]}]})
+        };
+        sys.save(&plan(&format!("asset:{id}")), &admin).unwrap();
+        let used = &sys.artwork_list()[0]["used_by"];
+        assert_eq!(used[0]["kind"], "dashboard");
+        assert_eq!(used[0]["id"], "plan");
+        // A picture that isn't in the library (or a pack) can't be put on a plan.
+        let mut other = plan(&format!("asset:{}", "e".repeat(64)));
+        other["id"] = json!("other");
+        assert!(sys.save(&other, &admin).is_err());
+        // A light-only reader keeps the plan and its rooms, with only the lights they can see.
+        let lights = ScopeSet::parse_all(&["dashboards:read", "states:read:light.*"]).unwrap();
+        let seen = sys.get("plan", &lights).unwrap();
+        let card = &seen["sections"][0]["cards"][0];
+        assert_eq!(card["options"]["asset"], format!("asset:{id}"));
+        let items: Vec<&str> =
+            card["options"]["items"].as_array().unwrap().iter().map(|i| i["entity"].as_str().unwrap()).collect();
+        assert_eq!(items, ["light.kitchen"], "the porch light's hold shows a camera the reader can't see");
+        assert_eq!(card["options"]["rooms"].as_array().unwrap().len(), 1);
+        // Everything a plan's items show counts as the card's.
+        let full = sys.get("plan", &admin).unwrap();
+        let c = &full["sections"][0]["cards"][0];
+        assert_eq!(card_entities(c), ["light.kitchen", "lock.front_door", "light.porch", "camera.porch"]);
     }
 
     #[test]

@@ -32,7 +32,7 @@ import type { PackFace } from '@/themes/packFonts'
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
   'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'calendar', 'coming-up', 'code', 'plugin',
-  'climate', 'mood', 'slideshow', 'todo', 'people',
+  'climate', 'mood', 'slideshow', 'todo', 'people', 'floorplan',
 ] as const
 export type CardType = (typeof CARD_TYPES)[number]
 
@@ -153,6 +153,28 @@ export type Condition =
 
 export type AlarmMode = 'home' | 'away' | 'night' | 'vacation' | 'custom_bypass'
 
+/** A device on a floor plan: where it is (fractions of the picture, from its left and top
+ *  edge), what it shows by its icon, and what a tap and a hold do (as on a button card). */
+export interface PlanItem {
+  entity: string
+  x: number
+  y: number
+  label?: string
+  /** Next to the icon: nothing (`icon`, the default), its name, or its state. */
+  show?: 'icon' | 'name' | 'state'
+  icon?: string
+  tap_action?: TapAction
+  hold_action?: TapAction
+}
+
+/** A room drawn on a floor plan: its outline's corners (fractions of the picture), the area
+ *  it is, and what tints it (unset: its lights). */
+export interface PlanRoom {
+  area: string
+  points: [number, number][]
+  tint?: 'lights' | 'motion' | 'temperature' | 'none'
+}
+
 export interface CardOptions {
   attribute?: 'brightness' | 'position' | 'temperature' | 'volume' | 'value'
   min?: number
@@ -173,8 +195,13 @@ export interface CardOptions {
   fit?: 'cover' | 'contain'
   /** image, for a camera: a refreshing snapshot (auto) or the live video. */
   camera_view?: 'auto' | 'live'
-  /** image: artwork from an installed theme pack (`asset:<id>`; `assets/…` only in a pack's own template). */
+  /** image, floorplan: a picture from the library or a theme pack (`asset:<id>`; `assets/…` only in a pack's own template). */
   asset?: string
+  /** floorplan: the floor it shows (a floor registry id), how its picture is drawn, its devices and rooms */
+  floor?: string
+  image?: 'photo' | 'drawing'
+  items?: PlanItem[]
+  rooms?: PlanRoom[]
   /**
    * image: `photo` fills the card; `hero` frames the picture over its title and subtitle.
    * button-row: `chips` in a row or big `tiles` in a grid; unset, the theme picks.

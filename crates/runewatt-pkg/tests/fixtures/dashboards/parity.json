@@ -447,6 +447,78 @@
     "caption": "both",
     "clock": "time"
    }
+  },
+  {
+   "id": "plan",
+   "type": "floorplan",
+   "w": 4,
+   "h": 4,
+   "title": "Ground floor",
+   "options": {
+    "asset": "asset:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "floor": "ground_floor",
+    "image": "drawing",
+    "items": [
+     {
+      "entity": "light.kitchen",
+      "x": 0.25,
+      "y": 0.5,
+      "show": "name",
+      "label": "Pendants",
+      "icon": "bulb"
+     },
+     {
+      "entity": "sensor.t",
+      "x": 0,
+      "y": 1,
+      "show": "state"
+     },
+     {
+      "entity": "switch.fan",
+      "x": 1,
+      "y": 0,
+      "tap_action": {
+       "action": "toggle"
+      },
+      "hold_action": {
+       "action": "call",
+       "call": {
+        "label": "Lock",
+        "service": "lock.lock",
+        "target": {
+         "entity_id": [
+          "lock.front"
+         ]
+        }
+       }
+      }
+     }
+    ],
+    "rooms": [
+     {
+      "area": "kitchen",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        0.5,
+        0
+       ],
+       [
+        0.5,
+        0.5
+       ]
+      ],
+      "tint": "temperature"
+     }
+    ]
+   }
+  },
+  {
+   "id": "plan-empty",
+   "type": "floorplan"
   }
  ],
  "reject_cards": [
@@ -1770,6 +1842,513 @@
     "options": {
      "source": "library",
      "fit": "tile"
+    }
+   }
+  },
+  {
+   "why": "floorplan asset url",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "asset": "https://example.com/plan.png"
+    }
+   }
+  },
+  {
+   "why": "floorplan asset svg",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "asset": "assets/plan.svg"
+    }
+   }
+  },
+  {
+   "why": "floorplan floor id",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "floor": "Ground floor"
+    }
+   }
+  },
+  {
+   "why": "floorplan image choices",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "image": "blueprint"
+    }
+   }
+  },
+  {
+   "why": "floorplan unknown option",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "zoom": 2
+    }
+   }
+  },
+  {
+   "why": "floorplan items not a list",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": {}
+    }
+   }
+  },
+  {
+   "why": "floorplan item x range",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 1.01,
+       "y": 0.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item y range",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 0.5,
+       "y": -0.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item x as text",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": "0.5",
+       "y": 0.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item without y",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 0.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item without entity",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "x": 0.5,
+       "y": 0.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item entity",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "Kitchen",
+       "x": 0.5,
+       "y": 0.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item show",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 0.5,
+       "y": 0.5,
+       "show": "all"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item label padded",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 0.5,
+       "y": 0.5,
+       "label": " Lamp"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item label too long",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 0.5,
+       "y": 0.5,
+       "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item icon",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 0.5,
+       "y": 0.5,
+       "icon": "Bad Icon"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item unknown key",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 0.5,
+       "y": 0.5,
+       "color": "#fff"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item tap kind",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 0.5,
+       "y": 0.5,
+       "tap_action": {
+        "action": "launch"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item toggle on a sensor",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "sensor.t",
+       "x": 0,
+       "y": 0,
+       "tap_action": {
+        "action": "toggle"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan item sensitive call without confirm",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.kitchen",
+       "x": 0.5,
+       "y": 0.5,
+       "hold_action": {
+        "action": "call",
+        "call": {
+         "label": "Open",
+         "service": "lock.unlock",
+         "target": {
+          "entity_id": [
+           "lock.front"
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan room without area",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan room area id",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "Kitchen",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan room two points",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "kitchen",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan room point range",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "kitchen",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1.5
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan room point shape",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "kitchen",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan room tint",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "kitchen",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       "tint": "humidity"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan room unknown key",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "kitchen",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       "name": "Kitchen"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan card tap",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "tap_action": {
+     "action": "none"
     }
    }
   }

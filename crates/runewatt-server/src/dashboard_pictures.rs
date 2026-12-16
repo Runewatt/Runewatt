@@ -384,4 +384,40 @@ mod tests {
         assert_eq!(e.code, "not_allowed");
         assert_eq!(lib.list().len(), MAX_PICTURES);
     }
+
+    /// Floor plans come from the library too. The web app draws an SVG plan into a PNG before
+    /// it sends it; the server never takes SVG in any wrapping, and holds plans to the same
+    /// limits as every other picture.
+    #[test]
+    fn floor_plans_are_pictures_and_never_svg() {
+        let dir = tempfile::tempdir().unwrap();
+        let (lib, _) = Pictures::load(dir.path());
+        // A line drawing on a clear background stays a PNG, so it can follow the theme.
+        let drawing = lib.add(&png(1200, 800, true), Some("Ground floor")).unwrap();
+        assert_eq!((drawing.content_type.as_str(), drawing.width, drawing.height), ("image/png", 1200, 800));
+        // A scanned plan of 4096 px a side is taken and shrunk; one pixel more is refused.
+        let big = lib.add(&png(4096, 300, false), None).unwrap();
+        assert_eq!((big.width, big.height), (1920, 141));
+        let e = lib.add(&png(4097, 300, false), None).unwrap_err();
+        assert!(e.message.starts_with("this picture can't be used"), "{}", e.message);
+        assert!(e.message.contains("size exceeds limit"), "{}", e.message);
+        // SVG however it's dressed: with a byte-order mark, whitespace, an XML prolog, a doctype,
+        // or named like a PNG. Compressed SVG isn't a picture at all.
+        for svg in [
+            &b"\xEF\xBB\xBF<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"[..],
+            b"\n\n   <svg viewBox=\"0 0 10 10\"/>",
+            b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg/>",
+            b"<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"x\"><svg/>",
+            b"<SVG onload=\"alert(1)\"></SVG>",
+        ] {
+            let e = lib.add(svg, Some("plan.png")).unwrap_err();
+            assert!(e.message.contains("SVG"), "{}", e.message);
+        }
+        let e = lib.add(&[0x1F, 0x8B, 0x08, 0x00, 0, 0, 0, 0, 0, 3], None).unwrap_err();
+        assert!(e.message.contains("not a PNG, WebP or JPEG"), "{}", e.message);
+        // Too big to send is refused before anything is decoded.
+        let e = lib.add(&vec![0x89; MAX_UPLOAD + 1], None).unwrap_err();
+        assert!(e.message.contains("3 MiB"), "{}", e.message);
+        assert_eq!(lib.list().len(), 2);
+    }
 }

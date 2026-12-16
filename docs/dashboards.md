@@ -123,6 +123,7 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 | `climate` | a big room temperature with a comfort word; a thermostat's target and modes, or indoor sensors together ([Home cards](#home-cards)) | a `climate.*` `entity`, or temperature and humidity `sensor.*` `entities` (≤6) | `combine` average/first, `comfort_low`, `comfort_high` |
 | `mood` | a tile per home mode or scene, the one in use marked ([Home cards](#home-cards)) | a `select.*`/`input_select.*` `entity`, or `scene.*`/`script.*` `entities` (≤12) | `show`, `labels`, `icons` |
 | `slideshow` | pictures from a [picture source](#picture-sources), one after another | `options.source`: a source's id | `interval` 5–3600 s (30), `order` shuffle/name/newest, `fit` cover/contain, `crossfade` (on), `caption` name/date/both, `clock` time/date/both |
+| `floorplan` | a picture of the home with live devices on it and rooms tinted by their state ([Floor plan](#floor-plan)) | nothing (a plan with no picture is a list) | `asset`, `floor`, `image` photo/drawing, `items` (≤48), `rooms` (≤16) |
 | `code` | a card written in JavaScript, sandboxed ([code cards](code-cards.md)) | `options.card`: a code card's id | `config`: an object (≤4 KiB as JSON) handed to the card |
 
 The older cards got options too:
@@ -216,7 +217,9 @@ Options are typed per card type. An option a type doesn't take is refused, not i
 Anyone who may save dashboards (`dashboards:write`, full view) can add their own pictures for image
 cards and theme backgrounds. Under Picture the editor has an Add picture tile (a file picker), and the
 field takes a JPEG, PNG or WebP dropped onto it (outlined, with "Drop to add", while one is dragged
-over) or pasted while it has focus. Each picture has a menu to rename or remove it.
+over) or pasted while it has focus. A floor plan's field also takes an SVG drawing, which the
+browser turns into a PNG first ([Floor plan](#floor-plan)). Each picture has a menu to rename or
+remove it.
 
 - `pictures/upload` takes the file as base64 `data` (at most 3 MiB, as for area photos) and an
   optional `name`. The server re-encodes it through the image pipeline below
@@ -332,6 +335,52 @@ The card editor has a source picker with a **New picture source** form:
 - an album from your pictures, for anyone who may edit dashboards;
 - a folder or address, for admins only.
 
+### Floor plan
+
+A picture of the home, from the [picture library](#picture-library), with devices placed on it and
+rooms drawn over it. Positions are fractions of the picture (0 to 1 from its left and top edge),
+kept to four places, so a plan fits any card size and any shrunk copy of its picture.
+
+```json
+{ "id": "ground", "type": "floorplan", "w": 4, "h": 4,
+  "options": { "asset": "asset:<sha256>", "floor": "ground_floor", "image": "drawing",
+    "items": [ { "entity": "light.kitchen", "x": 0.71, "y": 0.3 },
+               { "entity": "lock.front_door", "x": 0.34, "y": 0.89, "label": "Door", "show": "name",
+                 "hold_action": { "action": "more-info" } } ],
+    "rooms": [ { "area": "kitchen", "points": [[0.55, 0.07], [0.95, 0.07], [0.95, 0.65], [0.55, 0.65]] },
+               { "area": "hallway", "points": [[0.05, 0.65], [0.72, 0.65], [0.72, 0.93]], "tint": "motion" } ] } }
+```
+
+- `asset` is a library picture (or pack artwork), like an image card's. The picture field also takes
+  an **SVG** drawing: the browser draws it onto a canvas as a PNG (1920 px on the long edge) and sends
+  that, so the server still only ever sees and serves PNG, JPEG or WebP. The SVG is loaded as an
+  `<img>` from a `blob:` URL, where it runs no script and loads nothing from elsewhere.
+- `floor` is a floor registry id: the card's title when it has none, and its areas' devices come
+  first when placing. `image: drawing` marks a line drawing on a light or clear background: it is
+  blended into the card, and turned light-on-dark in dark themes, so one plan reads in all of them.
+- Each of `items` names an `entity` and its `x` and `y`, and may set a `label` (plain text, ≤40),
+  an `icon`, `show` (`icon`, `name` or `state`; unset, a sensor shows its value and anything else
+  only its icon) and its own `tap_action` and `hold_action` ([Tap and hold](#tap-and-hold)). A
+  device behaves as a `button` card with that entity: a light toggles, anything else opens its
+  details. Calls are listed at consent like any card's. The card itself takes no tap.
+- A light that's on glows in its color, as bright as it shines.
+- Each of `rooms` names an `area` and 3–24 `points`, and is tinted by `tint`: `lights` (the
+  default: lit while any light in the area is on, stronger the brighter), `motion` (a motion,
+  occupancy or presence sensor in the area is on), `temperature` (clear from 19 to 23 °C, cooler or
+  warmer beyond, full strength 6 °C out; the reading is shown in the room) or `none`.
+- Each device is a button named by its name and state ("Kitchen pendants: 50%"), so a screen reader
+  reads the plan as a list of devices. The card also has a list view (a toggle in its header), which
+  is the only view while it has no picture, and zoom steps. Pinching zooms the page as usual.
+- A reader who can't see a device doesn't get it: `get` and `export` drop the plan's devices whose
+  entities (or more-info entity, or call targets) the token can't read, and keep the rest.
+- In the editor a device is added from the list under the plan (Add puts it in the middle; it can
+  also be dragged onto the plan), then dragged or moved with the arrow keys (Shift for bigger
+  steps). Delete takes it off. Add room starts a square for the next area; Edit shape shows its
+  corners, which move the same way, and Add corner splits the edge after the chosen one.
+- Templates and theme card styles that use `floorplan` need manifest format 1.7.
+- `web/src/dashboards/floorplan.ts` holds the geometry and tints, and
+  `crates/runewatt-pkg/src/dashboard_floorplan.rs` the server's checks.
+
 ### Map
 
 The map card draws its zones to scale around home, with people and trackers on them, in the
@@ -402,7 +451,8 @@ images and no raw HTML: `<script>` or `[x](https://…)` simply shows up as thos
 ### Tap and hold
 
 `button`, `area`, `statistic`, `gauge`, `image`, `weather`, `value-text`, `markdown` and `clock`
-take `tap_action` and `hold_action`. Cards with their own controls (tiles, toggles, sliders) don't.
+take `tap_action` and `hold_action`, and so does each device on a [floor plan](#floor-plan). Cards
+with their own controls (tiles, toggles, sliders) don't.
 
 | `action` | Does |
 |---|---|
@@ -493,6 +543,7 @@ place on the scale, lit cells, severity and color) are in `web/src/dashboards/me
 | logbook | `logbook` |
 | alarm-panel | `alarm-panel` (keypad, always confirmed) |
 | picture-entity, picture-glance | `image` with badges |
+| picture-elements (devices and rooms over a picture) | `floorplan` |
 | clock | `clock` (digital, analog, time zones) |
 | map | `map`, drawn without tiles: zones to scale, people and trackers, no history trail |
 | calendar | `calendar` (month, week, day, list) and `coming-up` |
@@ -513,7 +564,6 @@ Left out on purpose:
 - **user conditions:** visibility isn't access control, and token scopes already decide what each
   person can see.
 - **to-do, energy, plant:** there are no cards for them yet.
-- **picture-elements:** free placement over an image may come later as its own card.
 
 ## Storage and commands
 
@@ -791,7 +841,7 @@ which takes the type from the magic bytes and applies the EXIF orientation befor
 |---|---|
 | CSS injection (`};body{…`, `expression()`, `url(javascript:…)`) | No CSS in the format. Every value is typed and range-checked, re-normalized to hex, then `safeValue()`, and bound with `setProperty`. |
 | Exfiltration through remote resources (fonts, `url()`, `@import`) | No URLs at all. Fonts are built in, or WOFF2 files in the pack, header-checked and handed to `FontFace` as bytes. Background images must be pack files or library pictures, re-encoded and served as `blob:`. |
-| Malicious images (bombs, polyglots, SVG script) | Raster only, header limits before decoding, decoder limits, re-encoding. |
+| Malicious images (bombs, polyglots, SVG script) | Raster only, header limits before decoding, decoder limits, re-encoding. A floor plan's SVG never reaches the server: the browser draws it as an `<img>` (no script, nothing fetched) onto a canvas and uploads the PNG. |
 | Malicious fonts (parser exploits, hidden payloads) | WOFF2 only, header-checked (declared length equals the file, bounded decompressed size, no private block), size-capped, licensed and declared; parsed only by the browser's font sanitizer, and only when a theme that uses them is shown or previewed. |
 | Unreadable or illegible themes used to hide or confuse | Contrast and font-size floors are validation errors. |
 | A theme restyling a security prompt (a fake "Cancel" that confirms, a hidden warning) | **Security-critical UI always renders in the app theme.** Sheets are teleported to `<body>`, outside the dashboard scope, and pin the app theme's variables with `useAppThemeVars()`. This covers the action confirmation, plugin and theme-pack consent, token creation and login. The lock tile switches to the app theme while armed. `web/src/dashboards/security.test.ts` mounts each of these inside a dashboard scope whose theme sets every variable and asserts the app values win. |

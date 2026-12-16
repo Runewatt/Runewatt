@@ -4,6 +4,7 @@
 import packsJson from './demo/packs.json'
 import showcaseJson from './demo/showcase.json'
 import skylineUrl from './demo/neon-arcade-skyline.jpg?url'
+import groundFloorUrl from './demo/plans/ground-floor.png?url'
 import { validateDashboard, dashboardActions, slugify } from './model'
 import { dashboardFaces, validateDashboardTheme } from './theme'
 import { validateTheme, type Theme } from '@/themes/schema'
@@ -53,6 +54,16 @@ export function demoAssetId(packId: string, path: string): string {
     out += h.toString(16).padStart(8, '0')
   }
   return out
+}
+
+/** The showcase floor plan's picture: the demo serves it as the server would serve a picture the showcase came with. */
+export const DEMO_PLAN_ASSET = demoAssetId('showcase', 'plans/ground-floor.png')
+
+async function base64Of(url: string): Promise<string> {
+  const buf = new Uint8Array(await (await fetch(url)).arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+  return btoa(bin)
 }
 
 export class MockError extends Error {
@@ -262,7 +273,7 @@ export class DashboardsMock {
     const had = cardAssets(kept ?? this.dashboards.get(rest.id))
     const installed = new Set(this.artworkList().map((a) => `asset:${a.asset_id}`))
     const stray = cardAssets(rest as Dashboard).find((a) => !had.includes(a) && !installed.has(a))
-    if (stray) throw new MockError('invalid_format', `an image card shows ${stray}, which is not an installed theme-pack image or an uploaded picture`)
+    if (stray) throw new MockError('invalid_format', `a card shows ${stray}, which is not an installed theme-pack image or an uploaded picture`)
     if (rest.theme?.startsWith('user:') && !this.themes.has(rest.theme.slice(5))) throw new MockError('invalid_format', `no user theme ${rest.theme.slice(5)}`)
     if (!this.dashboards.has(rest.id) && this.dashboards.size >= 50) throw new MockError('not_allowed', 'at most 50 dashboards')
     const copy = structuredClone(rest) as Dashboard
@@ -369,6 +380,7 @@ export class DashboardsMock {
         if (!/^[0-9a-f]{64}$/.test(aid)) throw new MockError('invalid_format', 'asset_id must be a sha256 hex digest')
         const mine = this.pictures.find((p) => p.entry.asset_id === aid)
         if (mine) return { asset_id: aid, content_type: mine.type, width: mine.entry.width, height: mine.entry.height, data: mine.data }
+        if (aid === DEMO_PLAN_ASSET) return { asset_id: aid, content_type: 'image/png', width: 1600, height: 1000, data: await base64Of(groundFloorUrl) }
         for (const p of this.packs())
           for (const path of p.images) {
             if (demoAssetId(p.id, path) !== aid) continue

@@ -2,6 +2,7 @@
 // An image card's Picture field: the device's own picture, the pictures people have added (the picture library) and
 // the artwork installed theme packs carry. A picture is added with the Add picture tile, by dropping an image file
 // onto the field or by pasting one while the field has focus. Each added picture has a menu to rename or remove it.
+// A floor plan's field (`drawings`) also takes SVG drawings, which are made into PNGs before they're sent (pictures.ts).
 import { computed, nextTick, onMounted, ref, useId } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
@@ -11,10 +12,18 @@ import { vRoving } from '@/composables/roving'
 import { useToasts } from '@/stores/toasts'
 import { locale, t } from '@/i18n'
 import { useDashboards } from './store'
-import { firstPicture, nameFromFile, PICTURE_TYPES } from './pictures'
+import { firstPicture, nameFromFile, PICTURE_TYPES, SVG_TYPE } from './pictures'
 import type { ArtworkEntry, PackArtwork, PictureUse, UserPicture } from './types'
 
-const props = defineProps<{ /** The card's picture, `asset:<id>`; none for the device's own. */ modelValue?: string }>()
+const props = defineProps<{
+  /** The card's picture, `asset:<id>`; none for the device's own. */
+  modelValue?: string
+  /** Take SVG drawings too (a floor plan's field). */
+  drawings?: boolean
+  /** What the first choice, no picture of the library's, is called (the device's own picture, else). */
+  noneLabel?: string
+}>()
+const accept = computed(() => [...PICTURE_TYPES, ...(props.drawings ? [SVG_TYPE, '.svg'] : [])].join(','))
 const emit = defineEmits<{ pick: [asset: string | null] }>()
 
 const dashboards = useDashboards()
@@ -90,7 +99,7 @@ function chosen(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0] ?? null
   input.value = ''
-  if (file) void add(firstPicture([file]))
+  if (file) void add(firstPicture([file], props.drawings))
 }
 
 const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files')
@@ -117,10 +126,10 @@ function drop(e: DragEvent) {
   e.preventDefault()
   depth = 0
   dragging.value = false
-  void add(firstPicture(e.dataTransfer?.files ? [...e.dataTransfer.files] : []))
+  void add(firstPicture(e.dataTransfer?.files ? [...e.dataTransfer.files] : [], props.drawings))
 }
 function paste(e: ClipboardEvent) {
-  const file = firstPicture(e.clipboardData?.files ? [...e.clipboardData.files] : [])
+  const file = firstPicture(e.clipboardData?.files ? [...e.clipboardData.files] : [], props.drawings)
   if (!file) return
   e.preventDefault()
   void add(file)
@@ -192,7 +201,7 @@ async function remove(p: UserPicture) {
         <div class="art">
           <button type="button" role="radio" class="art-pick" :class="{ picked: !modelValue }" :aria-checked="!modelValue" @click="pick(null)">
             <span class="art-thumb none-thumb"><Icon name="image" :size="22" /></span>
-            <span class="art-name">{{ t('cs.device_picture') }}</span>
+            <span class="art-name">{{ noneLabel ?? t('cs.device_picture') }}</span>
           </button>
         </div>
 
@@ -261,10 +270,10 @@ async function remove(p: UserPicture) {
       </div>
       <div v-if="dragging" class="drop-label" data-testid="picture-drop-label" aria-hidden="true"><Icon name="upload" :size="20" />{{ t('pp.drop') }}</div>
     </div>
-    <p :id="hintId" class="hint">{{ t('pp.hint') }}</p>
+    <p :id="hintId" class="hint">{{ drawings ? t('pp.hint_drawings') : t('pp.hint') }}</p>
     <p v-if="artwork && !packs.length" class="hint">{{ t('cs.no_artwork') }}</p>
     <p class="visually-hidden" role="status">{{ status }}</p>
-    <input ref="fileInput" type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" :accept="PICTURE_TYPES.join(',')" data-testid="picture-file" @change="chosen" />
+    <input ref="fileInput" type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" :accept="accept" data-testid="picture-file" @change="chosen" />
   </div>
 </template>
 

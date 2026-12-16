@@ -210,7 +210,9 @@ pub(crate) fn required_format(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -
         .any(|t| t["backdrop"]["pattern"] == "skyscape");
     let boards: Vec<Value> = m.themes.iter().chain(&m.templates).filter_map(|p| json_file(files, p).ok()).collect();
     let uses = |ty: &str| boards.iter().any(|d| crate::dashboard::uses_card(d, ty));
-    if uses("people") {
+    if uses("floorplan") {
+        semver::Version::new(1, 7, 0)
+    } else if uses("people") {
         semver::Version::new(1, 4, 0)
     } else if uses("todo") {
         semver::Version::new(1, 3, 0)
@@ -773,6 +775,18 @@ mod tests {
         .unwrap();
         assert_eq!(people.required_format(), semver::Version::new(1, 4, 0));
         assert!(crate::format_supported(&people.required_format()));
+    }
+
+    #[test]
+    fn a_theme_that_styles_the_floor_plan_card_needs_format_1_7() {
+        let plan = font_pack(|_, files| {
+            let mut t: Value = serde_json::from_slice(&files["themes/attack.json"]).unwrap();
+            t["cards"] = serde_json::json!({ "floorplan": { "radius": 4 }, "people": { "radius": 4 } });
+            files.insert("themes/attack.json".into(), serde_json::to_vec(&t).unwrap());
+        })
+        .unwrap();
+        assert_eq!(plan.required_format(), semver::Version::new(1, 7, 0));
+        assert!(crate::format_supported(&plan.required_format()));
     }
 
     #[test]

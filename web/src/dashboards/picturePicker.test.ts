@@ -34,12 +34,12 @@ async function flush() {
   }
 }
 
-async function mount(modelValue?: string) {
+async function mount(modelValue?: string, extra: Record<string, unknown> = {}) {
   const el = document.createElement('div')
   document.body.appendChild(el)
   const pinia = createPinia()
   setActivePinia(pinia)
-  app = createApp({ render: () => h(PicturePicker, { modelValue, onPick: (a: string | null) => picks.push(a) }) }).use(pinia)
+  app = createApp({ render: () => h(PicturePicker, { modelValue, ...extra, onPick: (a: string | null) => picks.push(a) }) }).use(pinia)
   app.mount(el)
   await flush()
   return el
@@ -133,6 +133,25 @@ describe('the picture picker', () => {
     expect(el.querySelector('.art-item [role="radio"]')?.getAttribute('aria-checked')).toBe('false')
     expect(el.querySelector('.art-item')?.textContent).toContain('Back garden')
     expect(el.querySelector('[role="status"]')?.textContent).toBe('Added Back garden')
+  })
+
+  it('takes an SVG drawing only on a floor plan’s field', async () => {
+    fake.uploadPicture.mockResolvedValue(mine({ name: 'Ground floor' }))
+    const svg = new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>'], 'Ground floor.svg', { type: 'image/svg+xml' })
+    // An image card's field: an SVG isn't a picture.
+    let el = await mount()
+    el.querySelector<HTMLElement>('[data-testid="picture-drop"]')!.dispatchEvent(drag('drop', [svg]))
+    await flush()
+    expect(fake.uploadPicture).not.toHaveBeenCalled()
+    app!.unmount()
+    // A floor plan's: it is, and goes to the upload, which draws it as a PNG first (pictures.ts).
+    el = await mount(undefined, { drawings: true, noneLabel: 'No picture' })
+    expect(el.querySelector<HTMLInputElement>('[data-testid="picture-file"]')!.accept).toBe('image/jpeg,image/png,image/webp,image/svg+xml,.svg')
+    expect(el.querySelector('[role="radio"]')!.textContent!.trim()).toBe('No picture')
+    expect(el.querySelector('.hint')!.textContent).toContain('SVG')
+    el.querySelector<HTMLElement>('[data-testid="picture-drop"]')!.dispatchEvent(drag('drop', [svg]))
+    await flush()
+    expect(fake.uploadPicture).toHaveBeenCalledWith(svg, 'Ground floor')
   })
 
   it('removes a picture in use only after saying where it is shown, and clears the card’s pick', async () => {

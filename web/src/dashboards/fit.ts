@@ -19,6 +19,7 @@ const MIN_PX: Record<string, number> = {
   'alarm-panel': 260,
   todo: 240,
   people: 200,
+  floorplan: 260,
   list: 240,
   logbook: 240,
   'coming-up': 240,

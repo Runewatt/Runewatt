@@ -22,6 +22,7 @@ pub mod config_schema;
 pub mod consent;
 pub mod dashboard;
 mod dashboard_calendar;
+pub mod dashboard_floorplan;
 pub mod dashboard_gauge;
 pub mod dashboard_home;
 pub mod dashboard_suggestion;

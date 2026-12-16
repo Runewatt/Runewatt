@@ -378,6 +378,150 @@
    "columns": 3,
    "sections": [
     {
+     "id": "plan",
+     "title": "Ground floor",
+     "icon": "floorplan",
+     "columns": 4,
+     "cards": [
+      {
+       "id": "ground-floor",
+       "type": "floorplan",
+       "w": 4,
+       "h": 4,
+       "options": {
+        "asset": "asset:9d00588e310568fc0a70101f69687e511aae5516b96d2348bd78e36fea84e78d",
+        "floor": "ground_floor",
+        "image": "drawing",
+        "items": [
+         {
+          "entity": "light.living_room_ceiling",
+          "x": 0.3,
+          "y": 0.22
+         },
+         {
+          "entity": "light.living_room_lamp",
+          "x": 0.42,
+          "y": 0.58
+         },
+         {
+          "entity": "media_player.living_room_tv",
+          "x": 0.24,
+          "y": 0.16,
+          "show": "icon"
+         },
+         {
+          "entity": "sensor.living_room_temperature",
+          "x": 0.48,
+          "y": 0.14,
+          "label": "Living room"
+         },
+         {
+          "entity": "light.kitchen_pendants",
+          "x": 0.71,
+          "y": 0.3
+         },
+         {
+          "entity": "light.kitchen_counter",
+          "x": 0.84,
+          "y": 0.21
+         },
+         {
+          "entity": "binary_sensor.kitchen_window",
+          "x": 0.7,
+          "y": 0.12,
+          "show": "icon"
+         },
+         {
+          "entity": "light.hallway",
+          "x": 0.5,
+          "y": 0.79
+         },
+         {
+          "entity": "binary_sensor.hallway_motion",
+          "x": 0.3,
+          "y": 0.75
+         },
+         {
+          "entity": "lock.front_door",
+          "x": 0.34,
+          "y": 0.89,
+          "hold_action": {
+           "action": "more-info"
+          }
+         }
+        ],
+        "rooms": [
+         {
+          "area": "living_room",
+          "points": [
+           [
+            0.05,
+            0.07
+           ],
+           [
+            0.55,
+            0.07
+           ],
+           [
+            0.55,
+            0.65
+           ],
+           [
+            0.05,
+            0.65
+           ]
+          ],
+          "tint": "temperature"
+         },
+         {
+          "area": "kitchen",
+          "points": [
+           [
+            0.55,
+            0.07
+           ],
+           [
+            0.95,
+            0.07
+           ],
+           [
+            0.95,
+            0.65
+           ],
+           [
+            0.55,
+            0.65
+           ]
+          ]
+         },
+         {
+          "area": "hallway",
+          "points": [
+           [
+            0.05,
+            0.65
+           ],
+           [
+            0.72,
+            0.65
+           ],
+           [
+            0.72,
+            0.93
+           ],
+           [
+            0.05,
+            0.93
+           ]
+          ],
+          "tint": "motion"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
      "id": "living",
      "title": "Living room",
      "icon": "speaker",

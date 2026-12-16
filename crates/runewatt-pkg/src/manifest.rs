@@ -24,7 +24,8 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// - 1.4: the `people` dashboard card, the same way.
 /// - 1.5: `{config.<list>.<field>}` in `network.allow`: a field of each entry in a list of objects.
 /// - 1.6: `x-enum-labels` on a choice field of a list's entries, and up to 24 fields in each entry.
-pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 6, 0);
+/// - 1.7: the `floorplan` dashboard card, in templates and themes' card styles.
+pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 7, 0);
 
 /// The format of manifests that use nothing added since the first release.
 pub const MANIFEST_FORMAT_BASE: semver::Version = semver::Version::new(1, 0, 0);

@@ -12,6 +12,7 @@ import { ENTITY_COLOR, SEVERITY_ENDS } from './meter'
 import { MAP_DOMAINS } from './map'
 import { MAX_TITLE_MARK_LEN, METER_STYLES } from '@/themes/schema'
 import { isPlainText } from '@/themes/text'
+import { IMAGE_KINDS, ITEM_SHOWS, MAX_ITEM_LABEL_LEN, MAX_PLAN_ITEMS, MAX_PLAN_ROOMS, MAX_ROOM_POINTS, ROOM_TINTS } from './floorplan'
 
 export const MAX_SECTIONS = 20
 export const MAX_CARDS_PER_SECTION = 60
@@ -84,6 +85,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   slideshow: ['source', 'interval', 'order', 'fit', 'crossfade', 'caption', 'clock'],
   todo: [],
   people: [],
+  floorplan: ['asset', 'floor', 'image', 'items', 'rooms'],
 }
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
@@ -114,6 +116,7 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   mood: { title: 'Mood', blurb: 'A tile per home mode or scene; the one in use is marked.', icon: 'sparkle', needs: 'none' },
   slideshow: { title: 'Slideshow', blurb: 'Pictures from an album, a folder or a web address, one after another.', icon: 'image', needs: 'none' },
   people: { title: "Who's home", blurb: "Everyone at a glance: who's home, who's out, and since when.", icon: 'people', needs: 'entities' },
+  floorplan: { title: 'Floor plan', blurb: 'A picture of your home with live devices on it, and rooms that light up.', icon: 'floorplan', needs: 'none' },
   todo: { title: 'To-do list', blurb: 'A shared list, like the groceries: add to it and check things off from any screen.', icon: 'list', needs: 'entity' },
 }
 
@@ -685,6 +688,50 @@ function checkOptions(v: V, path: string, o: Card) {
       bool('date')
       if (op.time_zone !== undefined && !validTimeZone(op.time_zone)) v.bad(`${path}.time_zone`, 'dz.time_zone', { example: 'Europe/Paris' })
       break
+    case 'floorplan':
+      checkPlan(v, path, op)
+      break
+  }
+}
+
+/** A floor plan card's picture, devices and rooms (the Rust validator: dashboard_floorplan.rs). */
+function checkPlan(v: V, path: string, op: Record<string, unknown>) {
+  const frac = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1
+  const registryId = (x: unknown) => typeof x === 'string' && /^[a-z0-9_]{1,64}$/.test(x)
+  if (op.asset !== undefined && !validAssetRef(op.asset)) v.bad(`${path}.asset`, 'tz.asset', { dir: 'assets/…' })
+  if (op.floor !== undefined && !registryId(op.floor)) v.bad(`${path}.floor`, 'dz.floor', { example: 'ground_floor' })
+  if (op.image !== undefined && !(IMAGE_KINDS as readonly unknown[]).includes(op.image)) v.bad(`${path}.image`, 'vx.one_of', { list: IMAGE_KINDS.join(', ') })
+  if (op.items !== undefined) {
+    if (!Array.isArray(op.items) || op.items.length > MAX_PLAN_ITEMS) v.bad(`${path}.items`, 'dz.plan_items', { max: MAX_PLAN_ITEMS })
+    else
+      op.items.forEach((it, i) => {
+        const p = `${path}.items[${i}]`
+        if (!isObj(it)) return v.bad(p, 'vx.object')
+        for (const k of Object.keys(it)) if (!['entity', 'x', 'y', 'label', 'show', 'icon', 'tap_action', 'hold_action'].includes(k)) v.bad(p, 'vx.unknown_key', { key: JSON.stringify(k) })
+        if (it.entity === undefined) v.bad(`${p}.entity`, 'vx.required')
+        else if (!validEntityId(it.entity)) v.bad(`${p}.entity`, 'vx.entity', { example: 'light.kitchen' })
+        for (const k of ['x', 'y']) if (!frac(it[k])) v.bad(`${p}.${k}`, it[k] === undefined ? 'vx.required' : 'vx.number_range', { min: 0, max: 1 })
+        if (it.label !== undefined && !isPlainText(it.label, MAX_ITEM_LABEL_LEN)) v.bad(`${p}.label`, 'tz.plain_text', { max: MAX_ITEM_LABEL_LEN })
+        if (it.show !== undefined && !(ITEM_SHOWS as readonly unknown[]).includes(it.show)) v.bad(`${p}.show`, 'vx.one_of', { list: ITEM_SHOWS.join(', ') })
+        if (it.icon !== undefined && !validIconName(it.icon)) v.bad(`${p}.icon`, 'vx.icon')
+        const entity = validEntityId(it.entity) ? it.entity : undefined
+        for (const k of ['tap_action', 'hold_action'] as const) if (it[k] !== undefined) checkTap(v, `${p}.${k}`, it[k], { id: '', type: 'button', entity })
+      })
+  }
+  if (op.rooms !== undefined) {
+    if (!Array.isArray(op.rooms) || op.rooms.length > MAX_PLAN_ROOMS) v.bad(`${path}.rooms`, 'dz.plan_rooms', { max: MAX_PLAN_ROOMS })
+    else
+      op.rooms.forEach((r, i) => {
+        const p = `${path}.rooms[${i}]`
+        if (!isObj(r)) return v.bad(p, 'vx.object')
+        for (const k of Object.keys(r)) if (!['area', 'points', 'tint'].includes(k)) v.bad(p, 'vx.unknown_key', { key: JSON.stringify(k) })
+        if (r.area === undefined) v.bad(`${p}.area`, 'vx.required')
+        else if (!registryId(r.area)) v.bad(`${p}.area`, 'dz.area', { example: 'living_room' })
+        const pts = r.points
+        if (!Array.isArray(pts) || pts.length < 3 || pts.length > MAX_ROOM_POINTS) v.bad(`${p}.points`, 'dz.room_points', { min: 3, max: MAX_ROOM_POINTS })
+        else pts.forEach((xy, j) => (Array.isArray(xy) && xy.length === 2 && frac(xy[0]) && frac(xy[1])) || v.bad(`${p}.points[${j}]`, 'dz.room_point'))
+        if (r.tint !== undefined && !(ROOM_TINTS as readonly unknown[]).includes(r.tint)) v.bad(`${p}.tint`, 'vx.one_of', { list: ROOM_TINTS.join(', ') })
+      })
   }
 }
 
@@ -876,12 +923,17 @@ export function homeCardServices(c: Card): string[] {
   return out
 }
 
-/** The service-call actions a card carries: button-row actions and tap/hold calls. */
+/** The service-call actions a card carries: button-row actions and tap/hold calls (a floor
+ *  plan's devices' too). */
 export function cardCalls(c: Card): CardAction[] {
   const out = [...(c.actions ?? [])]
-  for (const t of [c.tap_action, c.hold_action]) if (t?.action === 'call') out.push(t.call)
+  const taps = [c.tap_action, c.hold_action, ...planItems(c).flatMap((i) => [i.tap_action, i.hold_action])]
+  for (const t of taps) if (t?.action === 'call') out.push(t.call)
   return out
 }
+
+/** A floor plan card's devices (none for any other card). */
+export const planItems = (c: Card) => (c.type === 'floorplan' ? (c.options?.items ?? []) : [])
 
 /** What a to-do card does to its list (the Rust validator has the same list). */
 export const TODO_SERVICES = ['todo.add_item', 'todo.update_item', 'todo.remove_item', 'todo.remove_completed_items', 'todo.move_item']
@@ -916,7 +968,8 @@ export function cardEntities(c: Card): string[] {
   if (c.entity) out.add(c.entity)
   for (const e of c.entities ?? []) out.add(e)
   for (const a of cardCalls(c)) for (const e of a.target.entity_id) out.add(e)
-  for (const t of [c.tap_action, c.hold_action]) if (t?.action === 'more-info' && t.entity) out.add(t.entity)
+  for (const i of planItems(c)) out.add(i.entity)
+  for (const t of [c.tap_action, c.hold_action, ...planItems(c).flatMap((i) => [i.tap_action, i.hold_action])]) if (t?.action === 'more-info' && t.entity) out.add(t.entity)
   if (c.options?.template) for (const e of templateEntities(c.options.template)) out.add(e)
   if (c.options?.text) for (const e of templateEntitiesIn(c.options.text, MAX_MARKDOWN_LEN)) out.add(e)
   for (const e of conditionEntities(c.visible)) out.add(e)
@@ -976,6 +1029,7 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'slideshow') return { w: 2, h: 2 }
   if (type === 'todo') return { w: 2, h: 3 }
   if (type === 'people') return { w: 2, h: 1 }
+  if (type === 'floorplan') return { w: 4, h: 4 }
   return { w: 1, h: 1 }
 }
 
