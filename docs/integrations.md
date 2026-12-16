@@ -2107,9 +2107,11 @@ needs none of them.
 
 ## 70. Calendars (`calendars`): functional
 
-One plugin for any calendar address (v0.9.76; before it, `caldav` and `ics-calendar`). Each
-address line is a feed when it starts with `webcal://` or its path ends in `.ics`; otherwise
-it is a CalDAV account when a username is set, and a feed when none is. An account address
+One plugin for any calendar address (v0.9.76; before it, `caldav` and `ics-calendar`). The
+`calendars` setting is a list of entries, each with a name, an address and its own optional
+username, app password and color (v0.9.77). An entry is a feed when its address starts with
+`webcal://` or its path ends in `.ics`; otherwise it is a CalDAV account when it has a
+username, and a feed when it has none. An account address
 read as a feed that answers with something else, or refuses with 401, 403 or 405, says to
 enter the account's username and password.
 
@@ -2126,8 +2128,9 @@ enter the account's username and password.
   use `http://` on the LAN, and an internet-looking host that the internet route can't reach
   is tried over the LAN. Requests are conditional (`If-None-Match`, `If-Modified-Since`);
   redirects are followed at most three times and only within the feed's own server.
-- **Secrets:** the address is a password field (a list of them) that is never sent back to
-  the browser. It never appears in logs, attributes, storage or errors: messages name only
+- **Secrets:** each entry's address and password are password fields, never sent back to
+  the browser; a re-saved entry keeps its stored ones by name. Internet access is granted
+  per entry with `{config.calendars.address}`, which needs manifest format 1.5. It never appears in logs, attributes, storage or errors: messages name only
   the server's host name.
 - **Updates:** each feed every 15 minutes by default (5 minutes to a day), one download per
   timer tick. Failures back off from a minute, doubling up to the larger of the interval and
@@ -2151,9 +2154,9 @@ enter the account's username and password.
   connection service. A CalDAV account's calendars get stable hashed unique ids from the
   account and calendar address. Both kinds answer with the event model in `caldav-common`,
   so `calendar.get_events`, dashboards and calendar triggers behave the same.
-- **Contract:** `network:http` with `network.allow` set to `{config.addresses}`, which grants
-  the exact host of every address in the list; `lan:http:{config.addresses}` for calendars at
-  home. Both optional.
+- **Contract:** `network:http` with `network.allow` set to `{config.calendars.address}`,
+  which grants the exact host of every entry's address; `lan:http:{config.calendars.address}`
+  for calendars at home. Both optional.
 - **Verification:** unit tests against fixture feeds (daylight-saving gaps and overlaps,
   custom and Windows zones, all-day spans and leap-day birthdays, overrides, exclusions,
   escaped and folded text, hostile rules and oversized feeds); harness tests against a fake

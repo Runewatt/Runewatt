@@ -1,6 +1,6 @@
-//! Calendars: read-only calendar entities from any mix of addresses. An iCal feed address
-//! (`.ics`, `webcal://`) is downloaded whole; any other address, given a username, is a
-//! CalDAV account whose calendars are found and read from the server. Both expand recurring
+//! Calendars: read-only calendar entities from a list of calendars, each with its own address
+//! and login. An iCal feed address (`.ics`, `webcal://`) is downloaded whole; any other address,
+//! given a username, is a CalDAV account whose calendars are found and read from the server. Both expand recurring
 //! events with the same engine and answer `calendar.get_events` with the same event model.
 mod calendar;
 mod dav;
@@ -70,7 +70,7 @@ fn text(error: Error) -> String {
 
 enum Address {
     Feed { source: Source, account_hint: bool },
-    Account(Client),
+    Account { client: Client, username: String },
 }
 
 struct Line {
@@ -81,27 +81,14 @@ struct Line {
 
 struct Settings {
     lines: Vec<Line>,
-    username: String,
     refresh_ms: u64,
     zone: Tz,
     follow_home_zone: bool,
 }
 
-fn strings(config: &Config, key: &str) -> Vec<String> {
-    config
-        .0
-        .get(key)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(|s| s.trim().to_owned())
-        .collect()
-}
-
-/// `-` or nothing keeps an address's default.
-fn optional(list: &[String], index: usize) -> Option<&str> {
-    list.get(index).map(String::as_str).filter(|v| !v.is_empty() && *v != "-")
+/// A text field of one calendar entry, trimmed; empty when unset.
+fn field<'a>(entry: &'a Value, key: &str) -> &'a str {
+    entry.get(key).and_then(Value::as_str).unwrap_or("").trim()
 }
 
 fn color(value: &str) -> Option<String> {
@@ -134,44 +121,49 @@ fn account(raw: &str, local: bool, username: &str, password: &str) -> Result<Cli
 impl Settings {
     fn read(config: &Config) -> Result<Self, String> {
         let local = config.0.get("local").and_then(Value::as_bool).unwrap_or(false);
-        let addresses: Vec<String> = strings(config, "addresses").into_iter().filter(|s| !s.is_empty()).collect();
-        if addresses.is_empty() {
-            return Err(
-                "Add a calendar address: a calendar's private iCal address, or your CalDAV account's address".into()
-            );
+        let entries: &[Value] = config.0.get("calendars").and_then(Value::as_array).map_or(&[], Vec::as_slice);
+        let entries: Vec<&Value> = entries.iter().filter(|e| !field(e, "address").is_empty()).collect();
+        if entries.is_empty() {
+            return Err("Add a calendar: a calendar's private iCal address, or your CalDAV account's address".into());
         }
-        if addresses.len() > MAX_ADDRESSES {
-            return Err(format!("Add at most {MAX_ADDRESSES} calendar addresses"));
+        if entries.len() > MAX_ADDRESSES {
+            return Err(format!("Add at most {MAX_ADDRESSES} calendars"));
         }
-        let username = config.0.get("username").and_then(Value::as_str).unwrap_or("").trim().to_owned();
-        let password = config.0.get("password").and_then(Value::as_str).unwrap_or("");
-        let (names, colors) = (strings(config, "names"), strings(config, "colors"));
         let mut lines = Vec::new();
-        let mut seen = HashSet::new();
-        for (i, raw) in addresses.iter().enumerate() {
-            let n = i + 1;
+        let (mut seen, mut names) = (HashSet::new(), HashSet::new());
+        for (i, entry) in entries.into_iter().enumerate() {
+            let raw = field(entry, "address");
+            let name: Option<String> =
+                Some(field(entry, "name")).filter(|n| !n.is_empty()).map(|n| n.chars().take(128).collect());
+            let what = match &name {
+                Some(name) => format!("Calendar {name}"),
+                None => format!("Calendar {}", i + 1),
+            };
+            if let Some(name) = &name
+                && !names.insert(name.to_lowercase())
+            {
+                return Err(format!("{what}: another calendar has the same name; give each its own"));
+            }
+            let username = field(entry, "username").to_owned();
+            let password = entry.get("password").and_then(Value::as_str).unwrap_or("");
             let address = if looks_like_feed(raw) || username.is_empty() {
-                let source = feed::normalize(raw, local).map_err(|e| format!("Calendar address {n}: {e}"))?;
+                let source = feed::normalize(raw, local).map_err(|e| format!("{what}: {e}"))?;
                 Address::Feed { source, account_hint: !looks_like_feed(raw) }
             } else {
-                Address::Account(
-                    account(raw, local, &username, password).map_err(|e| format!("Calendar address {n}: {e}"))?,
-                )
+                let client = account(raw, local, &username, password).map_err(|e| format!("{what}: {e}"))?;
+                Address::Account { client, username }
             };
-            let url = match &address {
-                Address::Feed { source, .. } => source.url.to_string(),
-                Address::Account(client) => client.base.to_string(),
+            let (url, user) = match &address {
+                Address::Feed { source, .. } => (source.url.to_string(), ""),
+                Address::Account { client, username } => (client.base.to_string(), username.as_str()),
             };
-            if !seen.insert(url) {
-                return Err(format!("Calendar address {n} repeats an earlier address"));
+            // The same account may be added twice with different logins, never with the same one.
+            if !seen.insert((url, user.to_owned())) {
+                return Err(format!("{what} repeats an earlier calendar's address"));
             }
-            let name = optional(&names, i).map(|v| v.chars().take(128).collect());
-            let color = match optional(&colors, i) {
-                Some(value) => Some(
-                    color(value)
-                        .ok_or_else(|| format!("Color {n}: use a hex color such as #3366cc, or - for no color"))?,
-                ),
-                None => None,
+            let color = match field(entry, "color") {
+                "" => None,
+                value => Some(color(value).ok_or_else(|| format!("{what}: use a hex color such as #3366cc"))?),
             };
             lines.push(Line { address, name, color });
         }
@@ -181,7 +173,7 @@ impl Settings {
         let zone = if follow_home_zone { locale::current().time_zone } else { configured_zone.into() }
             .parse()
             .map_err(|_| "Enter an IANA timezone such as America/New_York or Europe/London".to_string())?;
-        Ok(Self { lines, username, refresh_ms: minutes * 60_000, zone, follow_home_zone })
+        Ok(Self { lines, refresh_ms: minutes * 60_000, zone, follow_home_zone })
     }
 }
 
@@ -488,7 +480,6 @@ impl Plugin for Calendars {
             .unwrap_or_default();
         let mut feeds = Vec::new();
         let mut accounts = Vec::new();
-        let username = settings.as_ref().map_or("", |s| s.username.as_str()).to_owned();
         let (refresh_ms, follow_home_zone) =
             settings.as_ref().map_or((15 * 60_000, false), |s| (s.refresh_ms, s.follow_home_zone));
         for line in settings.into_iter().flat_map(|s| s.lines) {
@@ -523,7 +514,7 @@ impl Plugin for Calendars {
                         account_hint,
                     });
                 }
-                Address::Account(client) => {
+                Address::Account { client, username } => {
                     let mut account = Account::new(client, &username, line.name, line.color);
                     // Calendars found before show at once; the account is asked again shortly.
                     let known = saved

@@ -1192,7 +1192,7 @@ async fn calendar_account_setup_preserves_secrets_permissions_and_unavailable_ca
     let file = dir.path().join("calendars.rwp");
     package.write_file(&file).unwrap();
     let id = "runewatt.calendars";
-    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({"addresses":[]}))).unwrap();
+    install_trusted(dir.path(), &file, Grants::Some(vec![]), true, Some(json!({"calendars":[]}))).unwrap();
     let scope = format!("{:x}", Sha256::digest(br#"["https://cal.example/account/","alice"]"#));
     let saved = json!({"entity_ids":[],"accounts":[
         {"scope":scope,"calendars":[{"url":"https://cal.example/home/work/","name":"Work"}]}
@@ -1214,7 +1214,7 @@ async fn calendar_account_setup_preserves_secrets_permissions_and_unavailable_ca
     c.wait_status(id, "running").await;
     assert_eq!(c.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await["state"], "needs_setup");
     c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{
-        "addresses":["https://cal.example/account/"],"username":"alice","password":"private-calendar-key"
+        "calendars":[{"name":"Work","address":"https://cal.example/account/","username":"alice","password":"private-calendar-key"}]
     }}))
     .await;
     c.wait_status(id, "running").await;
@@ -1231,9 +1231,10 @@ async fn calendar_account_setup_preserves_secrets_permissions_and_unavailable_ca
     let response = client.get(&url).bearer_auth(server.initial_token.as_ref().unwrap()).send().await.unwrap();
     assert_eq!(response.status(), 503);
     assert!(!response.text().await.unwrap().contains("private-calendar-key"));
+    // Re-saving an entry without its secrets keeps the stored ones: entries are matched by name.
     for local in [false, true] {
         c.ok(json!({"type":"runewatt/plugins/set_config","plugin_id":id,"config":{
-            "addresses":["https://cal.example/account/"],"username":"alice","local":local
+            "calendars":[{"name":"Work","username":"alice"}],"local":local
         }}))
         .await;
         c.wait_status(id, "running").await;
@@ -1245,8 +1246,8 @@ async fn calendar_account_setup_preserves_secrets_permissions_and_unavailable_ca
         assert!(!setup.to_string().contains("private-calendar-key"));
         let plugin = c.plugin(id).await;
         assert_eq!(plugin["grants"], json!([]));
-        assert_eq!(plugin["config_secrets"]["password"], true);
-        assert_eq!(plugin["config_secrets"]["addresses"], true);
+        assert_eq!(plugin["config_secrets"]["calendars"], json!([{"address":true,"password":true}]));
+        assert!(!plugin["config"].to_string().contains("cal.example"), "{}", plugin["config"]);
     }
     server.shutdown().await.unwrap();
 }

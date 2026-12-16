@@ -76,7 +76,7 @@ const waiting = computed(() => {
 })
 const caps = computed(() => (props.plugin?.capabilities ?? []).map(c => ({ ...c, key: grantKey(c), risk: riskOf(c) })))
 const consent = computed(() => props.plugin?.consent)
-const connectionLabel = (host: string) => /^\{config\.[a-zA-Z0-9_]+\}$/.test(host) ? t('cps.configured_server') : host
+const connectionLabel = (host: string) => /^\{config\.[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?\}$/.test(host) ? t('cps.configured_server') : host
 const store = usePlugins()
 /** Where Runewatt heard this plugin's devices on the network, for its address fields. */
 const foundAddresses = computed(() => {

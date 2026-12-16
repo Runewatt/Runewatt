@@ -9,13 +9,15 @@ This plugin replaced the separate CalDAV and Calendar feed (iCal) plugins in v0.
 
 ## Setup
 
-Paste one address per line, up to eight, then save and allow the internet permission.
+Add an entry for each calendar, up to eight, then save and allow the internet permission.
+Each entry has a name, an address and, for a CalDAV account, that account's own username and
+app password, so accounts on different servers or for different people sit side by side.
 Addresses are told apart by their form:
 
 - **iCal feeds.** Most hosted calendars publish a private (secret) address in iCal format in
   their sharing or integration settings. It ends in `.ics` or starts with `webcal://`, and
   it is always read as a feed. Each feed becomes one calendar.
-- **CalDAV accounts.** Any other address is a CalDAV account when a username is entered.
+- **CalDAV accounts.** Any other address is a CalDAV account when the entry has a username.
   Enter the account's CalDAV address, a calendar-home address or one calendar's address,
   with its path and trailing slash, and an app password when the provider requires one.
   Every event calendar in the account is found and shown, and the list is refreshed hourly.
@@ -23,17 +25,16 @@ Addresses are told apart by their form:
 
 With no username, an address that is neither is read as a feed. If its server answers with
 something other than a calendar, or asks to sign in, the error says to enter the account's
-username and password. One username and password serve every account address in the list.
+username and password.
 
-Anyone who has a feed's private address can read the calendar, so Runewatt keeps the
-addresses like a password: they aren't shown again after saving, and leaving the field
-empty keeps the saved ones. They never appear in logs, entity attributes or error messages;
-those name only the server.
+Anyone who has a feed's private address can read the calendar, so Runewatt keeps addresses
+and passwords like passwords: they aren't shown again after saving, and leaving them empty
+keeps the saved ones. Entries are matched by name for that, so each needs its own name;
+after renaming one, enter its address and password again. They never appear in logs, entity
+attributes or error messages; those name only the server.
 
-Optional names and colors go one per line in the same order as the addresses. Write `-` to
-keep a calendar's default name or to leave it without a color. A CalDAV account's calendars
-keep their own names unless the account has only one. The color is shown as the calendar's
-`color` attribute.
+A feed's name names its calendar. A CalDAV account's calendars keep their own names unless
+the account has only one. The optional color is shown as the calendar's `color` attribute.
 
 Internet addresses must use HTTPS; `webcal://` addresses are read over HTTPS. Select "Some
 calendars are on my local network" for a server at home: it may then use `http://`, or HTTPS

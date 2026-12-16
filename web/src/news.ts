@@ -43,7 +43,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'calendars', date: '2026-12-15', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'One plugin for every calendar',
-    body: 'The new Calendars plugin reads any calendar by its address. Paste a hosted calendar\'s private iCal address, or your CalDAV account\'s address with its username and app password, one per line, and mix them freely. Each feed and each calendar in an account becomes a read-only calendar for dashboards and calendar triggers. Recurring events are worked out at home for both, so CalDAV servers that can\'t expand them work too. It replaces the separate CalDAV and Calendar feed plugins.',
+    body: 'The new Calendars plugin reads any calendar by its address. Add each calendar with a name and its address: a hosted calendar\'s private iCal address, or a CalDAV account\'s address with that account\'s own username and app password. Mix feeds and accounts on different servers freely. Each feed and each calendar in an account becomes a read-only calendar for dashboards and calendar triggers. Recurring events are worked out at home for both, so CalDAV servers that can\'t expand them work too. It replaces the separate CalDAV and Calendar feed plugins.',
   },
   {
     id: 'clear-skies-splashes', date: '2026-12-15', where: '/settings', crumb: ['Settings', 'Appearance', 'Sky preview'],

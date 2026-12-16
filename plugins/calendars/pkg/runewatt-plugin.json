@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.calendars",
   "name": "Calendars",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "description": "Read any calendar by its address: the private iCal address a hosted calendar publishes, or a CalDAV account on a server such as Nextcloud or Radicale. Each calendar's events, recurring ones included, show on dashboards and in automations.",
   "authors": ["Runewatt contributors"],
@@ -14,25 +14,30 @@
   "extensions": ["runewatt:lan@0.1.0", "runewatt:locale@0.1.0"],
   "capabilities": [
     {"capability": "network:http", "reason": "Reads the calendars you enter from their servers on the internet.", "optional": true},
-    {"capability": "lan:http:{config.addresses}", "reason": "Reads calendars from servers on your local network when local access is selected.", "optional": true}
+    {"capability": "lan:http:{config.calendars.address}", "reason": "Reads calendars from servers on your local network when local access is selected.", "optional": true}
   ],
-  "network": {"allow": ["{config.addresses}"]},
+  "network": {"allow": ["{config.calendars.address}"]},
   "translations": {"en": "translations/en.json"},
   "config_schema": {
-    "type": "object", "additionalProperties": false, "required": ["addresses"],
+    "type": "object", "additionalProperties": false, "required": ["calendars"],
     "properties": {
-      "addresses": {"type": "array", "title": "Calendar addresses", "maxItems": 8, "items": {"type": "string", "format": "password", "minLength": 1, "maxLength": 4096}, "description": "One address per line. For a hosted calendar, copy its private (secret) address in iCal format from its sharing or integration settings; it ends in .ics or starts with webcal://. For a CalDAV account (Nextcloud, Radicale and other CalDAV servers), enter the account's CalDAV address and the username and app password below. Addresses are kept like passwords and not shown again after saving."},
-      "username": {"type": "string", "title": "CalDAV username (optional)", "maxLength": 512, "description": "Only for CalDAV accounts. Leave empty when every address is an iCal feed."},
-      "password": {"type": "string", "title": "CalDAV app password (optional)", "format": "password", "maxLength": 2048, "description": "Use an app password when your provider requires one."},
-      "names": {"type": "array", "title": "Calendar names (optional)", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 128}, "description": "One name per line, in the same order as the addresses. Write - to keep a calendar's default name. A CalDAV account's calendars keep their own names unless it has only one."},
-      "colors": {"type": "array", "title": "Calendar colors (optional)", "maxItems": 8, "items": {"type": "string", "pattern": "^(-|#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6})$"}, "description": "One hex color such as #3366cc per line, in the same order as the addresses. Write - for no color."},
+      "calendars": {"type": "array", "title": "Calendars", "maxItems": 8, "description": "One entry per calendar feed or CalDAV account, each with its own login.", "items": {
+        "type": "object", "title": "Calendar", "additionalProperties": false, "required": ["name", "address"],
+        "properties": {
+          "name": {"type": "string", "title": "Name", "minLength": 1, "maxLength": 128, "description": "What to call this calendar, such as Family or Work. A CalDAV account's calendars keep their own names unless it has only one."},
+          "address": {"type": "string", "title": "Address", "format": "password", "minLength": 1, "maxLength": 4096, "description": "A hosted calendar's private (secret) address in iCal format, from its sharing or integration settings: it ends in .ics or starts with webcal://. Or a CalDAV account's address (Nextcloud, Radicale and other CalDAV servers). Kept like a password and not shown again after saving."},
+          "username": {"type": "string", "title": "CalDAV username (optional)", "maxLength": 512, "description": "Only for a CalDAV account. Leave empty for an iCal address."},
+          "password": {"type": "string", "title": "CalDAV app password (optional)", "format": "password", "maxLength": 2048, "description": "Use an app password when your provider requires one."},
+          "color": {"type": "string", "title": "Color (optional)", "pattern": "^(#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6})?$", "description": "A hex color such as #3366cc."}
+        }
+      }},
       "refresh_minutes": {"type": "integer", "title": "Refresh every (minutes)", "default": 15, "minimum": 5, "maximum": 1440, "description": "How often each calendar is read again. Hosted calendars often update their iCal feeds only every few hours, so a short interval rarely shows their changes sooner."},
       "local": {"type": "boolean", "title": "Some calendars are on my local network", "default": false, "description": "Reads calendars from servers at home over the local network. Those may use http:// or https:// with a trusted certificate."},
       "time_zone": {"type": "string", "title": "Calendar timezone (optional)", "default": "", "maxLength": 100, "description": "Leave empty to follow your home's timezone. Override with a name such as America/New_York for all-day and floating-time events. Timed events with their own timezone keep their instant."}
     }
   },
   "setup": {
-    "instructions": "Paste each calendar's address, one per line: a hosted calendar's private iCal address (it ends in .ics or starts with webcal://), or your CalDAV account's address. For a CalDAV account, also enter its username and app password. Save, allow the internet permission, then check the connection: each feed becomes a calendar, and each account shows all of its calendars. Calendars here are read-only: change events in the calendar app itself.",
+    "instructions": "Add an entry for each calendar: a name, and a hosted calendar's private iCal address (it ends in .ics or starts with webcal://) or a CalDAV account's address. A CalDAV account also needs its own username and app password. Save, allow the internet permission, then check the connection: each feed becomes a calendar, and each account shows all of its calendars. Calendars here are read-only: change events in the calendar app itself.",
     "status_entity": {"domain": "sensor", "unique_id": "connection"},
     "test_service": "calendars.test_connection"
   },

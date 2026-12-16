@@ -22,7 +22,8 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// - 1.2: the `skyscape` backdrop pattern in app themes.
 /// - 1.3: the `todo` dashboard card, in templates and themes' card styles.
 /// - 1.4: the `people` dashboard card, the same way.
-pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 4, 0);
+/// - 1.5: `{config.<list>.<field>}` in `network.allow`: a field of each entry in a list of objects.
+pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 5, 0);
 
 /// The format of manifests that use nothing added since the first release.
 pub const MANIFEST_FORMAT_BASE: semver::Version = semver::Version::new(1, 0, 0);
@@ -400,9 +401,16 @@ fn valid_host_pattern(h: &str) -> bool {
 
 /// A user-selected internet host. Config values can be host names or server URLs,
 /// but never wildcard patterns. This uses URL parsing rather than string substitution.
+/// The key is a setting (`key`) or a field of each entry in a list of objects (`list.field`,
+/// format 1.5).
 pub fn network_config_key(pattern: &str) -> Option<&str> {
     let key = pattern.strip_prefix("{config.")?.strip_suffix('}')?;
-    (!key.is_empty() && key.len() <= 64 && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')).then_some(key)
+    let name = |k: &str| !k.is_empty() && k.len() <= 64 && k.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_');
+    let ok = match key.split_once('.') {
+        Some((list, field)) => name(list) && name(field),
+        None => name(key),
+    };
+    ok.then_some(key)
 }
 
 /// Most hosts one `{config.<key>}` list can grant.
@@ -417,16 +425,11 @@ pub fn resolve_network_allow(patterns: &[String], config: &serde_json::Value) ->
         };
         // One host or a list of them (v0.9.8). The server validates settings against the
         // schema first, so a list only reaches here from a field declared as one.
-        let hosts: Vec<String> = match config.get(key) {
-            Some(serde_json::Value::String(value)) => config_network_host(value).into_iter().collect(),
-            Some(serde_json::Value::Array(values)) => values
-                .iter()
-                .take(MAX_NETWORK_CONFIG_HOSTS)
-                .filter_map(serde_json::Value::as_str)
-                .filter_map(config_network_host)
-                .collect(),
-            _ => vec![],
-        };
+        let hosts: Vec<String> = crate::lan::config_strings(config, key)
+            .into_iter()
+            .take(MAX_NETWORK_CONFIG_HOSTS)
+            .filter_map(config_network_host)
+            .collect();
         for host in hosts {
             if !out.contains(&host) {
                 out.push(host);
@@ -509,8 +512,15 @@ impl Manifest {
     /// The oldest format ([`MANIFEST_FORMAT`]) that has everything this manifest itself uses;
     /// [`Package::required_format`](crate::Package::required_format) adds the files it names.
     pub fn required_format(&self) -> semver::Version {
+        let nested_network = self.network.allow.iter().any(|p| network_config_key(p).is_some_and(|k| k.contains('.')));
         let by_area = self.dashboard_suggestion.as_ref().is_some_and(|s| s.sections.iter().any(|x| x.by_area));
-        if by_area { semver::Version::new(1, 1, 0) } else { MANIFEST_FORMAT_BASE }
+        if nested_network {
+            semver::Version::new(1, 5, 0)
+        } else if by_area {
+            semver::Version::new(1, 1, 0)
+        } else {
+            MANIFEST_FORMAT_BASE
+        }
     }
 
     /// Structural validation (does not check file digests; see `Package`).
@@ -642,15 +652,26 @@ impl Manifest {
                 ));
             }
             if let Some(key) = network_config_key(h) {
-                let field = self.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(|p| p.get(key));
                 fn ty(v: Option<&serde_json::Value>) -> Option<&str> {
                     v.and_then(|p| p.get("type")).and_then(serde_json::Value::as_str)
                 }
-                let string = ty(field) == Some("string")
-                    || (ty(field) == Some("array") && ty(field.and_then(|f| f.get("items"))) == Some("string"));
+                let props = self.config_schema.as_ref().and_then(|s| s.get("properties"));
+                let string = match key.split_once('.') {
+                    Some((list, name)) => {
+                        let items = props.and_then(|p| p.get(list)).filter(|f| ty(Some(f)) == Some("array"));
+                        let items = items.and_then(|f| f.get("items")).filter(|i| ty(Some(i)) == Some("object"));
+                        ty(items.and_then(|i| i.get("properties")).and_then(|p| p.get(name))) == Some("string")
+                    }
+                    None => {
+                        let field = props.and_then(|p| p.get(key));
+                        ty(field) == Some("string")
+                            || (ty(field) == Some("array") && ty(field.and_then(|f| f.get("items"))) == Some("string"))
+                    }
+                };
                 if !string {
                     return err(format!(
-                        "network.allow config field {key:?} must be declared as a string or a list of strings"
+                        "network.allow config field {key:?} must be declared as a string, a list of strings or \
+                         a string field of a list of objects"
                     ));
                 }
             }
@@ -774,6 +795,48 @@ mod tests {
         assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
         m["config_schema"] = json!({"type":"object","properties":{"feeds":{"type":"array","items":{"type":"string"}}}});
         assert!(Manifest::from_slice(m.to_string().as_bytes()).is_ok());
+    }
+
+    /// `{config.list.field}` grants the host in that field of every entry (format 1.5), and only
+    /// for a string field of a list of objects.
+    #[test]
+    fn configured_network_hosts_from_a_field_of_each_entry() {
+        use serde_json::json;
+        let patterns = vec!["{config.calendars.address}".into(), "fixed.example.com".into()];
+        let config = json!({"calendars":[
+            {"name":"Work","address":"https://dav.example.com/alice/"},
+            {"name":"Holidays","address":"webcal://feeds.example.org/h.ics"},
+            {"name":"Odd","address":7},
+            {"name":"No address"}
+        ]});
+        assert_eq!(
+            resolve_network_allow(&patterns, &config),
+            ["dav.example.com", "feeds.example.org", "fixed.example.com"]
+        );
+        assert_eq!(
+            resolve_network_allow(&patterns, &json!({"calendars":"https://dav.example.com/"})),
+            ["fixed.example.com"]
+        );
+        for bad in ["{config.a.b.c}", "{config..b}", "{config.a.}", "{config.a-b.c}"] {
+            assert_eq!(network_config_key(bad), None, "{bad}");
+        }
+        let mut m = base();
+        m["capabilities"] = json!([{"capability":"network:http", "reason":"Chosen calendars"}]);
+        m["network"] = json!({"allow":["{config.calendars.address}"]});
+        let entries = |field: serde_json::Value| {
+            json!({"type":"object","properties":{"calendars":{"type":"array","items":{
+                "type":"object","properties":{"name":{"type":"string"},"address":field}}}}})
+        };
+        m["config_schema"] = entries(json!({"type":"integer"}));
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
+        m["config_schema"] =
+            json!({"type":"object","properties":{"calendars":{"type":"array","items":{"type":"string"}}}});
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
+        m["config_schema"] = entries(json!({"type":"string","format":"password"}));
+        let ok = Manifest::from_slice(m.to_string().as_bytes()).unwrap();
+        assert_eq!(ok.required_format(), semver::Version::new(1, 5, 0));
+        m["network"] = json!({"allow":["fixed.example.com"]});
+        assert_eq!(Manifest::from_slice(m.to_string().as_bytes()).unwrap().required_format(), MANIFEST_FORMAT_BASE);
     }
 
     #[test]

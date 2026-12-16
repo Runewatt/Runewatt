@@ -46,7 +46,7 @@ fn feed_fixture() -> Arc<Mutex<FeedServer>> {
     Arc::new(Mutex::new(FeedServer::default()))
 }
 fn feed_config() -> Value {
-    json!({"addresses":[FEED],"names":["Family"],"colors":["#3366CC"],"time_zone":"America/New_York"})
+    json!({"calendars":[{"name":"Family","address":FEED,"color":"#3366CC"}],"time_zone":"America/New_York"})
 }
 fn feed_harness(cfg: Value, f: Arc<Mutex<FeedServer>>) -> Harness {
     Harness::new("calendars")
@@ -75,12 +75,12 @@ fn settings_without_addresses_are_refused_or_need_setup() {
         Ok(_) => panic!("a config without addresses must be refused before the plugin sees it"),
     }
     let f = feed_fixture();
-    let mut h = feed_harness(json!({"addresses":[]}), f.clone());
+    let mut h = feed_harness(json!({"calendars":[]}), f.clone());
     h.init().unwrap();
     assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_setup");
     assert!(h.call("calendars.test_connection", &[], json!({})).is_err());
     let mut plain = feed_config();
-    plain["addresses"] = json!(["http://calendar.example.com/private/s3cr3t-token/basic.ics"]);
+    plain["calendars"][0]["address"] = json!("http://calendar.example.com/private/s3cr3t-token/basic.ics");
     let mut h = feed_harness(plain, f.clone());
     h.init().unwrap();
     let sensor = h.find("sensor", "connection");
@@ -206,12 +206,15 @@ fn failures_back_off_keep_recent_events_and_never_reveal_the_address() {
 fn removed_feeds_take_their_calendars_with_them() {
     let f = feed_fixture();
     let mut cfg = feed_config();
-    cfg["addresses"] = json!([FEED, "https://calendar.example.com/private/other/basic.ics"]);
+    cfg["calendars"] = json!([
+        {"name":"Family","address":FEED},
+        {"name":"Team","address":"https://calendar.example.com/private/other/basic.ics"}
+    ]);
     let mut h = feed_harness(cfg, f.clone());
     h.init().unwrap();
     h.call("calendars.test_connection", &[], json!({})).unwrap();
     let second = h.find("calendar", "feed_2");
-    assert_eq!(h.state(&second).name.as_deref(), Some("Calendar feed 2"));
+    assert_eq!(h.state(&second).name.as_deref(), Some("Team"));
     h.reconfigure(feed_config()).unwrap();
     assert!(!h.host().entities.contains_key(&second));
     assert!(h.host().entities.contains_key(&h.find("calendar", "feed_1")));
@@ -222,8 +225,10 @@ fn local_feeds_use_the_local_network_permission_alone() {
     let f = feed_fixture();
     let f2 = f.clone();
     // New York, so the all-day holiday hasn't begun at the harness clock's midnight UTC.
-    let cfg =
-        json!({"addresses":["http://192.168.1.9:8080/calendars/home.ics"],"local":true,"time_zone":"America/New_York"});
+    let cfg = json!({
+        "calendars":[{"name":"Home","address":"http://192.168.1.9:8080/calendars/home.ics"}],
+        "local":true,"time_zone":"America/New_York"
+    });
     let mut h = Harness::new("calendars")
         .config(cfg)
         .revoke("network:http")
@@ -244,7 +249,8 @@ fn local_feeds_use_the_local_network_permission_alone() {
 #[test]
 fn production_host_admits_each_configured_feed_and_nothing_else() {
     let mut cfg = feed_config();
-    cfg["addresses"] = json!([FEED, "https://feeds.example.org/team.ics"]);
+    cfg["calendars"] =
+        json!([{"name":"Family","address":FEED},{"name":"Team","address":"https://feeds.example.org/team.ics"}]);
     let h = Hosted::new("calendars").config(cfg.clone()).build().unwrap();
     // The production bridge stub answers "ok", not a calendar, so parsing fails. Reaching
     // the bridge proves the list-valued network grant admitted both hosts.
@@ -290,7 +296,10 @@ fn report(events: &str) -> Resp {
     )
 }
 fn config() -> Value {
-    json!({"addresses":["https://cal.example/account/"],"username":"alice","password":"app-secret","time_zone":"America/New_York"})
+    json!({
+        "calendars":[{"name":"Work","address":"https://cal.example/account/","username":"alice","password":"app-secret"}],
+        "time_zone":"America/New_York"
+    })
 }
 fn range() -> Value {
     json!({"start_date_time":"2026-01-01T00:00:00Z","end_date_time":"2026-01-03T00:00:00Z"})
@@ -477,7 +486,7 @@ fn fetched_caldav_occurrences_drive_actions_once_including_all_day_events() {
 #[test]
 fn account_discovery_setup_and_event_reads() {
     let f = fixture();
-    let mut h = harness(json!({"addresses":[]}), f.clone());
+    let mut h = harness(json!({"calendars":[]}), f.clone());
     h.init().unwrap();
     assert_eq!(h.state(&h.find("sensor", "connection")).state, "needs_setup");
     assert!(h.call("calendars.test_connection", &[], json!({})).is_err());
@@ -672,7 +681,7 @@ fn direct_calendar_and_local_transport_keep_permissions_independent() {
     let f = fixture();
     let f2 = f.clone();
     let mut cfg = config();
-    cfg["addresses"] = json!(["http://192.168.1.9:5232/home/work/"]);
+    cfg["calendars"][0]["address"] = json!("http://192.168.1.9:5232/home/work/");
     cfg["local"] = json!(true);
     let mut h = Harness::new("calendars")
         .config(cfg)
@@ -731,7 +740,7 @@ fn live_radicale_expands_exclusions_moved_occurrences_and_daylight_saving() {
         Resp { status, headers: vec![], body: bytes[end + 4..].to_vec() }
     });
     let mut cfg = config();
-    cfg["addresses"] = json!(["https://cal.example/"]);
+    cfg["calendars"][0]["address"] = json!("https://cal.example/");
     let mut h = Harness::new("calendars").config(cfg).net(net).build().unwrap();
     h.init().unwrap();
     let setup = h.call("calendars.test_connection", &[], json!({})).unwrap().unwrap();
@@ -780,9 +789,11 @@ fn feeds_and_accounts_side_by_side_and_account_addresses_without_a_username() {
         .http("cal.example", move |r: &Req| d2.lock().unwrap().reply(r))
         .http("calendar.example.com", move |r: &Req| f2.lock().unwrap().reply(r));
     let cfg = json!({
-        "addresses":[FEED, "https://cal.example/account/"],
-        "username":"alice","password":"app-secret",
-        "names":["Family","-"],"time_zone":"America/New_York"
+        "calendars":[
+            {"name":"Family","address":FEED},
+            {"name":"Work","address":"https://cal.example/account/","username":"alice","password":"app-secret"}
+        ],
+        "time_zone":"America/New_York"
     });
     let mut h = Harness::new("calendars").config(cfg).net(net).build().unwrap();
     h.init().unwrap();
@@ -802,9 +813,57 @@ fn feeds_and_accounts_side_by_side_and_account_addresses_without_a_username() {
 
     // Without a username an address that isn't plainly a feed is read as one, and when the
     // server answers with something else, the error says to enter the account's details.
-    let mut h = harness(json!({"addresses":["https://cal.example/account/"]}), dav.clone());
+    let mut h = harness(json!({"calendars":[{"name":"Work","address":"https://cal.example/account/"}]}), dav.clone());
     h.init().unwrap();
     let error = h.call("calendars.test_connection", &[], json!({})).unwrap_err();
     assert!(error.contains("CalDAV account address") && error.contains("username"), "{error}");
     assert!(dav.lock().unwrap().requests.iter().any(|r| r.method == "GET"));
+}
+
+/// Each account signs in with its own login, and no server sees another account's.
+#[test]
+fn each_account_uses_its_own_login() {
+    let (work, home) = (fixture(), fixture());
+    let (w2, h2) = (work.clone(), home.clone());
+    let net = FakeNet::new()
+        .http("cal.example", move |r: &Req| w2.lock().unwrap().reply(r))
+        .http("dav.example.org", move |r: &Req| h2.lock().unwrap().reply(r));
+    let cfg = json!({
+        "calendars":[
+            {"name":"Work","address":"https://cal.example/account/","username":"alice","password":"app-secret"},
+            {"name":"Home","address":"https://dav.example.org/account/","username":"bob","password":"other-secret"}
+        ],
+        "time_zone":"America/New_York"
+    });
+    let mut h = Harness::new("calendars").config(cfg.clone()).net(net).build().unwrap();
+    h.init().unwrap();
+    let result = h.call("calendars.test_connection", &[], json!({})).unwrap().unwrap();
+    assert_eq!((result["accounts"].as_u64(), result["calendars"].as_u64()), (Some(2), Some(4)));
+    let ids = calendars(&h);
+    assert_eq!(ids.len(), 4);
+    h.advance(Duration::from_secs(5)).unwrap();
+    h.call("calendar.get_events", &ids.iter().map(String::as_str).collect::<Vec<_>>(), range()).unwrap();
+    let auth = |f: &Arc<Mutex<Fixture>>, expected: &str| {
+        let f = f.lock().unwrap();
+        assert!(!f.requests.is_empty());
+        assert!(f.requests.iter().all(|r| r.header("Authorization") == Some(expected)), "{expected}");
+    };
+    auth(&work, "Basic YWxpY2U6YXBwLXNlY3JldA==");
+    auth(&home, "Basic Ym9iOm90aGVyLXNlY3JldA==");
+    assert!(!visible(&h).contains("app-secret") && !visible(&h).contains("other-secret"));
+
+    // Names tell entries apart, so two with the same name are refused, and the same account
+    // twice with the same login is too. Neither takes the saved calendars away.
+    let mut twin = cfg.clone();
+    twin["calendars"][1]["name"] = json!("work");
+    h.reconfigure(twin).unwrap();
+    let status = h.state(&h.find("sensor", "connection"));
+    assert_eq!(status.state, "needs_setup");
+    assert!(status.attributes["detail"].as_str().unwrap().contains("same name"), "{}", status.attributes);
+    let mut repeat = cfg.clone();
+    repeat["calendars"][1] = json!({"name":"Again","address":"https://cal.example/account/","username":"alice"});
+    h.reconfigure(repeat).unwrap();
+    let status = h.state(&h.find("sensor", "connection"));
+    assert!(status.attributes["detail"].as_str().unwrap().contains("repeats"), "{}", status.attributes);
+    assert_eq!(calendars(&h), ids);
 }
