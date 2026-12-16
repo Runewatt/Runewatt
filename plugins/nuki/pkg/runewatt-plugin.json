@@ -1,0 +1,147 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.nuki",
+  "name": "Nuki",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Nuki Smart Locks and Openers through a Nuki Bridge on your network, with the bridge's own HTTP API: lock, unlock and unlatch, the door sensor, battery level, low battery and charging, and the Opener's electric strike and last ring. Requests are signed with a hashed token, so the API token never crosses the network. With this server's address entered, the bridge pushes every change at once; otherwise its saved states are read every 30 seconds, never waking the locks.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["nuki"],
+  "entity_domains": ["lock", "binary_sensor", "sensor"],
+  "extensions": ["runewatt:lan@0.1.0", "runewatt:scan@0.1.0"],
+  "setup": {
+    "instructions": "Runewatt talks to your Nuki Bridge on your own network with the bridge's HTTP API, and reaches your Smart Locks and Openers through it. Turn on the bridge's HTTP API in the Nuki app, then copy its address and API token here. Every request is signed with the token and the time, so the token itself never crosses the network. Unlocking is a security-sensitive action: Runewatt asks for a second tap or confirmation before unlocking, and you can also set an unlock code that every unlock must give.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "nuki.test_connection",
+    "actions": [
+      {
+        "service": "nuki.find_bridges",
+        "title": "Find bridges",
+        "description": "Look for Nuki Bridges on your network and list their addresses in the connection status."
+      }
+    ],
+    "steps": [
+      "In the Nuki app, open Manage bridge (under Settings, Manage my devices) and turn on the HTTP API. The app shows the bridge's IP address, port and API token.",
+      "Add the bridge under Bridges with that address, port (usually 8080) and API token, and save. Find bridges lists the bridges it can see if you don't know the address.",
+      "For changes to show at once, enter this Runewatt server's address under Push updates (as your network sees it, like 192.168.1.10), and allow the permission to accept connections from your network.",
+      "Choose Test connection. The connection status turns to Connected and counts your locks and Openers."
+    ],
+    "help_fields": ["bridges", "callback_address", "unlock_code"]
+  },
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.bridges.address}",
+      "reason": "Reads your locks' states from the Nuki Bridges you enter and sends the lock, unlock and unlatch commands you give."
+    },
+    {
+      "capability": "lan:listen:callback",
+      "reason": "Lets the Nuki Bridge tell Runewatt about each change as it happens (the bridge's callback), so locks don't wait for the next read. Only posts from your bridges to a secret address are accepted.",
+      "optional": true
+    },
+    {
+      "capability": "lan:discover:hosts",
+      "reason": "Finds Nuki Bridges that Runewatt's own network scan recognized by their maker, so you can add them.",
+      "optional": true
+    },
+    {
+      "capability": "network:http",
+      "reason": "Asks Nuki's discovery service (api.nuki.io) for the bridges on your network, when Find bridges is on. Nothing about your locks is sent.",
+      "optional": true
+    }
+  ],
+  "network": {
+    "allow": ["api.nuki.io"]
+  },
+  "discovery": {
+    "host": [{ "maker": "Nuki Home Solutions*" }]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "bridges": {
+        "type": "array",
+        "maxItems": 4,
+        "title": "Bridges",
+        "description": "Each Nuki Bridge with its HTTP API turned on in the Nuki app (Manage bridge).",
+        "items": {
+          "type": "object",
+          "title": "Bridge",
+          "additionalProperties": false,
+          "required": ["address", "token"],
+          "properties": {
+            "address": {
+              "type": "string",
+              "maxLength": 255,
+              "title": "Address",
+              "description": "The bridge's IP address, as the Nuki app shows it, like 192.168.1.50."
+            },
+            "port": {
+              "type": "integer",
+              "default": 8080,
+              "minimum": 1,
+              "maximum": 65535,
+              "title": "Port"
+            },
+            "token": {
+              "type": "string",
+              "format": "password",
+              "maxLength": 64,
+              "title": "API token",
+              "description": "From the Nuki app, Manage bridge, with the HTTP API turned on."
+            }
+          }
+        }
+      },
+      "callback_address": {
+        "type": "string",
+        "maxLength": 255,
+        "title": "Push updates",
+        "description": "This Runewatt server's address on your network, like 192.168.1.10, so the bridge can tell Runewatt about each change at once. Empty reads the bridge every 30 seconds instead."
+      },
+      "unlock_code": {
+        "type": "string",
+        "format": "password",
+        "pattern": "^[0-9]{4,12}$",
+        "title": "Unlock code",
+        "description": "Optional, 4 to 12 digits. When set, unlocking or opening a lock from Runewatt asks for it. Five wrong codes pause unlocking for five minutes. Locking never asks."
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find bridges",
+        "description": "Look for Nuki Bridges on your network with Runewatt's scan and Nuki's discovery service, and list the ones not added yet."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 10,
+        "maximum": 3600,
+        "title": "Refresh (seconds)",
+        "description": "How often the bridge's saved states are read when it doesn't push changes. The bridge answers one request at a time, so very short times slow it down.",
+        "x-advanced": true
+      }
+    }
+  },
+  "translations": { "en": "translations/en.json" },
+  "keywords": ["Nuki", "smart lock", "Opener", "lock", "door", "intercom", "Nuki Bridge", "security"],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  },
+  "dashboard_suggestion": {
+    "title": "Locks",
+    "icon": "mdi:lock",
+    "sections": [
+      {
+        "title": "Locks",
+        "icon": "mdi:lock",
+        "domains": ["lock", "binary_sensor"],
+        "keywords": ["lock", "door", "opener"]
+      }
+    ]
+  }
+}

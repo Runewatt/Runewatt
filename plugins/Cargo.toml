@@ -7,6 +7,7 @@ members = [
     "calendars", "caldav-common", "caldav-todo",
     "router-presence", "openwrt", "fritzbox",
     "open-meteo",
+    "lock-common", "nuki", "august", "schlage",
     "notification-common", "telegram", "discord", "slack", "matrix", "ntfy", "pushover", "gotify", "email",
     # SDK examples and security fixtures
     "virtual-thermostat", "malicious-test", "attack-fixture", "gate-fixture", "backup-fixture", "hello", "sandbox-probe",
@@ -25,6 +26,7 @@ license = "MIT-0"
 publish = false
 
 [workspace.dependencies]
+lock-common = { path = "lock-common" }
 modbus-protocol = { path = "modbus-protocol" }
 notification-common = { path = "notification-common" }
 router-presence = { path = "router-presence" }

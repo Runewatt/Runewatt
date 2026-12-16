@@ -5,6 +5,7 @@
 
 mod adguard;
 mod apple_tv;
+mod august;
 mod awair;
 mod bacnet;
 mod ble_sensors;
@@ -59,6 +60,7 @@ mod nanoleaf;
 mod night_sky;
 mod notifications;
 mod ntfy;
+mod nuki;
 mod nut;
 mod octoprint;
 mod onedrive;
@@ -75,6 +77,7 @@ mod rest;
 mod roku;
 mod rtsp_camera;
 mod samsung_tv;
+mod schlage;
 mod sftp;
 mod shelly;
 mod smartthings;

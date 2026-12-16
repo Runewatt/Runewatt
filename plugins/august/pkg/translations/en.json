@@ -1,0 +1,20 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "needs_pairing": "Needs a code",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": { "name": "Battery" },
+      "activity": { "name": "Last activity" }
+    },
+    "binary_sensor": {
+      "door": { "name": "Door" }
+    }
+  }
+}

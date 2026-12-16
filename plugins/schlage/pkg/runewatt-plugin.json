@@ -1,0 +1,86 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.schlage",
+  "name": "Schlage",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Schlage Wi-Fi smart locks (Encode, Encode Plus, Encode Lever) through the Schlage cloud, signed in with your Schlage Home account: lock and unlock, jammed, battery, and the lock's activity log with who locked or unlocked it, by name, in the logbook and as events. Unofficial: it uses the same cloud API as the Schlage Home app, which Schlage doesn't publish and can change.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["schlage"],
+  "entity_domains": ["lock", "sensor"],
+  "setup": {
+    "instructions": "Runewatt signs in to the Schlage cloud with your Schlage Home account, as the app does, and controls your locks through it. This uses an unofficial API that Schlage can change without notice. Unlocking is a security-sensitive action: Runewatt asks for a second tap or confirmation before unlocking, and you can also set an unlock code that every unlock must give.",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "schlage.test_connection",
+    "steps": [
+      "Enter the email address and password of your Schlage Home account and save. Your locks appear within a few seconds.",
+      "Best: in the Schlage Home app, share your locks with a second account and sign in here with it. The lock's log then shows that account's name for what Runewatt does.",
+      "Optional: set an unlock code that every unlock from Runewatt must give."
+    ],
+    "help_fields": ["email", "unlock_code"]
+  },
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Signs in to the Schlage cloud (through Amazon Cognito), reads your locks, their battery and activity log, and sends the lock and unlock commands you give."
+    }
+  ],
+  "network": {
+    "allow": ["api.allegion.yonomi.cloud", "cognito-idp.us-west-2.amazonaws.com"]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "email": {
+        "type": "string",
+        "maxLength": 255,
+        "title": "Email address",
+        "description": "As you sign in to the Schlage Home app."
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 255,
+        "title": "Password"
+      },
+      "unlock_code": {
+        "type": "string",
+        "format": "password",
+        "pattern": "^[0-9]{4,12}$",
+        "title": "Unlock code",
+        "description": "Optional, 4 to 12 digits. When set, unlocking a lock from Runewatt asks for it. Five wrong codes pause unlocking for five minutes. Locking never asks."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 60,
+        "minimum": 30,
+        "maximum": 3600,
+        "title": "Refresh (seconds)",
+        "description": "How often the locks and their logs are read from the Schlage cloud. Short times risk Schlage limiting the account.",
+        "x-advanced": true
+      }
+    }
+  },
+  "translations": { "en": "translations/en.json" },
+  "keywords": ["Schlage", "Encode", "Encode Plus", "smart lock", "lock", "door", "security"],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  },
+  "dashboard_suggestion": {
+    "title": "Locks",
+    "icon": "mdi:lock",
+    "sections": [
+      {
+        "title": "Locks",
+        "icon": "mdi:lock",
+        "domains": ["lock"],
+        "keywords": ["lock", "door"]
+      }
+    ]
+  }
+}

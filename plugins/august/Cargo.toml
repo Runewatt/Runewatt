@@ -1,0 +1,15 @@
+[package]
+name = "august"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+runewatt-plugin-sdk.workspace = true
+serde.workspace = true
+getrandom.workspace = true
+lock-common.workspace = true

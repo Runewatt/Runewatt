@@ -1,0 +1,22 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": { "name": "Battery" },
+      "last_ring": { "name": "Last ring" }
+    },
+    "binary_sensor": {
+      "door": { "name": "Door" },
+      "battery_low": { "name": "Battery low" },
+      "charging": { "name": "Charging" },
+      "keypad_battery_low": { "name": "Keypad battery low" }
+    }
+  }
+}

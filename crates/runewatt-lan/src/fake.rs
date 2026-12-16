@@ -80,6 +80,11 @@ impl Resp {
     pub fn not_found() -> Self {
         Self::text(404, "not found")
     }
+    /// No answer in time: the request fails the way a real one does when the device stays
+    /// silent past the timeout.
+    pub fn timeout() -> Self {
+        Self { status: 0, headers: vec![], body: vec![] }
+    }
 }
 
 pub trait FakeHttp: Send {
@@ -627,6 +632,9 @@ impl Network for FakeNet {
             .get_mut(&r.host)
             .ok_or_else(|| LanError::Unavailable(format!("connection refused: no fake device at {}", r.host)))?;
         let resp = dev.handle(&r);
+        if resp.status == 0 {
+            return Err(LanError::Unavailable("request timed out".into()));
+        }
         Ok((HttpResponse { status: resp.status, headers: resp.headers, body: resp.body }, fp))
     }
 

@@ -1,0 +1,16 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "battery": { "name": "Battery" },
+      "activity": { "name": "Last activity" }
+    }
+  }
+}
