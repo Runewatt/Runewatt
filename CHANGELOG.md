@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.88 (2026-12-16)
+
+- Native Matter, in development and not in the catalog: a Matter controller inside a Wasm plugin on the scoped UDP transport, commissioning with setup codes, attestation against the production roots, a persisted fabric, CASE, and lights with On/Off and Level Control, tested against rs-matter's own device.
+
 ## v0.9.87 (2026-12-16)
 
 - New Nuki plugin: Smart Locks and Openers through the Nuki Bridge's local HTTP API, with hashed tokens, unlatch, door sensors, battery and keypad state, and instant updates through the bridge's callback when allowed.
