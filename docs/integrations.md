@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 95 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 98 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -116,6 +116,9 @@ and where the prototype stands. Status as of 2026-11-29.
 | 76 | SolarEdge inverters, meters and batteries | `solaredge` | **functional** (unit + 6 harness tests) | LAN Modbus TCP (port 1502): SunSpec common, inverter (101–103) and meter (201–204) models; StorEdge battery block at 0xE100/0xE200; shares `modbus-protocol` with `modbus` | needs `runewatt:lan` |
 | 77 | Tesla Powerwall 2 and Powerwall+ | `powerwall` | **functional** (unit + 8 harness tests) | LAN HTTPS (self-signed, pinned on first use) Backup Gateway API: `POST /api/login/Basic` as `customer`, `/api/meters/aggregates`, `/api/system_status/soe`, `/api/system_status/grid_status`, `/api/operation`, `/api/system_status`; Powerwall 3 has no local API | needs `runewatt:lan` |
 | 78 | Solar forecast (Forecast.Solar) | `forecast-solar` | **functional** (unit + 5 harness tests) | internet HTTPS: Forecast.Solar public API `/estimate/:lat/:lon/:dec/:az/:kwp?time=iso8601`, one request per array, `X-Ratelimit-*` headers | **core contract only** |
+| 79 | Nuki smart locks and Openers | `nuki` | **functional** (unit + 10 harness tests) | LAN HTTP to each Nuki Bridge (port 8080) with the hashed token (`ts`, `rnr`, `hash`): `/info`, `/list`, `/lockAction` with `nowait=1`, `/callback/add`, `/callback/list`, `/callback/remove`; push through the bridge's HTTP callback to an optional `lan:listen` port, `/list` polling otherwise; discovery through `api.nuki.io/discover/bridges` and Runewatt's network scan | needs `runewatt:lan` |
+| 80 | August / Yale Access smart locks | `august` | **functional, unofficial cloud** (unit + 10 harness tests) | internet HTTPS: the August app API (`api-production.august.com`): `POST /session`, `/validation/{email,phone}` and `/validate/...` for the one-time code, `/users/locks/mine`, `/locks/{id}`, `/houses/{id}/activities`, `PUT /remoteoperate/{id}/lock\|unlock`; polled | **core contract only** |
+| 81 | Schlage Wi-Fi locks (Encode, Encode Plus, Encode Lever) | `schlage` | **functional, unofficial cloud** (unit + 10 harness tests) | internet HTTPS: Amazon Cognito `USER_SRP_AUTH` and refresh in us-west-2, then the Schlage app API (`api.allegion.yonomi.cloud/v1`): `devices?archetype=lock`, `devices/{id}/logs`, `devices/{id}/storage/accesscode` (names only), `PUT devices/{id}` or the bridge's `changelockstate` command; polled | **core contract only** |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2500,6 +2503,97 @@ enter the account's username and password.
   and harness tests against a fake Forecast.Solar (requests per array, totals and hourly
   attribute, power through the day, day change, restart, the request limit both ways, backoff,
   setup problems). Not yet tried over days against the live service.
+## 79. Nuki smart locks and Openers (`nuki`): functional
+
+- **Transport:** the official Nuki Bridge HTTP API (1.13) over LAN HTTP on port 8080. Every
+  request carries `ts`, `rnr` and `hash` (SHA-256 of `ts,rnr,token`) instead of the API
+  token, and a `(ts, rnr)` pair is never reused. The bridge answers one request at a time,
+  so the plugin sends one at a time and reads only `/list` (never `/lockState`, which wakes
+  each lock). Bridges are entered as a list (address, port, token); Find bridges asks
+  `api.nuki.io/discover/bridges` and Runewatt's network scan.
+- **Updates:** pushed when the optional `lan:listen:callback` permission is allowed and the
+  server's address is set: the plugin registers `http://{address}:{port}/runewatt-nuki/{secret}`
+  with `/callback/add`, accepts posts only from a configured bridge to that exact path,
+  removes callbacks it registered for an old address, and still reads `/list` every five
+  minutes. Otherwise it polls `/list` (30 s by default). A bridge that stops answering is
+  tried again after 15 s, doubling to five minutes; its devices show unavailable after two
+  failed reads.
+- **Entities:** per Smart Lock or Smart Door (`lock-{nukiId}`) and Opener
+  (`opener-{nukiId}`): a `lock` (`locked`, `unlocked`, `locking`, `unlocking`, `open`,
+  `opening`, `jammed`), door sensor, battery %, battery low, charging, keypad battery low;
+  per Opener a Last ring timestamp sensor and a `nuki_ring` event. Commands use
+  `/lockAction` with `nowait=1` (lock, unlock, unlatch, or the Opener's electric strike) and
+  are sent once. Continuous mode and Lock 'n' Go are deliberately not offered as switches.
+- **Security:** `lock` is a sensitive domain (second tap in the web app, agents ask first,
+  share links need their PIN). An optional unlock code (the lock's `code_format`) guards
+  unlock and open, with a five-minute pause after five wrong codes. Tokens, codes and the
+  callback secret are never logged or shown.
+- **Verification:** unit tests of request signing and `/list` parsing; harness tests against
+  a fake bridge that checks every hash and rejects reused nonces (locks and Openers, lock,
+  unlock and unlatch sent once, a jammed lock, a refused token, a bridge that stops
+  answering, a device out of reach, the unlock code, push callbacks and stale ones, polling
+  without the listen permission). **Not yet tried with a real bridge.** Not yet: the
+  encrypted token (`ctoken`), bridgeless Smart Lock 3.0 Pro/4.0 (use Matter), keypads as
+  their own devices.
+
+## 80. August / Yale Access smart locks (`august`): functional, unofficial cloud
+
+- **Transport:** internet HTTPS to the August app API, which August doesn't publish; the
+  endpoints and headers follow the open `yalexs` library. Sign-in is an email address or
+  phone number and password (`POST /session` with a random install id); the first time,
+  setup actions Send code and Verify code confirm the install with the code August sends.
+  The token is kept in storage, renewed a week before it runs out, and a refused token signs
+  in once more with the saved password. A refused password stops the plugin until the
+  settings change.
+- **Updates:** polled every two minutes by default (one minute to an hour): each lock's
+  details and each house's activity feed. After a command the lock is read 5 and 15 seconds
+  later and the feed after 30. Failures back off from the interval to 30 minutes (at least
+  ten after a rate limit).
+- **Entities:** per lock a `lock` (`changed_by`, `august_status`, `bridge_online`), a
+  DoorSense door sensor, battery %, and a Last activity sensor ("Unlocked by Anna Smith
+  (keypad)") that shows in the logbook; each new lock operation fires `august_activity`
+  with `person`, `method`, `action` and `time`. Lock and unlock are sent once through the
+  cloud (`PUT /remoteoperate`, asynchronous); an offline bridge, a busy bridge and no answer
+  are told apart. Unlatch isn't offered.
+- **Security:** as for every lock: the sensitive `lock` domain, an optional unlock code with
+  a pause after five wrong codes, and no password, code or token in logs or attributes.
+- **Contract:** `network:http` to `api-production.august.com` only.
+- **Verification:** unit tests of sign-in outcomes, token expiry, lock and door states and
+  activity parsing; harness tests against a fake cloud (a code sent by email, a wrong code,
+  restart, new activity with names and events, an expired token, renewal, a jammed lock,
+  lock and unlock sent once, an offline bridge, a silent cloud, rate limits, the unlock
+  code, a wrong email). **Not yet tried with a real account or lock.** Yale Home accounts
+  (outside the US) use another service and aren't supported.
+
+## 81. Schlage Wi-Fi locks (`schlage`): functional, unofficial cloud
+
+- **Transport:** internet HTTPS. Sign-in is Amazon Cognito `USER_SRP_AUTH` with the Schlage
+  Home app's client in us-west-2 (the password never leaves Runewatt), renewed with
+  `REFRESH_TOKEN_AUTH`, and a fresh sign-in only when that is refused. Then the Schlage app
+  API (`api.allegion.yonomi.cloud/v1`, unpublished; endpoints follow the open `pyschlage`
+  library) with the access token and the app's API key.
+- **Updates:** polled every minute by default (30 s to an hour): all locks in one request,
+  then each lock's log. A refused token is renewed and the request sent once more. After a
+  command everything is read again 5 and 20 seconds later. Failures back off from the
+  interval to 30 minutes.
+- **Entities:** per lock a `lock` (`locked`, `unlocked`, `locking`, `unlocking`, `jammed`
+  for lock states 2 and 4; unavailable while the lock is off its Wi-Fi; `changed_by`), battery %,
+  and a Last activity sensor with the person's or access code's name that shows in the
+  logbook; each new log entry (lock operations, jams, forced entry, a keypad disabled after
+  wrong codes) fires `schlage_activity`. Access codes are read only to name keypad entries,
+  and only their names are kept. Wi-Fi locks are written with `PUT devices/{id}`; locks
+  behind a bridge get the `changelockstate` command with the lock's key and the account id.
+- **Security:** as for every lock, plus the account's email never appears in attributes or
+  logs.
+- **Contract:** `network:http` to `api.allegion.yonomi.cloud` and
+  `cognito-idp.us-west-2.amazonaws.com`.
+- **Verification:** unit tests of device, lock state and log parsing and the SRP helpers;
+  harness tests against a fake cloud whose Cognito checks the SRP proof against a password
+  verifier (sign-in and restart, log entries named by user and access code, an expired
+  token, renewal, a revoked sign-in, a changed and a wrong password, a jammed lock, lock
+  and unlock sent once, a lock behind a bridge, an offline lock, a cloud that stops
+  answering, the unlock code). **Not yet tried with a real account or lock.** Not yet:
+  door sensors, auto-lock and keypad settings.
 
 ---
 

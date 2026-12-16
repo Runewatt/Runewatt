@@ -90,8 +90,16 @@ kWh totals for the Energy page, native unit tests and harness tests against fake
 
 Forecast.Solar follows: a solar production forecast for up to four arrays from Forecast.Solar's
 free public API at the home's location, kept within its request limit, with native unit tests
-of a real answer and harness tests against a fake API: 95 integrations and two themes. The
+of a real answer and harness tests against a fake API. The
 answer format was checked once against the live API; the rest is tested against the fake.
+
+Smart locks by brand follow: Nuki over the official local Bridge HTTP API (hashed-token
+requests, push through the bridge's callback when the listen permission is allowed), and
+August / Yale Access and Schlage through their unofficial cloud APIs, with lock, unlock (and
+unlatch for Nuki), jammed, battery, door and named activity in the logbook. Unlocking stays a
+sensitive action with an optional unlock code. Native unit tests and harness tests against a
+fake bridge and fake clouds: 98 integrations and two themes. Real bridges, accounts and locks
+remain untested.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -130,6 +138,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [adguard](../plugins/adguard/src/lib.rs) | [adguard](../crates/runewatt-plugin-harness/tests/plugins/adguard.rs) | Included |
 | [alexa](../plugins/alexa/src/lib.rs) | [contract](../crates/runewatt-plugin-harness/tests/plugins/contract.rs) | Withheld |
 | [apple-tv](../plugins/apple-tv/src/lib.rs) | [apple_tv](../crates/runewatt-plugin-harness/tests/plugins/apple_tv.rs) | Included; real Apple TV verification outstanding |
+| [august](../plugins/august/src/lib.rs) | [august](../crates/runewatt-plugin-harness/tests/plugins/august.rs) | Included; unofficial cloud API, live account and lock verification outstanding |
 | [awair](../plugins/awair/src/lib.rs) | [awair](../crates/runewatt-plugin-harness/tests/plugins/awair.rs) | Included |
 | [bacnet](../plugins/bacnet/src/lib.rs) | [bacnet](../crates/runewatt-plugin-harness/tests/plugins/bacnet.rs) | Included |
 | [ble-sensors](../plugins/ble-sensors/src/lib.rs) | [ble_sensors](../crates/runewatt-plugin-harness/tests/plugins/ble_sensors.rs) | Included |
@@ -180,6 +189,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [nanoleaf](../plugins/nanoleaf/src/lib.rs) | [nanoleaf](../crates/runewatt-plugin-harness/tests/plugins/nanoleaf.rs) | Included |
 | [night-sky](../plugins/night-sky/src/lib.rs) | [night_sky](../crates/runewatt-plugin-harness/tests/plugins/night_sky.rs) | Included |
 | [ntfy](../plugins/ntfy/src/lib.rs) | [ntfy](../crates/runewatt-plugin-harness/tests/plugins/ntfy.rs) | Included |
+| [nuki](../plugins/nuki/src/lib.rs) | [nuki](../crates/runewatt-plugin-harness/tests/plugins/nuki.rs) | Included; real bridge verification outstanding |
 | [nut](../plugins/nut/src/lib.rs) | [nut](../crates/runewatt-plugin-harness/tests/plugins/nut.rs) | Included |
 | [octoprint](../plugins/octoprint/src/lib.rs) | [octoprint](../crates/runewatt-plugin-harness/tests/plugins/octoprint.rs) | Included |
 | [onedrive](../plugins/onedrive/src/lib.rs) | [onedrive](../crates/runewatt-plugin-harness/tests/plugins/onedrive.rs) | Included |
@@ -200,6 +210,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [rtsp-camera](../plugins/rtsp-camera/src/lib.rs) | [rtsp_camera](../crates/runewatt-plugin-harness/tests/plugins/rtsp_camera.rs) | Included |
 | [samsung-smartthings](../plugins/samsung-smartthings/src/lib.rs) | [smartthings](../crates/runewatt-plugin-harness/tests/plugins/smartthings.rs) | Included |
 | [samsung-tv](../plugins/samsung-tv/src/lib.rs) | [samsung_tv](../crates/runewatt-plugin-harness/tests/plugins/samsung_tv.rs) | Included |
+| [schlage](../plugins/schlage/src/lib.rs) | [schlage](../crates/runewatt-plugin-harness/tests/plugins/schlage.rs) | Included; unofficial cloud API, live account and lock verification outstanding |
 | [sftp](../plugins/sftp/src/lib.rs) | [sftp](../crates/runewatt-plugin-harness/tests/plugins/sftp.rs) | Included |
 | [shelly](../plugins/shelly/src/lib.rs) | [shelly](../crates/runewatt-plugin-harness/tests/plugins/shelly.rs) | Included |
 | [slack](../plugins/slack/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |

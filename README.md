@@ -168,7 +168,7 @@ Plugins for these ship with Runewatt:
 | **Climate, air and energy** | ecobee, Jandy iAqualink, Awair, Samsung SmartThings, Enphase, SolarEdge and Tesla Powerwall solar and batteries, other inverters, batteries and meters over Modbus and SunSpec, [solar forecasts](plugins/forecast-solar/README.md) (Forecast.Solar) |
 | **Calendars, tasks, weather and notifications** | [Calendars (iCal and CalDAV)](plugins/calendars/README.md), [CalDAV Tasks](plugins/caldav-todo/README.md), [Open-Meteo](plugins/open-meteo/README.md), Telegram, Discord (bot/webhook), Slack (bot/webhook), Matrix, ntfy |
 | **Entertainment** | Sonos, Google Cast (Chromecast, Nest speakers, Cast TVs), Spotify (Spotify Connect), Apple TV, Subsonic music servers (Navidrome, Gonic, Airsonic-Advanced, Ampache), Samsung TV, LG webOS, Sony BRAVIA, Roku, Denon HEOS, Yamaha MusicCast, JVC projectors, SofaBaton X2 |
-| **Cameras and security** | ONVIF and RTSP cameras, garage doors through ratgdo |
+| **Cameras and security** | ONVIF and RTSP cameras, garage doors through ratgdo, Nuki smart locks and Openers, August and Yale Access locks, Schlage Encode locks |
 | **Standards and hubs** | Matter / Thread, HomeKit accessories, Z-Wave (Z-Wave JS), Zigbee (Zigbee2MQTT), MQTT, ESPHome, KNX, BACnet |
 | **Bluetooth** | BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush sensors, SwitchBot, on the server's own adapter or through ESPHome proxies |
 
