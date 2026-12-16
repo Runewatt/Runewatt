@@ -8,6 +8,11 @@
 //   3. Snapshots: a still picture refreshed every couple of seconds.
 //
 // Against plain Home Assistant (no `runewatt/camera/stream` command) the entity_picture is used.
+//
+// The camera's sound comes along on the first two (muted until the person unmutes): a second
+// WebRTC track in the same stream, or audio messages on the WebSocket (./sound.ts).
+
+import type { AudioParams, StreamSound } from './sound'
 
 export interface StreamParams {
   codec: string
@@ -30,17 +35,25 @@ export interface CameraSession {
   snapshot_path: string
   webrtc: boolean
   snapshot_only?: boolean
+  /** The server brings the camera's sound along (when the camera has any). */
+  audio?: boolean
+  /** This camera has a speaker and this token may talk through it (`runewatt/camera/talk`). */
+  talk?: boolean
   status: CameraStatus
   params: StreamParams | null
 }
 
 export type Stop = () => void
 
-/** One binary message of the WebSocket stream: [flags][u64 BE timestamp, 90 kHz][Annex B]. */
-export function parseFrame(buf: ArrayBuffer): { key: boolean; ts: number; data: Uint8Array } | null {
+/**
+ * One binary message of the WebSocket stream: [flags][u64 BE timestamp, 90 kHz][data]. Flags
+ * bit 0: a key frame; bit 1: sound (the data is an audio frame, not Annex B video).
+ */
+export function parseFrame(buf: ArrayBuffer): { key: boolean; audio: boolean; ts: number; data: Uint8Array } | null {
   if (buf.byteLength < 10) return null
   const v = new DataView(buf)
-  return { key: (v.getUint8(0) & 1) === 1, ts: Number(v.getBigUint64(1)), data: new Uint8Array(buf, 9) }
+  const flags = v.getUint8(0)
+  return { key: (flags & 1) === 1, audio: (flags & 2) === 2, ts: Number(v.getBigUint64(1)), data: new Uint8Array(buf, 9) }
 }
 
 /** 90 kHz ticks to microseconds (WebCodecs timestamps). */
@@ -83,7 +96,14 @@ function wait(ms: number) {
 export async function playWebRtc(
   video: HTMLVideoElement,
   signal: (offer: string) => Promise<string>,
-  opts: { timeoutMs?: number; pictureMs?: number; onEnd: (why: string) => void },
+  opts: {
+    timeoutMs?: number
+    pictureMs?: number
+    onEnd: (why: string) => void
+    /** Ask for the camera's sound too; `onAudio` runs when it starts coming. */
+    audio?: boolean
+    onAudio?: () => void
+  },
 ): Promise<Stop> {
   if (typeof RTCPeerConnection === 'undefined') throw new Error('this browser has no WebRTC')
   const pc = new RTCPeerConnection({ iceServers: [] })
@@ -95,9 +115,19 @@ export async function playWebRtc(
   }
   try {
     pc.addTransceiver('video', { direction: 'recvonly' })
+    if (opts.audio) pc.addTransceiver('audio', { direction: 'recvonly' })
+    // Picture and sound in one stream, so the video element keeps them in step.
+    let media: MediaStream | null = null
     pc.ontrack = (e) => {
-      video.srcObject = e.streams[0] ?? new MediaStream([e.track])
+      media ??= new MediaStream()
+      media.addTrack(e.track)
+      if (video.srcObject !== media) video.srcObject = media
       video.play().catch(() => {})
+      // A remote track is muted until packets come: unmuted means the camera has sound.
+      if (e.track.kind === 'audio') {
+        if (!e.track.muted) opts.onAudio?.()
+        else e.track.addEventListener('unmute', () => opts.onAudio?.(), { once: true })
+      }
     }
     await pc.setLocalDescription(await pc.createOffer())
     // The server is ICE-lite: it learns our address from our checks, so candidates in the
@@ -164,7 +194,7 @@ function firstPicture(video: HTMLVideoElement, ms: number): Promise<void> {
 export function playWebSocket(
   canvas: HTMLCanvasElement,
   url: string,
-  opts: { onStatus: (s: CameraStatus) => void; onEnd: (why: string) => void },
+  opts: { onStatus: (s: CameraStatus) => void; onEnd: (why: string) => void; sound?: StreamSound },
 ): Promise<Stop> {
   return new Promise((resolve, reject) => {
     if (typeof VideoDecoder === 'undefined') return reject(new Error('this browser has no WebCodecs'))
@@ -182,6 +212,7 @@ export function playWebSocket(
       stopped = true
       ws.close()
       if (decoder && decoder.state !== 'closed') decoder.close()
+      opts.sound?.close()
     }
     const fail = (why: string) => {
       const was = started
@@ -221,7 +252,7 @@ export function playWebSocket(
     let pending: Promise<void> = Promise.resolve()
     ws.onmessage = (ev) => {
       if (typeof ev.data === 'string') {
-        let m: { type?: string } & Partial<StreamParams> & Partial<CameraStatus>
+        let m: { type?: string } & Partial<StreamParams> & Partial<CameraStatus> & Partial<AudioParams>
         try {
           m = JSON.parse(ev.data)
         } catch {
@@ -229,10 +260,16 @@ export function playWebSocket(
         }
         if (m.type === 'params' && typeof m.codec === 'string') pending = pending.then(() => configure(m as StreamParams))
         else if (m.type === 'status' && m.state) opts.onStatus({ state: m.state, message: m.message })
+        else if (m.type === 'audio' && typeof m.codec === 'string' && typeof m.sample_rate === 'number')
+          opts.sound?.configure({ codec: m.codec, sample_rate: m.sample_rate, channels: m.channels ?? 1, description: m.description })
         return
       }
       const f = parseFrame(ev.data as ArrayBuffer)
       if (!f) return
+      if (f.audio) {
+        if (!stopped) opts.sound?.frame(f.ts, f.data)
+        return
+      }
       pending = pending.then(async () => {
         if (stopped || !last) return // waiting for params
         if (!decoder || decoder.state === 'closed') {

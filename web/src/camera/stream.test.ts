@@ -19,6 +19,13 @@ describe('the WebSocket stream format', () => {
     expect(parseFrame(frame(false, 1, [9]))!.key).toBe(false)
     expect(parseFrame(new ArrayBuffer(5))).toBeNull()
   })
+  it('marks sound frames with flags bit 1', () => {
+    const b = frame(false, 1800, [0xff, 0x7f])
+    new DataView(b).setUint8(0, 2)
+    const f = parseFrame(b)!
+    expect([f.audio, f.key, f.ts, [...f.data]]).toEqual([true, false, 1800, [0xff, 0x7f]])
+    expect(parseFrame(frame(true, 1, [9]))!.audio).toBe(false)
+  })
   it('converts timestamps to microseconds', () => {
     expect(toMicros(90_000)).toBe(1_000_000)
     expect(toMicros(9000)).toBe(100_000)
@@ -159,6 +166,27 @@ describe('playing the WebSocket stream', () => {
     expect(ended).toEqual(['The camera stream closed'])
   })
 
+  it('hands sound to the stream sound and keeps it apart from the video', async () => {
+    const canvas = stub()
+    const sound = { configure: vi.fn(), frame: vi.fn(), close: vi.fn() }
+    const p = playWebSocket(canvas, 'ws://h/stream', { onStatus: () => {}, onEnd: () => {}, sound: sound as never })
+    const ws = FakeSocket.last
+    ws.serve(JSON.stringify({ type: 'params', codec: 'avc1.42c01e', width: 160, height: 120 }))
+    ws.serve(JSON.stringify({ type: 'audio', codec: 'mp4a.40.2', sample_rate: 16000, channels: 1, description: 'FAg=' }))
+    const a = frame(false, 5760, [1, 2, 3])
+    new DataView(a).setUint8(0, 2)
+    ws.serve(a)
+    ws.serve(frame(true, 0, [0, 0, 0, 1, 0x65]))
+    const stop = await p
+    await settle()
+    expect(sound.configure).toHaveBeenCalledWith({ codec: 'mp4a.40.2', sample_rate: 16000, channels: 1, description: 'FAg=' })
+    expect(sound.frame).toHaveBeenCalledTimes(1)
+    expect(sound.frame.mock.calls[0]![0]).toBe(5760)
+    expect(FakeDecoder.made[0]!.chunks).toHaveLength(1) // only the video frame
+    stop()
+    expect(sound.close).toHaveBeenCalled()
+  })
+
   it('without WebCodecs it refuses at once (the player falls back to snapshots)', async () => {
     vi.stubGlobal('VideoDecoder', undefined)
     await expect(playWebSocket({} as HTMLCanvasElement, 'ws://h', { onStatus: () => {}, onEnd: () => {} })).rejects.toThrow('WebCodecs')
@@ -177,7 +205,10 @@ class FakePeer extends EventTarget {
     super()
     FakePeer.made.push(this)
   }
-  addTransceiver() {}
+  kinds: string[] = []
+  addTransceiver(kind: string) {
+    this.kinds.push(kind)
+  }
   async createOffer() {
     return { type: 'offer', sdp: 'offer' }
   }
@@ -215,5 +246,35 @@ describe('playing over WebRTC', () => {
     expect(FakePeer.made[0]!.closed).toBe(false)
     stop()
     expect(FakePeer.made[0]!.closed).toBe(true)
+  })
+  it('asks for sound when told to, and says when it starts coming', async () => {
+    vi.stubGlobal('RTCPeerConnection', FakePeer)
+    vi.stubGlobal(
+      'MediaStream',
+      class {
+        tracks: unknown[] = []
+        addTrack(t: unknown) {
+          this.tracks.push(t)
+        }
+      },
+    )
+    const video = document.createElement('video')
+    video.play = () => Promise.resolve()
+    const heard = vi.fn()
+    const played = playWebRtc(video, async () => 'answer', { pictureMs: 5000, onEnd: () => {}, audio: true, onAudio: heard })
+    await settle()
+    await settle()
+    const peer = FakePeer.made[0]!
+    expect(peer.kinds).toEqual(['video', 'audio'])
+    const track = Object.assign(new EventTarget(), { kind: 'audio', muted: true })
+    peer.ontrack?.({ track, streams: [] })
+    peer.ontrack?.({ track: { kind: 'video', muted: false }, streams: [] })
+    expect(heard).not.toHaveBeenCalled()
+    track.dispatchEvent(new Event('unmute'))
+    expect(heard).toHaveBeenCalledTimes(1)
+    // Both tracks went into the one stream the video plays.
+    expect((video.srcObject as unknown as { tracks: unknown[] }).tracks).toHaveLength(2)
+    video.dispatchEvent(new Event('loadeddata'))
+    ;(await played)()
   })
 })
