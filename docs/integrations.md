@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 91 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 94 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -112,6 +112,9 @@ and where the prototype stands. Status as of 2026-11-29.
 | 72 | Spotify (Spotify Connect devices) | `spotify` | **functional** (unit + 7 harness tests) | internet HTTPS: Spotify Web API (`api.spotify.com/v1` `me/player`, `me/player/devices`, `me/playlists`, `playlists/{id}`, `search`), Authorization Code with PKCE at `accounts.spotify.com`; album art from `i.scdn.co` fetched by the server | **core contract only** |
 | 73 | Subsonic music servers (Navidrome, Gonic, Airsonic-Advanced, Ampache) | `subsonic` | **functional** (unit + 12 harness tests) | LAN or internet HTTP(S) Subsonic API (`/rest/<method>.view`, `f=json`, protocol 1.13.0): `getOpenSubsonicExtensions`, `ping`, `getNowPlaying`, `getArtists`, `getScanStatus`, `getPlaylists`, `getAlbumList2`, `search3`, `getArtist`, `getAlbum`, `getPlaylist`, `getSong`, `stream`; API key (`apiKey`) or token sign-in (`t`, `s`), POST bodies with `formPost`; songs played through the server's media relay | needs `runewatt:lan` (local servers only) and `runewatt:media-relay` |
 | 74 | Apple TV | `apple-tv` | **functional** (unit + 12 harness tests) | LAN TCP to the port each Apple TV announces, Companion framing (type byte + 24-bit length): PIN pair-setup (SRP-6a 3072/SHA-512, Ed25519), pair-verify (X25519), ChaCha20-Poly1305 `E_OPACK` frames; `_hidC`, `_mcc`, `_launchApp`, `FetchLaunchableApplicationsEvent`, `_iMC` and power events; mDNS `_companion-link._tcp` | needs `runewatt:lan` |
+| 75 | Enphase IQ Gateway (Envoy) | `enphase` | **functional** (unit + 13 harness tests) | LAN HTTPS (self-signed, pinned on first use) `/production.json?details=1`, `/ivp/meters`, `/ivp/meters/readings`, `/api/v1/production/inverters`, `/ivp/ensemble/*` with a bearer token on firmware 7+; token from Enlighten (`enlighten.enphaseenergy.com` login, `entrez.enphaseenergy.com/tokens`) or pasted; mDNS `_enphase-envoy._tcp` | needs `runewatt:lan` (+ optional `network:http` for Enlighten) |
+| 76 | SolarEdge inverters, meters and batteries | `solaredge` | **functional** (unit + 6 harness tests) | LAN Modbus TCP (port 1502): SunSpec common, inverter (101–103) and meter (201–204) models; StorEdge battery block at 0xE100/0xE200; shares `modbus-protocol` with `modbus` | needs `runewatt:lan` |
+| 77 | Tesla Powerwall 2 and Powerwall+ | `powerwall` | **functional** (unit + 8 harness tests) | LAN HTTPS (self-signed, pinned on first use) Backup Gateway API: `POST /api/login/Basic` as `customer`, `/api/meters/aggregates`, `/api/system_status/soe`, `/api/system_status/grid_status`, `/api/operation`, `/api/system_status`; Powerwall 3 has no local API | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -886,6 +889,8 @@ needs none of them.
   that refuses a range read one register at a time; 0.1 register lines alone and mixed with
   entries showing the same entities. CRC-16 is checked against the serial line guide's example and the standard check value.
   **Not yet tried with a real device.**
+- **Shared code:** the Modbus client, framing and SunSpec reader live in `plugins/modbus-protocol`,
+  shared with `solaredge`.
 - **Next:** Modbus RTU on a serial port of the Runewatt machine, SunSpec lithium-ion details
   (803–805), writing SunSpec controls, bundled maps for popular devices.
 
@@ -2377,6 +2382,103 @@ enter the account's username and password.
 
 ---
 
+## 75. Enphase IQ Gateway (`enphase`): functional
+
+- **Transport:** the IQ Gateway's (formerly Envoy's) local API over HTTPS. Its certificate is
+  self-signed: trusted on first use and pinned, and a changed certificate stops the plugin with
+  a setup message. `GET /info` (serial, firmware, no token), `/production.json?details=1` each
+  poll, `/ivp/meters` and `/ivp/meters/readings` on metered gateways (the CTs' lifetime
+  import and export counters), `/api/v1/production/inverters` for each microinverter, and
+  `/ivp/ensemble/inventory`, `/ivp/ensemble/power` and `/ivp/ensemble/secctrl` for IQ
+  Batteries. Found by mDNS (`_enphase-envoy._tcp`) when no address is entered, and suggested
+  from the router's device list by maker.
+- **Tokens (firmware 7+):** every request but `/info` carries a bearer token from the owner's
+  Enlighten account. With the account's email and password the plugin signs in at
+  `enlighten.enphaseenergy.com/login/login.json`, asks `entrez.enphaseenergy.com/tokens` for a
+  token for this gateway's serial, keeps it in plugin storage, renews it a week before it
+  expires and gets a new one when the gateway refuses it. A pasted token is used as is; when it
+  expires or belongs to another gateway the status says so. A refused password isn't retried
+  until the settings change; Enlighten being down is retried after 15 minutes. Older firmware
+  needs no token.
+- **Entities:** solar, grid (positive while drawing), home and battery (positive while
+  discharging) power, the batteries' charge and stored energy, solar today, and
+  `total_increasing` kWh totals for solar, energy from and to the grid, home energy and energy
+  into and out of the batteries, for the Energy page. A power sensor per microinverter and a
+  charge and power sensor per IQ Battery. A `connection` status sensor.
+- **Services:** `enphase.test_connection`.
+- **Contract:** `lan:http:{config.host}`, `lan:discover:mdns:_enphase-envoy._tcp.local.`,
+  `lan:http:{discovered}`, optional `network:http` to the two Enphase hosts.
+- **Verification:** unit tests of the token claims and every reading format; harness tests
+  against a fake gateway and Enlighten account (sign-in, renewal before expiry and after the
+  gateway refuses a token, pasted tokens with no internet, expired and mismatched tokens, a
+  wrong password, two-step accounts, Enlighten down, old firmware, IQ Batteries, discovery,
+  the gateway going away). Written from Enphase's token and local API documents and pyenphase.
+  **Not yet tried with a real gateway.**
+- **Next:** per-phase readings, the IQ System Controller's relay, battery mode and reserve.
+
+---
+
+## 76. SolarEdge inverters (`solaredge`): functional
+
+- **Transport:** Modbus TCP (port 1502 by default; one connection at a time), turned on in
+  SetApp under Commissioning › Site Communication. The SunSpec chain from register 40000 is
+  walked with the shared `modbus-protocol` crate (also used by `modbus`): the common model
+  (maker, model, serial, firmware), an inverter model 101–103, and for each meter on the
+  inverter's RS-485 bus a common model (its options text names the grid meter, "Export+Import")
+  and a meter model 201–204. Batteries are in SolarEdge's own block at 0xE100 and 0xE200
+  (info at offset 0, readings at 0x6C; little-endian word order floats and 64-bit counters;
+  power positive while charging). The router's device list suggests the address by maker.
+- **Entities:** solar, grid (positive while drawing), home and battery (positive while
+  discharging) power, the batteries' charge and stored energy, inverter AC and DC power,
+  temperature and state, and `total_increasing` kWh totals for solar, the inverter's lifetime
+  energy, energy from and to the grid, home energy and energy into and out of the batteries.
+  Each extra meter (production, consumption) gets power and import and export totals; each
+  battery its charge, power, health, temperature and state. With a battery, the inverter's own
+  counter includes discharge, so solar energy is counted from solar power (DC power plus the
+  battery's charging power), saved in plugin storage across restarts. A `connection` status
+  sensor.
+- **Services:** `solaredge.test_connection`.
+- **Contract:** `lan:tcp:{config.host}:{config.port}`.
+- **Verification:** unit tests of the register decoding, signs and totals; harness tests
+  against a fake inverter (an inverter with a grid meter; a StorEdge inverter with a battery and
+  a production meter, the counted solar total surviving a restart; Modbus TCP turned off; a
+  wrong device ID; no address; the inverter going away). Written from SolarEdge's SunSpec
+  technical note and StorEdge register map, and solaredge_modbus. **Not yet tried with a real
+  inverter; the meter and battery signs are unverified.**
+- **Next:** leader and follower inverters, battery and export controls. The SolarEdge cloud
+  monitoring API was left out: it needs a key and updates every 15 minutes.
+
+---
+
+## 77. Tesla Powerwall (`powerwall`): functional
+
+- **Transport:** the Tesla Backup Gateway 2's local API over HTTPS, self-signed and pinned on
+  first use. `POST /api/login/Basic` as `customer` with the gateway password gives a token and
+  `AuthCookie`/`UserRecord` cookies, sent with each request and renewed once when the gateway
+  turns the session away. Each poll reads `/api/meters/aggregates` (power and lifetime Wh for
+  site, solar, battery and load), `/api/system_status/soe`, `/api/system_status/grid_status`,
+  `/api/operation` and `/api/system_status`; `/api/status` and `/api/site_info/site_name` once.
+  A refused password isn't retried until the settings change (wrong tries lock sign-ins);
+  HTTP 429 waits five minutes. Powerwall 3 has no local API: a 404 says so. Not found by
+  itself: the gateway doesn't announce itself by mDNS.
+- **Entities:** solar, grid (positive while drawing), home and battery (positive while
+  discharging) power, charge and backup reserve as the Tesla app shows them (the gateway's
+  figure in `gateway_percent`), stored energy and capacity, an enum grid status and operating
+  mode, a `binary_sensor` that is on while the grid is up, and `total_increasing` kWh totals
+  for solar, energy from and to the grid, home energy and energy into and out of the
+  batteries. A `connection` status sensor.
+- **Services:** `powerwall.test_connection`. The reserve and mode are read-only: the local API
+  takes changes only from an installer sign-in.
+- **Contract:** `lan:http:{config.host}`.
+- **Verification:** unit tests of the readings and scaling; harness tests against a fake
+  gateway (sign-in and every reading, an ended session, a wrong password not retried, locked
+  sign-ins, a Powerwall 3, a grid outage, the gateway going away, missing settings). Written
+  from tesla_powerwall, pypowerwall and community notes on the gateway API. **Not yet tried
+  with a real gateway.**
+- **Next:** setting the reserve and mode through Tesla's cloud, Powerwall 3.
+
+---
+
 ## Contract gaps found while building these
 
 | Gap | Who needs it | Proposal |
@@ -2388,4 +2490,5 @@ enter the account's username and password.
 | Shared MQTT | Zigbee2MQTT, ratgdo-MQTT, Tasmota… | host `runewatt:mqtt` interface |
 | Key storage | Lutron client certs, tokens | `keystore` interface (done for keys/certs; tokens still in storage) |
 | Media relay | Subsonic (playing), any plugin whose media addresses carry credentials | `runewatt:media-relay@0.1.0` (done): `publish(source, ttl, suffix)` returns a short-lived, unguessable Runewatt address that streams the source server-side under the plugin's own grants (Range passed through, audio/image only, no redirects); `revoke(url)` |
+| Modbus in discovery probes | SolarEdge | `probe` discovery speaks HTTP only, so SolarEdge inverters are suggested by router maker name; a Modbus TCP probe (read the SunSpec `SunS` marker at 40000) would find them by themselves |
 | Serial/USB | EnOcean, Insteon, RS-485 meters | `runewatt:serial@0.1.0` (done; no plugin uses it yet). Zigbee and Z-Wave sticks go through Zigbee2MQTT and Z-Wave JS, run by Runewatt (radios.md) |

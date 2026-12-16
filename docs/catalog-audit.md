@@ -83,6 +83,11 @@ Apple TV follows: a media player and a remote for each Apple TV over the Compani
 (mDNS discovery, PIN pair-setup, pair-verify and ChaCha20-Poly1305 sessions, OPACK messages),
 with native unit tests and harness tests against a fake Apple TV: 91 integrations and two
 themes. It does not show what is playing (that needs AirPlay). Real Apple TVs remain untested.
+Solar and home batteries follow: Enphase IQ Gateway (local HTTPS with Enlighten tokens fetched,
+renewed or pasted), SolarEdge (Modbus TCP and SunSpec, sharing the Modbus plugin's protocol code,
+with StorEdge batteries) and Tesla Powerwall 2 and Powerwall+ (the gateway's local API), each with
+kWh totals for the Energy page, native unit tests and harness tests against fakes: 94 integrations
+and two themes. Real gateways and inverters remain untested; Powerwall 3 has no local API.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -135,6 +140,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [ecobee](../plugins/ecobee/src/lib.rs) | [ecobee](../crates/runewatt-plugin-harness/tests/plugins/ecobee.rs) | Included |
 | [ecowitt](../plugins/ecowitt/src/lib.rs) | [ecowitt](../crates/runewatt-plugin-harness/tests/plugins/ecowitt.rs) | Included |
 | [elgato](../plugins/elgato/src/lib.rs) | [elgato](../crates/runewatt-plugin-harness/tests/plugins/elgato.rs) | Included |
+| [enphase](../plugins/enphase/src/lib.rs) | [enphase](../crates/runewatt-plugin-harness/tests/plugins/enphase.rs) | Included; live gateway and Enlighten verification outstanding |
 | [email](../plugins/email/src/lib.rs) | [email](../crates/runewatt-plugin-harness/tests/plugins/email.rs) | Included; live mail provider verification outstanding |
 | [esphome](../plugins/esphome/src/lib.rs) | [esphome](../crates/runewatt-plugin-harness/tests/plugins/esphome.rs) | Included |
 | [fritzbox](../plugins/fritzbox/src/lib.rs) | [native unit tests](../plugins/fritzbox/src/tr064.rs) | Included; live FRITZ!Box verification outstanding |
@@ -180,6 +186,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [pihole](../plugins/pihole/src/lib.rs) | [pihole](../crates/runewatt-plugin-harness/tests/plugins/pihole.rs) | Included |
 | [plex](../plugins/plex/src/lib.rs) | [plex](../crates/runewatt-plugin-harness/tests/plugins/plex.rs) | Included |
 | [powerview](../plugins/powerview/src/lib.rs) | [powerview](../crates/runewatt-plugin-harness/tests/plugins/powerview.rs) | Included |
+| [powerwall](../plugins/powerwall/src/lib.rs) | [powerwall](../crates/runewatt-plugin-harness/tests/plugins/powerwall.rs) | Included; live gateway verification outstanding |
 | [pushover](../plugins/pushover/src/lib.rs) | [pushover](../crates/runewatt-plugin-harness/tests/plugins/pushover.rs) | Included; live account verification outstanding |
 | [redfish](../plugins/redfish/src/lib.rs) | [redfish](../crates/runewatt-plugin-harness/tests/plugins/redfish.rs) | Included |
 | [reolink](../plugins/reolink/src/lib.rs) | [reolink](../crates/runewatt-plugin-harness/tests/plugins/reolink.rs) | Included |
@@ -192,6 +199,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [shelly](../plugins/shelly/src/lib.rs) | [shelly](../crates/runewatt-plugin-harness/tests/plugins/shelly.rs) | Included |
 | [slack](../plugins/slack/src/lib.rs) | [notifications](../crates/runewatt-plugin-harness/tests/plugins/notifications.rs) | Included |
 | [sofabaton](../plugins/sofabaton/src/lib.rs) | [sofabaton](../crates/runewatt-plugin-harness/tests/plugins/sofabaton.rs) | Included |
+| [solaredge](../plugins/solaredge/src/lib.rs) | [solaredge](../crates/runewatt-plugin-harness/tests/plugins/solaredge.rs) | Included; live inverter verification outstanding |
 | [sonos](../plugins/sonos/src/lib.rs) | [sonos](../crates/runewatt-plugin-harness/tests/plugins/sonos.rs) | Included |
 | [spotify](../plugins/spotify/src/lib.rs) | [spotify](../crates/runewatt-plugin-harness/tests/plugins/spotify.rs) | Included; live Spotify account verification outstanding |
 | [subsonic](../plugins/subsonic/src/lib.rs) | [subsonic](../crates/runewatt-plugin-harness/tests/plugins/subsonic.rs) | Included; live server verification outstanding |

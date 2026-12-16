@@ -1,0 +1,131 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.solaredge",
+  "name": "SolarEdge",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "SolarEdge inverters on your local network over Modbus TCP: solar, grid, home and battery power, the inverter's state, the meters on its bus, each battery's charge and health, and energy totals for the Energy page. Nothing goes through SolarEdge's cloud.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": [
+    "solaredge"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "setup": {
+    "instructions": "Runewatt reads the inverter itself over Modbus TCP, which is off until you turn it on. Its readings come straight from the inverter, every few seconds, with no account or cloud. The inverter takes one Modbus TCP connection at a time, so turn off anything else that reads it this way.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "solaredge.test_connection",
+    "steps": [
+      "Turn on Modbus TCP: in the SetApp app (or on the inverter's display on older models), go to Commissioning, then Site Communication, then Modbus TCP, and turn it on. Note the port it shows (1502 unless changed) and the device ID (1 unless changed).",
+      "Enter the inverter's address, like 192.168.1.60. Your router's list of devices shows it, and so does SetApp under Site Communication, then Ethernet or Wi-Fi.",
+      "Choose Test connection. The connection status turns to Connected and names the inverter, its meters and its batteries.",
+      "On the Energy page, choose Energy from the grid, Energy to the grid and Solar energy, and the battery's charged and discharged energy if you have a battery."
+    ],
+    "help_fields": [
+      "host",
+      "port",
+      "unit"
+    ]
+  },
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.host}:{config.port}",
+      "reason": "Reads solar, grid, home and battery numbers from the inverter at the address you enter."
+    }
+  ],
+  "discovery": {
+    "host": [
+      {
+        "maker": "SolarEdge*"
+      }
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "maxLength": 253,
+        "title": "Inverter address",
+        "description": "Like 192.168.1.60."
+      },
+      "port": {
+        "type": "integer",
+        "default": 1502,
+        "minimum": 1,
+        "maximum": 65535,
+        "title": "Modbus TCP port",
+        "description": "The port SetApp shows under Modbus TCP: 1502 unless it was changed."
+      },
+      "unit": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 247,
+        "title": "Device ID",
+        "description": "The device ID SetApp shows under Modbus TCP: 1 unless it was changed."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5,
+        "maximum": 3600,
+        "title": "Read every (seconds)",
+        "x-advanced": true
+      }
+    }
+  },
+  "translations": { "en": "translations/en.json" },
+  "keywords": [
+    "SolarEdge",
+    "StorEdge",
+    "SetApp",
+    "SolarEdge Home Battery",
+    "inverter",
+    "Modbus",
+    "SunSpec",
+    "energy",
+    "solar",
+    "battery",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 16
+  },
+  "dashboard_suggestion": {
+    "title": "Solar",
+    "icon": "mdi:solar-power",
+    "sections": [
+      {
+        "title": "Solar and battery",
+        "icon": "mdi:solar-power",
+        "domains": [
+          "sensor"
+        ],
+        "keywords": [
+          "solar",
+          "grid",
+          "home",
+          "battery"
+        ]
+      }
+    ]
+  }
+}

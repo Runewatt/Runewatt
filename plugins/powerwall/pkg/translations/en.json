@@ -1,0 +1,82 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "solar_power": {
+        "name": "Solar power"
+      },
+      "grid_power": {
+        "name": "Grid power"
+      },
+      "home_power": {
+        "name": "Home power"
+      },
+      "battery_power": {
+        "name": "Battery power"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "battery_stored": {
+        "name": "Energy in the batteries"
+      },
+      "battery_capacity": {
+        "name": "Battery capacity"
+      },
+      "backup_reserve": {
+        "name": "Backup reserve"
+      },
+      "solar_energy": {
+        "name": "Solar energy"
+      },
+      "grid_import": {
+        "name": "Energy from the grid"
+      },
+      "grid_export": {
+        "name": "Energy to the grid"
+      },
+      "home_energy": {
+        "name": "Home energy"
+      },
+      "battery_charged": {
+        "name": "Energy into the batteries"
+      },
+      "battery_discharged": {
+        "name": "Energy from the batteries"
+      },
+      "grid_status": {
+        "name": "Grid status",
+        "state": {
+          "connected": "@common.state.connected",
+          "islanded": "Off the grid",
+          "islanded_ready": "Ready to go off the grid",
+          "going_to_grid": "Going back on the grid",
+          "going_off_grid": "Going off the grid",
+          "waiting_for_user": "Waiting for you"
+        }
+      },
+      "operation_mode": {
+        "name": "Operating mode",
+        "state": {
+          "self_consumption": "Self-powered",
+          "backup": "Backup only",
+          "autonomous": "Time-based control",
+          "scheduler": "Scheduled",
+          "site_control": "Site control"
+        }
+      }
+    },
+    "binary_sensor": {
+      "grid": {
+        "name": "Grid"
+      }
+    }
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.enphase",
+  "name": "Enphase",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": ["runewatt:lan@0.1.0"],
+  "description": "Enphase IQ Gateway (Envoy) solar and battery systems on your local network: solar, grid, home and battery power, each microinverter, the IQ Batteries' charge, and energy totals for the Energy page. Gateways on firmware 7 and later need a token, which Runewatt gets from your Enlighten account and renews, or which you paste in.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["enphase"],
+  "entity_domains": ["sensor"],
+  "setup": {
+    "instructions": "Runewatt reads the IQ Gateway (formerly Envoy) on your own network. Gateways on firmware 7 and later only answer with a token from the Enlighten account that owns the system. Enter the account's email and password, and Runewatt gets a token from Enphase and renews it before it runs out; the password is only sent to Enphase. Or paste a token you made at entrez.enphaseenergy.com, and paste a new one when it runs out (a homeowner's token lasts about a year).",
+    "status_entity": { "domain": "sensor", "unique_id": "connection" },
+    "test_service": "enphase.test_connection",
+    "steps": [
+      "Leave the address empty to find the gateway on your network, or enter it, like 192.168.1.50. The Enphase app shows it in the gateway's network settings, and so does your router.",
+      "Enter your Enlighten account's email and password, and allow the internet permission so Runewatt can ask Enphase for a token. Or paste a token instead. Older gateways (firmware before 7) need neither.",
+      "Choose Test connection. The connection status turns to Connected and names the gateway and its firmware.",
+      "On the Energy page, choose Energy from the grid, Energy to the grid and Solar energy, and the battery's charged and discharged energy if you have IQ Batteries."
+    ],
+    "help_fields": ["host", "username", "token"]
+  },
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads solar, grid, home and battery numbers from the gateway at the address you enter."
+    },
+    {
+      "capability": "lan:discover:mdns:_enphase-envoy._tcp.local.",
+      "reason": "Finds the IQ Gateway on your network when no address is entered."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Reads the gateway it found."
+    },
+    {
+      "capability": "network:http",
+      "reason": "Signs in to your Enlighten account at Enphase to get the token the gateway asks for, and renews it before it runs out. Not needed when you paste a token or the gateway's firmware is older than 7.",
+      "optional": true
+    }
+  ],
+  "network": {
+    "allow": ["enlighten.enphaseenergy.com", "entrez.enphaseenergy.com"]
+  },
+  "discovery": {
+    "mdns": ["_enphase-envoy._tcp.local."],
+    "host": [{ "maker": "Enphase*" }]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "maxLength": 253,
+        "title": "Gateway address",
+        "description": "Like 192.168.1.50 or envoy.local. Leave empty to find the gateway on your network."
+      },
+      "username": {
+        "type": "string",
+        "maxLength": 256,
+        "title": "Enlighten email",
+        "description": "The email you sign in to the Enphase app with. With the password, Runewatt gets the gateway's token from Enphase and renews it."
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 1024,
+        "title": "Enlighten password",
+        "description": "Only sent to Enphase, to get a token. An account with two-step sign-in can't be used this way: paste a token instead."
+      },
+      "token": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 4096,
+        "title": "Token",
+        "description": "Instead of the account: a token for this gateway from entrez.enphaseenergy.com. Paste a new one when it runs out."
+      },
+      "microinverters": {
+        "type": "boolean",
+        "default": true,
+        "title": "Microinverter sensors",
+        "description": "A power sensor for each microinverter. They report every five minutes."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 10,
+        "maximum": 3600,
+        "title": "Read every (seconds)",
+        "x-advanced": true
+      }
+    }
+  },
+  "translations": { "en": "translations/en.json" },
+  "keywords": ["Enphase", "Envoy", "IQ Gateway", "IQ Battery", "Enlighten", "microinverter", "energy", "solar", "battery", "local network"],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  },
+  "dashboard_suggestion": {
+    "title": "Solar",
+    "icon": "mdi:solar-power",
+    "sections": [
+      {
+        "title": "Solar and battery",
+        "icon": "mdi:solar-power",
+        "domains": ["sensor"],
+        "keywords": ["solar", "grid", "home", "battery"]
+      }
+    ]
+  }
+}

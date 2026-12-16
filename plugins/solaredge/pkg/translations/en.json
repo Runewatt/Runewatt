@@ -1,0 +1,102 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "solar_power": {
+        "name": "Solar power"
+      },
+      "grid_power": {
+        "name": "Grid power"
+      },
+      "home_power": {
+        "name": "Home power"
+      },
+      "battery_power": {
+        "name": "Battery power"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "battery_stored": {
+        "name": "Energy in the batteries"
+      },
+      "inverter_power": {
+        "name": "Inverter power"
+      },
+      "dc_power": {
+        "name": "DC power"
+      },
+      "temperature": {
+        "name": "Inverter temperature"
+      },
+      "solar_energy": {
+        "name": "Solar energy"
+      },
+      "inverter_energy": {
+        "name": "Inverter energy"
+      },
+      "grid_import": {
+        "name": "Energy from the grid"
+      },
+      "grid_export": {
+        "name": "Energy to the grid"
+      },
+      "home_energy": {
+        "name": "Home energy"
+      },
+      "battery_charged": {
+        "name": "Energy into the batteries"
+      },
+      "battery_discharged": {
+        "name": "Energy from the batteries"
+      },
+      "inverter_state": {
+        "name": "Inverter state",
+        "state": {
+          "off": "Off",
+          "sleeping": "Sleeping",
+          "starting": "Starting",
+          "producing": "Producing",
+          "throttled": "Throttled",
+          "shutting_down": "Shutting down",
+          "fault": "Fault",
+          "standby": "Standby"
+        }
+      },
+      "meter_power": {
+        "name": "Power"
+      },
+      "meter_imported": {
+        "name": "Energy imported"
+      },
+      "meter_exported": {
+        "name": "Energy exported"
+      },
+      "battery_health": {
+        "name": "Battery health"
+      },
+      "battery_temperature": {
+        "name": "Battery temperature"
+      },
+      "battery_state": {
+        "name": "Battery state",
+        "state": {
+          "off": "Off",
+          "standby": "Standby",
+          "starting": "Starting",
+          "charging": "Charging",
+          "discharging": "Discharging",
+          "fault": "Fault",
+          "idle": "Idle"
+        }
+      }
+    }
+  }
+}

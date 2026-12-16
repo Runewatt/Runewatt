@@ -1,0 +1,124 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.powerwall",
+  "name": "Tesla Powerwall",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Tesla Powerwall 2 and Powerwall+ on your local network, read from the Backup Gateway: solar, grid, home and battery power, the Powerwalls' charge, whether the grid is up, the backup reserve and operating mode, and energy totals for the Energy page. Powerwall 3 has no local API and can't be read this way.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": [
+    "powerwall"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor"
+  ],
+  "setup": {
+    "instructions": "Runewatt signs in to the Tesla Backup Gateway on your own network with the gateway's customer password, the same one its local web page asks for. Nothing goes through Tesla's cloud. This works with Powerwall 2 and Powerwall+; Powerwall 3 has no local API, so it can't be read this way. The backup reserve and operating mode are shown but not changed here: change them in the Tesla app.",
+    "status_entity": {
+      "domain": "sensor",
+      "unique_id": "connection"
+    },
+    "test_service": "powerwall.test_connection",
+    "steps": [
+      "Enter the gateway's address, like 192.168.1.40. Your router's list of devices shows it.",
+      "Enter the gateway's password. Unless it was changed, it's the last five characters of the gateway's serial number, on the sticker inside the gateway's door. The Tesla app can reset it.",
+      "Choose Test connection. The connection status turns to Connected and names the gateway and its firmware.",
+      "On the Energy page, choose Energy from the grid, Energy to the grid, Solar energy, and the battery's charged and discharged energy."
+    ],
+    "help_fields": [
+      "host",
+      "password"
+    ]
+  },
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Signs in to the Tesla Backup Gateway at the address you enter and reads solar, grid, home and battery numbers from it."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host",
+      "password"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "maxLength": 253,
+        "title": "Gateway address",
+        "description": "Like 192.168.1.40."
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 256,
+        "title": "Gateway password",
+        "description": "The customer password of the gateway's local web page: the last five characters of its serial number unless it was changed."
+      },
+      "email": {
+        "type": "string",
+        "maxLength": 256,
+        "title": "Email",
+        "x-advanced": true,
+        "description": "Sent along with the password, as the gateway's web page does. Most gateways don't check it."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5,
+        "maximum": 3600,
+        "title": "Read every (seconds)",
+        "x-advanced": true
+      }
+    }
+  },
+  "translations": { "en": "translations/en.json" },
+  "keywords": [
+    "Tesla",
+    "Powerwall",
+    "Powerwall 2",
+    "Powerwall+",
+    "Backup Gateway",
+    "home battery",
+    "energy",
+    "solar",
+    "battery",
+    "backup",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 16
+  },
+  "dashboard_suggestion": {
+    "title": "Powerwall",
+    "icon": "mdi:home-battery",
+    "sections": [
+      {
+        "title": "Solar and battery",
+        "icon": "mdi:home-battery",
+        "domains": [
+          "sensor",
+          "binary_sensor"
+        ],
+        "keywords": [
+          "solar",
+          "grid",
+          "home",
+          "battery"
+        ]
+      }
+    ]
+  }
+}

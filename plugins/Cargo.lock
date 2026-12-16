@@ -738,6 +738,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "enphase"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1759,6 +1767,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "powerwall"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "prettyplease"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2180,6 +2196,15 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 name = "sofabaton"
 version = "0.1.0"
 dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
+name = "solaredge"
+version = "0.1.0"
+dependencies = [
+ "modbus-protocol",
  "runewatt-plugin-sdk",
  "serde",
 ]

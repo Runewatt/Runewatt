@@ -171,7 +171,7 @@ Runewatt est livré avec des plugins pour :
 | | |
 |---|---|
 | **Éclairage et stores** | Philips Hue, Lutron Caséta, Hunter Douglas PowerView, LIFX, WiZ, Govee, Yeelight, Nanoleaf, WLED, Shelly, Tuya |
-| **Climat, air et énergie** | ecobee, Jandy iAqualink, Awair, Samsung SmartThings, solaire, batteries et compteurs en Modbus et SunSpec |
+| **Climat, air et énergie** | ecobee, Jandy iAqualink, Awair, Samsung SmartThings, solaire et batteries Enphase, SolarEdge et Tesla Powerwall, autres onduleurs, batteries et compteurs en Modbus et SunSpec |
 | **Divertissement** | Sonos, Google Cast (Chromecast, enceintes Nest, téléviseurs Cast), Spotify (Spotify Connect), Apple TV, serveurs musicaux Subsonic (Navidrome, Gonic, Airsonic-Advanced, Ampache), Samsung TV, LG webOS, Sony BRAVIA, Roku, Denon HEOS, Yamaha MusicCast, projecteurs JVC, SofaBaton X2 |
 | **Caméras et sécurité** | Caméras ONVIF et RTSP, portes de garage via ratgdo |
 | **Standards et passerelles** | Matter / Thread, accessoires HomeKit, Z-Wave (Z-Wave JS), Zigbee (Zigbee2MQTT), MQTT, ESPHome, KNX, BACnet |
