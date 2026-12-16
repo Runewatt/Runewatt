@@ -1,0 +1,46 @@
+{
+  "name": "Solprognos (Forecast.Solar)",
+  "description": "Hur mycket dina solpaneler bör producera i dag och i morgon, timme för timme, från Forecast.Solars kostnadsfria offentliga tjänst (inget konto). Ange lutning, riktning och storlek för varje panelgrupp; platsen hämtas från ditt hem. Visar prognostiserad energi för i dag och i morgon, effekten som väntas nu och när den når sin topp, och ger prognoslinjen på sidan Energi.",
+  "capabilities": {
+    "network:http": "Skickar ditt hems plats, avrundad till ungefär en kilometer, och lutning, riktning och storlek för varje panelgrupp till Forecast.Solar, och läser prognosen.",
+    "entities:read:zone.home": "Läser ditt hems plats, som prognosen gäller för."
+  },
+  "config": {
+    "arrays": {
+      "title": "Panelgrupper",
+      "description": "Varje grupp paneler som är vända åt samma håll. Den kostnadsfria tjänsten tillåter upp till fyra."
+    },
+    "refresh_minutes": {
+      "title": "Uppdateringsintervall (minuter)",
+      "description": "Minst tio minuter per panelgrupp, för att hålla sig gott inom den kostnadsfria gränsen på tolv förfrågningar i timmen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Anslutning",
+        "state": {
+          "installed": "Inte inläst än",
+          "connected": "@common.state.connected",
+          "needs_setup": "Behöver konfigureras",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "Solprognos i dag"
+      },
+      "energy_tomorrow": {
+        "name": "Solprognos i morgon"
+      },
+      "power_now": {
+        "name": "Solprognos effekt nu"
+      },
+      "peak_time_today": {
+        "name": "Tid för soltopp i dag"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Lägg till varje panelgrupp med lutning, riktning och storlek, och låt tillägget läsa ditt hems plats och använda internet. Testa sedan anslutningen för att läsa in prognosen. Om du vill visa den på sidan Energi väljer du sensorn Solprognos i dag som solprognos i energiinställningarna. Forecast.Solars kostnadsfria tjänst tillåter tolv förfrågningar i timmen från en internetadress, delat med allt annat hemma som använder den."
+  }
+}

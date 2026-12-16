@@ -1,0 +1,46 @@
+{
+  "name": "태양광 예보 (Forecast.Solar)",
+  "description": "Forecast.Solar의 무료 공개 서비스(계정 불필요)를 통해 오늘과 내일 태양광 패널의 예상 발전량을 시간별로 알려 줍니다. 각 어레이의 기울기, 방향, 용량을 입력하세요. 위치는 집에서 가져옵니다. 오늘과 내일의 예상 에너지, 현재 예상 출력과 최대가 되는 시각을 보여 주며, 에너지 페이지의 예보 선에도 쓰입니다.",
+  "capabilities": {
+    "network:http": "약 1킬로미터 단위로 반올림한 집 위치와 각 어레이의 기울기, 방향, 용량을 Forecast.Solar에 보내고 예보를 읽습니다.",
+    "entities:read:zone.home": "예보 대상인 집 위치를 읽습니다."
+  },
+  "config": {
+    "arrays": {
+      "title": "태양광 어레이",
+      "description": "한 방향을 향하는 패널 묶음마다 하나씩 추가합니다. 무료 서비스는 최대 4개까지 허용합니다."
+    },
+    "refresh_minutes": {
+      "title": "새로 고침 간격(분)",
+      "description": "무료 한도인 시간당 12회 요청을 여유 있게 지키려면 어레이당 최소 10분이 필요합니다."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "연결",
+        "state": {
+          "installed": "아직 불러오지 않음",
+          "connected": "@common.state.connected",
+          "needs_setup": "설정 필요",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "오늘 태양광 예보"
+      },
+      "energy_tomorrow": {
+        "name": "내일 태양광 예보"
+      },
+      "power_now": {
+        "name": "현재 태양광 예상 출력"
+      },
+      "peak_time_today": {
+        "name": "오늘 태양광 최대 시각"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "각 태양광 어레이를 기울기, 방향, 용량과 함께 추가하고, 플러그인이 집 위치를 읽고 인터넷을 사용하도록 허용하세요. 그런 다음 연결을 테스트해 예보를 불러오세요. 에너지 페이지에 표시하려면 에너지 설정에서 태양광 예보로 오늘 태양광 예보 센서를 선택하세요. Forecast.Solar의 무료 서비스는 인터넷 주소 하나당 시간당 12회 요청을 허용하며, 이 한도는 집에서 이 서비스를 쓰는 다른 모든 것과 공유됩니다."
+  }
+}

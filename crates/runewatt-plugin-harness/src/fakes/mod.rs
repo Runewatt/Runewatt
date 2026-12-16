@@ -18,6 +18,7 @@ pub mod ecowitt;
 pub mod elgato;
 pub mod enphase;
 pub mod esphome;
+pub mod forecast_solar;
 pub mod frigate;
 pub mod fronius;
 pub mod google_cast;

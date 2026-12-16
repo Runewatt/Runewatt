@@ -1,0 +1,46 @@
+{
+  "name": "Previsione solare (Forecast.Solar)",
+  "description": "Quanto dovrebbero produrre i tuoi pannelli solari oggi e domani, ora per ora, dal servizio pubblico gratuito di Forecast.Solar (senza account). Inserisci inclinazione, orientamento e dimensione di ogni gruppo di pannelli; la posizione viene dalla tua casa. Mostra l’energia prevista per oggi e domani, la potenza attesa ora e quando raggiunge il picco, e alimenta la linea della previsione nella pagina Energia.",
+  "capabilities": {
+    "network:http": "Invia a Forecast.Solar la posizione della tua casa, arrotondata a circa un chilometro, e inclinazione, orientamento e dimensione di ogni gruppo di pannelli, e legge la previsione.",
+    "entities:read:zone.home": "Legge la posizione della tua casa, per cui viene fatta la previsione."
+  },
+  "config": {
+    "arrays": {
+      "title": "Gruppi di pannelli",
+      "description": "Ogni gruppo di pannelli rivolti nella stessa direzione. Il servizio gratuito ne consente fino a quattro."
+    },
+    "refresh_minutes": {
+      "title": "Aggiorna ogni (minuti)",
+      "description": "Almeno dieci minuti per gruppo, per restare ben entro il limite gratuito di dodici richieste all’ora."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connessione",
+        "state": {
+          "installed": "Non ancora caricato",
+          "connected": "@common.state.connected",
+          "needs_setup": "Configurazione necessaria",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "Previsione solare di oggi"
+      },
+      "energy_tomorrow": {
+        "name": "Previsione solare di domani"
+      },
+      "power_now": {
+        "name": "Potenza solare prevista ora"
+      },
+      "peak_time_today": {
+        "name": "Ora del picco solare di oggi"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Aggiungi ogni gruppo di pannelli con inclinazione, orientamento e dimensione, e consenti al plugin di leggere la posizione della tua casa e di usare internet. Poi prova la connessione per caricare la previsione. Per mostrarla nella pagina Energia, scegli il sensore Previsione solare di oggi come previsione solare nelle impostazioni dell’energia. Il servizio gratuito di Forecast.Solar consente dodici richieste all’ora da un singolo indirizzo internet, condivise con qualsiasi altra cosa in casa che lo usi."
+  }
+}

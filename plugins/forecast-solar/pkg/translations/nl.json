@@ -1,0 +1,46 @@
+{
+  "name": "Zonneprognose (Forecast.Solar)",
+  "description": "Hoeveel je zonnepanelen vandaag en morgen zouden moeten opwekken, uur voor uur, van de gratis openbare dienst van Forecast.Solar (geen account). Vul per panelenveld de hellingshoek, richting en grootte in; de locatie komt van je huis. Toont de verwachte energie voor vandaag en morgen, het vermogen dat nu verwacht wordt en wanneer het piekt, en levert de prognoselijn op de pagina Energie.",
+  "capabilities": {
+    "network:http": "Stuurt de locatie van je huis, afgerond op ongeveer een kilometer, en de hellingshoek, richting en grootte van elk panelenveld naar Forecast.Solar, en leest de prognose.",
+    "entities:read:zone.home": "Leest de locatie van je huis, waarvoor de prognose geldt."
+  },
+  "config": {
+    "arrays": {
+      "title": "Panelenvelden",
+      "description": "Elke groep panelen die één kant op wijst. De gratis dienst staat er maximaal vier toe."
+    },
+    "refresh_minutes": {
+      "title": "Verversen elke (minuten)",
+      "description": "Minstens tien minuten per panelenveld, om ruim binnen de gratis limiet van twaalf verzoeken per uur te blijven."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbinding",
+        "state": {
+          "installed": "Nog niet geladen",
+          "connected": "@common.state.connected",
+          "needs_setup": "Instellen nodig",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "Zonneprognose vandaag"
+      },
+      "energy_tomorrow": {
+        "name": "Zonneprognose morgen"
+      },
+      "power_now": {
+        "name": "Zonneprognose vermogen nu"
+      },
+      "peak_time_today": {
+        "name": "Zonnepiektijd vandaag"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Voeg elk panelenveld toe met zijn hellingshoek, richting en grootte, en sta de plugin toe de locatie van je huis te lezen en internet te gebruiken. Test daarna de verbinding om de prognose te laden. Om die op de pagina Energie te tonen, kies je in de energie-instellingen de sensor Zonneprognose vandaag als zonneprognose. De gratis dienst van Forecast.Solar staat twaalf verzoeken per uur toe vanaf één internetadres, gedeeld met al het andere in huis dat hem gebruikt."
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "Aurinkoennuste (Forecast.Solar)",
+  "description": "Kuinka paljon aurinkopaneeliesi pitäisi tuottaa tänään ja huomenna tunti tunnilta, Forecast.Solarin ilmaisesta julkisesta palvelusta (ei tiliä). Anna jokaisen paneeliryhmän kallistus, suunta ja koko; sijainti tulee kodistasi. Näyttää tämän päivän ja huomisen ennustetun energian, nyt odotetun tehon ja sen, milloin teho on huipussaan, ja tuottaa ennusteviivan Energia-sivulle.",
+  "capabilities": {
+    "network:http": "Lähettää kotisi sijainnin noin kilometrin tarkkuuteen pyöristettynä sekä jokaisen paneeliryhmän kallistuksen, suunnan ja koon Forecast.Solarille ja lukee ennusteen.",
+    "entities:read:zone.home": "Lukee kotisi sijainnin, jota ennuste koskee."
+  },
+  "config": {
+    "arrays": {
+      "title": "Paneeliryhmät",
+      "description": "Jokainen samaan suuntaan osoittava paneelien ryhmä. Ilmainen palvelu sallii enintään neljä."
+    },
+    "refresh_minutes": {
+      "title": "Päivitysväli (minuuttia)",
+      "description": "Vähintään kymmenen minuuttia paneeliryhmää kohden, jotta pysytään selvästi ilmaisen rajan, kahdentoista pyynnön tunnissa, sisällä."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Yhteys",
+        "state": {
+          "installed": "Ei vielä ladattu",
+          "connected": "@common.state.connected",
+          "needs_setup": "Vaatii määritystä",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "Aurinkoennuste tänään"
+      },
+      "energy_tomorrow": {
+        "name": "Aurinkoennuste huomenna"
+      },
+      "power_now": {
+        "name": "Aurinkoennusteen teho nyt"
+      },
+      "peak_time_today": {
+        "name": "Aurinkohuipun aika tänään"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Lisää jokainen paneeliryhmä kallistuksineen, suuntineen ja kokoineen, ja salli laajennuksen lukea kotisi sijainti ja käyttää internetiä. Testaa sitten yhteys, jotta ennuste latautuu. Jos haluat näyttää sen Energia-sivulla, valitse energia-asetuksissa aurinkoennusteeksi anturi Aurinkoennuste tänään. Forecast.Solarin ilmainen palvelu sallii kaksitoista pyyntöä tunnissa yhdestä internetosoitteesta, ja raja jaetaan kaiken muun kotonasi palvelua käyttävän kanssa."
+  }
+}

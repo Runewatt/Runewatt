@@ -1,0 +1,46 @@
+{
+  "name": "Solprognose (Forecast.Solar)",
+  "description": "Hvor meget dine solpaneler bør producere i dag og i morgen, time for time, fra Forecast.Solars gratis offentlige tjeneste (ingen konto). Angiv hældning, retning og størrelse for hvert panelfelt; placeringen kommer fra dit hjem. Viser den forventede energi for i dag og i morgen, den effekt, der forventes nu, og hvornår den topper, og leverer prognoselinjen på siden Energi.",
+  "capabilities": {
+    "network:http": "Sender dit hjems placering, afrundet til omkring en kilometer, og hvert panelfelts hældning, retning og størrelse til Forecast.Solar og læser prognosen.",
+    "entities:read:zone.home": "Læser dit hjems placering, som prognosen gælder for."
+  },
+  "config": {
+    "arrays": {
+      "title": "Panelfelter",
+      "description": "Hver gruppe paneler, der vender samme vej. Den gratis tjeneste tillader op til fire."
+    },
+    "refresh_minutes": {
+      "title": "Opdater hvert (minutter)",
+      "description": "Mindst ti minutter pr. panelfelt for at holde sig godt inden for den gratis grænse på tolv forespørgsler i timen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Forbindelse",
+        "state": {
+          "installed": "Ikke indlæst endnu",
+          "connected": "@common.state.connected",
+          "needs_setup": "Skal konfigureres",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "Solprognose i dag"
+      },
+      "energy_tomorrow": {
+        "name": "Solprognose i morgen"
+      },
+      "power_now": {
+        "name": "Solprognose effekt nu"
+      },
+      "peak_time_today": {
+        "name": "Tidspunkt for soltop i dag"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Tilføj hvert panelfelt med hældning, retning og størrelse, og giv pluginnet lov til at læse dit hjems placering og bruge internettet. Test derefter forbindelsen for at hente prognosen. Vælg sensoren Solprognose i dag som solprognose i energiindstillingerne for at vise den på siden Energi. Forecast.Solars gratis tjeneste tillader tolv forespørgsler i timen fra én internetadresse, delt med alt andet derhjemme, der bruger den."
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "Güneş tahmini (Forecast.Solar)",
+  "description": "Güneş panellerinin bugün ve yarın saat saat ne kadar üretmesi gerektiği, Forecast.Solar'ın ücretsiz herkese açık hizmetinden (hesap gerekmez). Her panel grubunun eğimini, yönünü ve boyutunu gir; konum evinden alınır. Bugün ve yarın için tahmini enerjiyi, şu an beklenen gücü ve ne zaman zirveye ulaşacağını gösterir ve Enerji sayfasındaki tahmin çizgisini besler.",
+  "capabilities": {
+    "network:http": "Evinin yaklaşık bir kilometreye yuvarlanmış konumunu ve her panel grubunun eğimini, yönünü ve boyutunu Forecast.Solar'a gönderir ve tahmini okur.",
+    "entities:read:zone.home": "Tahminin yapıldığı yer olan evinin konumunu okur."
+  },
+  "config": {
+    "arrays": {
+      "title": "Panel grupları",
+      "description": "Aynı yöne bakan her panel grubu. Ücretsiz hizmet en fazla dört gruba izin verir."
+    },
+    "refresh_minutes": {
+      "title": "Yenileme aralığı (dakika)",
+      "description": "Saatte on iki isteklik ücretsiz sınırın rahatça altında kalmak için panel grubu başına en az on dakika."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Bağlantı",
+        "state": {
+          "installed": "Henüz yüklenmedi",
+          "connected": "@common.state.connected",
+          "needs_setup": "Kurulum gerekli",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "Bugünkü güneş tahmini"
+      },
+      "energy_tomorrow": {
+        "name": "Yarınki güneş tahmini"
+      },
+      "power_now": {
+        "name": "Şu anki tahmini güneş gücü"
+      },
+      "peak_time_today": {
+        "name": "Bugünkü güneş zirvesi saati"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Her panel grubunu eğimi, yönü ve boyutuyla ekle ve eklentinin evinin konumunu okumasına ve internete erişmesine izin ver. Ardından tahmini yüklemek için bağlantıyı test et. Tahmini Enerji sayfasında göstermek için enerji ayarlarında güneş tahmini olarak Bugünkü güneş tahmini sensörünü seç. Forecast.Solar'ın ücretsiz hizmeti tek bir internet adresinden saatte on iki isteğe izin verir ve bu sınır evde onu kullanan diğer her şeyle paylaşılır."
+  }
+}

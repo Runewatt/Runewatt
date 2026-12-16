@@ -1,6 +1,6 @@
 # Integrations roadmap
 
-**Current catalog:** 94 integrations and two themes are offered normally. Alexa remains
+**Current catalog:** 95 integrations and two themes are offered normally. Alexa remains
 a status-only preview; Lutron is withheld because its release pairing credential cannot
 work with hardware. UniFi has been restored with real controller requests and protocol tests;
 UniFi Protect adds cameras, detections and doorbell triggers as a separate plugin.
@@ -115,6 +115,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 75 | Enphase IQ Gateway (Envoy) | `enphase` | **functional** (unit + 13 harness tests) | LAN HTTPS (self-signed, pinned on first use) `/production.json?details=1`, `/ivp/meters`, `/ivp/meters/readings`, `/api/v1/production/inverters`, `/ivp/ensemble/*` with a bearer token on firmware 7+; token from Enlighten (`enlighten.enphaseenergy.com` login, `entrez.enphaseenergy.com/tokens`) or pasted; mDNS `_enphase-envoy._tcp` | needs `runewatt:lan` (+ optional `network:http` for Enlighten) |
 | 76 | SolarEdge inverters, meters and batteries | `solaredge` | **functional** (unit + 6 harness tests) | LAN Modbus TCP (port 1502): SunSpec common, inverter (101–103) and meter (201–204) models; StorEdge battery block at 0xE100/0xE200; shares `modbus-protocol` with `modbus` | needs `runewatt:lan` |
 | 77 | Tesla Powerwall 2 and Powerwall+ | `powerwall` | **functional** (unit + 8 harness tests) | LAN HTTPS (self-signed, pinned on first use) Backup Gateway API: `POST /api/login/Basic` as `customer`, `/api/meters/aggregates`, `/api/system_status/soe`, `/api/system_status/grid_status`, `/api/operation`, `/api/system_status`; Powerwall 3 has no local API | needs `runewatt:lan` |
+| 78 | Solar forecast (Forecast.Solar) | `forecast-solar` | **functional** (unit + 5 harness tests) | internet HTTPS: Forecast.Solar public API `/estimate/:lat/:lon/:dec/:az/:kwp?time=iso8601`, one request per array, `X-Ratelimit-*` headers | **core contract only** |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -2380,8 +2381,6 @@ enter the account's username and password.
   devices on the same service). **Not yet tried with a real Apple TV.** Not yet: what is
   playing (it needs AirPlay's remote control channel), text input.
 
----
-
 ## 75. Enphase IQ Gateway (`enphase`): functional
 
 - **Transport:** the IQ Gateway's (formerly Envoy's) local API over HTTPS. Its certificate is
@@ -2476,6 +2475,31 @@ enter the account's username and password.
   from tesla_powerwall, pypowerwall and community notes on the gateway API. **Not yet tried
   with a real gateway.**
 - **Next:** setting the reserve and mode through Tesla's cloud, Powerwall 3.
+
+---
+
+## 78. Solar forecast (`forecast-solar`): functional
+
+- **Transport:** internet HTTPS to `api.forecast.solar`: `GET /estimate/:lat/:lon/:dec/:az/:kwp`
+  with `time=iso8601`, one request per array (the public API takes one plane per call), the
+  location being `zone.home` rounded to two decimals. Reads `result.watts`,
+  `watt_hours_period` (or the running `watt_hours`) and `watt_hours_day`, keyed by local time
+  with its offset. The free plan allows 12 requests a rolling hour per address: refreshes are
+  at least ten minutes per array apart (default hourly), `X-Ratelimit-Remaining: 0` or HTTP
+  429 waits a whole `X-Ratelimit-Period` (or `Retry-After`/`X-Ratelimit-Reset`), failures back
+  off from 15 minutes to three hours, and forecasts survive restarts with their age.
+- **Entities:** forecast energy today (its `forecast` attribute holds the hourly forecast for
+  today and tomorrow, which the Energy page draws) and tomorrow, power now (interpolated), the
+  peak time today, and a connection sensor with the requests left.
+  `forecast_solar.test_connection` checks it.
+- **Why:** knowing tomorrow's sun helps plan when to run the dishwasher, charge the car or fill
+  the battery, and the Energy page compares forecast with actual production.
+- **Contract:** `network:http` to `api.forecast.solar`; `entities:read:zone.home`. Both
+  optional; without either, the connection sensor says what is missing.
+- **Verification:** unit tests on a real answer saved from the live API (Berlin, 2026-12-16)
+  and harness tests against a fake Forecast.Solar (requests per array, totals and hourly
+  attribute, power through the day, day change, restart, the request limit both ways, backoff,
+  setup problems). Not yet tried over days against the live service.
 
 ---
 

@@ -86,8 +86,12 @@ themes. It does not show what is playing (that needs AirPlay). Real Apple TVs re
 Solar and home batteries follow: Enphase IQ Gateway (local HTTPS with Enlighten tokens fetched,
 renewed or pasted), SolarEdge (Modbus TCP and SunSpec, sharing the Modbus plugin's protocol code,
 with StorEdge batteries) and Tesla Powerwall 2 and Powerwall+ (the gateway's local API), each with
-kWh totals for the Energy page, native unit tests and harness tests against fakes: 94 integrations
-and two themes. Real gateways and inverters remain untested; Powerwall 3 has no local API.
+kWh totals for the Energy page, native unit tests and harness tests against fakes. Real gateways and inverters remain untested; Powerwall 3 has no local API.
+
+Forecast.Solar follows: a solar production forecast for up to four arrays from Forecast.Solar's
+free public API at the home's location, kept within its request limit, with native unit tests
+of a real answer and harness tests against a fake API: 95 integrations and two themes. The
+answer format was checked once against the live API; the rest is tested against the fake.
 
 | Initially withheld integration | Audit evidence | Requirement to return / current status |
 |---|---|---|
@@ -144,6 +148,7 @@ providers share a test module; the preview module tests only status/contract beh
 | [email](../plugins/email/src/lib.rs) | [email](../crates/runewatt-plugin-harness/tests/plugins/email.rs) | Included; live mail provider verification outstanding |
 | [esphome](../plugins/esphome/src/lib.rs) | [esphome](../crates/runewatt-plugin-harness/tests/plugins/esphome.rs) | Included |
 | [fritzbox](../plugins/fritzbox/src/lib.rs) | [native unit tests](../plugins/fritzbox/src/tr064.rs) | Included; live FRITZ!Box verification outstanding |
+| [forecast-solar](../plugins/forecast-solar/src/lib.rs) | [forecast_solar](../crates/runewatt-plugin-harness/tests/plugins/forecast_solar.rs) | Included; answer format checked once against the live API |
 | [frigate](../plugins/frigate/src/lib.rs) | [frigate](../crates/runewatt-plugin-harness/tests/plugins/frigate.rs) | Included |
 | [fronius](../plugins/fronius/src/lib.rs) | [fronius](../crates/runewatt-plugin-harness/tests/plugins/fronius.rs) | Included |
 | [google-cast](../plugins/google-cast/src/lib.rs) | [google_cast](../crates/runewatt-plugin-harness/tests/plugins/google_cast.rs) | Included; live Cast device verification outstanding |

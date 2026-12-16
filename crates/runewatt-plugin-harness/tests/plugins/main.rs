@@ -24,6 +24,7 @@ mod elgato;
 mod email;
 mod enphase;
 mod esphome;
+mod forecast_solar;
 mod frigate;
 mod fronius;
 mod google_cast;

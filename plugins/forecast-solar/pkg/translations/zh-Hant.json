@@ -1,0 +1,46 @@
+{
+  "name": "太陽能預測（Forecast.Solar）",
+  "description": "透過 Forecast.Solar 的免費公共服務（不需帳號），逐小時預測你的太陽能板今天和明天的發電量。填寫每組太陽能陣列的傾角、方位和容量；位置取自你的家。顯示今天和明天的預測發電量、目前預計功率及高峰時間，並為「能源」頁面提供預測曲線。",
+  "capabilities": {
+    "network:http": "將你家的位置（四捨五入到約一公里）以及每組陣列的傾角、方位和容量傳送到 Forecast.Solar，並讀取預測。",
+    "entities:read:zone.home": "讀取你家的位置，也就是預測所針對的地點。"
+  },
+  "config": {
+    "arrays": {
+      "title": "太陽能陣列",
+      "description": "朝向同一方向的每組面板。免費服務最多允許四組。"
+    },
+    "refresh_minutes": {
+      "title": "更新間隔（分鐘）",
+      "description": "每組陣列至少十分鐘，以遠低於每小時十二次請求的免費限額。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "連線",
+        "state": {
+          "installed": "尚未載入",
+          "connected": "@common.state.connected",
+          "needs_setup": "需要設定",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "今日太陽能預測"
+      },
+      "energy_tomorrow": {
+        "name": "明日太陽能預測"
+      },
+      "power_now": {
+        "name": "目前太陽能預測功率"
+      },
+      "peak_time_today": {
+        "name": "今日太陽能高峰時間"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "新增每組太陽能陣列及其傾角、方位和容量，並允許外掛程式讀取你家的位置和使用網際網路。接著測試連線以載入預測。若要在「能源」頁面上顯示，請在能源設定中選擇「今日太陽能預測」感測器作為太陽能預測。Forecast.Solar 的免費服務允許每個網際網路位址每小時發出十二次請求，家中其他使用此服務的裝置共用此限額。"
+  }
+}

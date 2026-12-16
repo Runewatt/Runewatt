@@ -1,0 +1,46 @@
+{
+  "name": "Předpověď FVE (Forecast.Solar)",
+  "description": "Kolik by vaše solární panely měly vyrobit dnes a zítra, hodinu po hodině, z bezplatné veřejné služby Forecast.Solar (bez účtu). Zadejte sklon, orientaci a velikost každého pole panelů; poloha se bere z vaší domácnosti. Zobrazuje předpokládanou energii na dnes a zítra, výkon očekávaný nyní a kdy vyvrcholí, a dodává čáru předpovědi na stránku Energie.",
+  "capabilities": {
+    "network:http": "Odesílá polohu vaší domácnosti zaokrouhlenou zhruba na kilometr a sklon, orientaci a velikost každého pole panelů do Forecast.Solar a čte předpověď.",
+    "entities:read:zone.home": "Čte polohu vaší domácnosti, pro kterou je předpověď."
+  },
+  "config": {
+    "arrays": {
+      "title": "Pole panelů",
+      "description": "Každá skupina panelů natočených jedním směrem. Bezplatná služba povoluje nejvýše čtyři."
+    },
+    "refresh_minutes": {
+      "title": "Obnovovat každých (minut)",
+      "description": "Alespoň deset minut na každé pole, aby se zůstalo bezpečně pod bezplatným limitem dvanácti požadavků za hodinu."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Připojení",
+        "state": {
+          "installed": "Zatím nenačteno",
+          "connected": "@common.state.connected",
+          "needs_setup": "Vyžaduje nastavení",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "Předpověď FVE na dnes"
+      },
+      "energy_tomorrow": {
+        "name": "Předpověď FVE na zítra"
+      },
+      "power_now": {
+        "name": "Předpověď výkonu FVE nyní"
+      },
+      "peak_time_today": {
+        "name": "Čas špičky FVE dnes"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Přidejte každé pole panelů se sklonem, orientací a velikostí a povolte pluginu číst polohu vaší domácnosti a používat internet. Pak otestujte připojení, aby se načetla předpověď. Chcete-li ji zobrazit na stránce Energie, vyberte v nastavení energie jako předpověď FVE senzor Předpověď FVE na dnes. Bezplatná služba Forecast.Solar povoluje dvanáct požadavků za hodinu z jedné internetové adresy, sdílených se vším ostatním doma, co ji používá."
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "manifest_version": 1,
+  "id": "runewatt.forecast-solar",
+  "name": "Solar forecast (Forecast.Solar)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "How much your solar panels should make today and tomorrow, hour by hour, from Forecast.Solar's free public service (no account). Enter each array's tilt, direction and size; the location comes from your home. Shows the forecast energy for today and tomorrow, the power expected now and when it peaks, and feeds the forecast line on the Energy page.",
+  "authors": ["Runewatt contributors"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "icon": "assets/icon.svg",
+  "domains": ["forecast_solar"],
+  "entity_domains": ["sensor"],
+  "capabilities": [
+    {"capability": "network:http", "reason": "Sends your home location, rounded to about a kilometer, and each array's tilt, direction and size to Forecast.Solar, and reads the forecast.", "optional": true},
+    {"capability": "entities:read:zone.home", "reason": "Reads your home location, where the forecast is for.", "optional": true}
+  ],
+  "network": {"allow": ["api.forecast.solar"]},
+  "translations": {
+    "en": "translations/en.json", "cs": "translations/cs.json", "da": "translations/da.json", "de": "translations/de.json",
+    "el": "translations/el.json", "es": "translations/es.json", "fi": "translations/fi.json", "fr": "translations/fr.json",
+    "it": "translations/it.json", "ja": "translations/ja.json", "ko": "translations/ko.json", "nb": "translations/nb.json",
+    "nl": "translations/nl.json", "pl": "translations/pl.json", "pt": "translations/pt.json", "pt-PT": "translations/pt-PT.json",
+    "sv": "translations/sv.json", "tr": "translations/tr.json", "uk": "translations/uk.json", "zh-Hans": "translations/zh-Hans.json",
+    "zh-Hant": "translations/zh-Hant.json"
+  },
+  "config_schema": {
+    "type": "object", "additionalProperties": false,
+    "properties": {
+      "arrays": {
+        "type": "array", "title": "Solar arrays", "maxItems": 4,
+        "description": "Each group of panels that faces one way. The free service allows up to four.",
+        "items": {
+          "type": "object", "title": "Array", "additionalProperties": false,
+          "required": ["name", "declination", "azimuth", "kwp"],
+          "properties": {
+            "name": {"type": "string", "title": "Name", "minLength": 1, "maxLength": 40, "description": "For example South roof."},
+            "declination": {"type": "integer", "title": "Tilt (degrees)", "minimum": 0, "maximum": 90, "default": 30, "description": "0 lies flat, 90 stands upright."},
+            "azimuth": {"type": "integer", "title": "Direction (degrees)", "minimum": -180, "maximum": 180, "default": 0, "description": "Which way the panels face: -90 east, 0 south, 90 west, 180 north."},
+            "kwp": {"type": "number", "title": "Size (kWp)", "minimum": 0.01, "maximum": 10000, "description": "The array's peak power in kilowatts, as on the installer's papers."}
+          }
+        }
+      },
+      "refresh_minutes": {"type": "integer", "title": "Refresh every (minutes)", "minimum": 30, "maximum": 1440, "default": 60, "description": "At least ten minutes per array, to stay well within the free limit of twelve requests an hour."}
+    }
+  },
+  "setup": {
+    "instructions": "Add each solar array with its tilt, direction and size, and allow the plugin to read your home location and use the internet. Then check the connection to load the forecast. To show it on the Energy page, choose the forecast-today sensor as the solar forecast in the energy settings. Forecast.Solar's free service allows twelve requests an hour from one internet address, shared with anything else at home that uses it.",
+    "status_entity": {"domain": "sensor", "unique_id": "connection"},
+    "test_service": "forecast_solar.test_connection"
+  },
+  "keywords": ["solar", "forecast", "pv", "photovoltaic", "energy", "sun", "panels"],
+  "limits": {"memory_mb": 32, "storage_kb": 512}
+}

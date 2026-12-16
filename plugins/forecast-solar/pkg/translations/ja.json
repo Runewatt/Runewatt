@@ -1,0 +1,46 @@
+{
+  "name": "太陽光の予測（Forecast.Solar）",
+  "description": "Forecast.Solar の無料の公開サービス（アカウント不要）から、今日と明日に太陽光パネルが発電する見込み量を1時間ごとに取得します。各アレイの傾き、方位、容量を入力してください。場所は自宅から取得します。今日と明日の予測発電量、現在の予測出力とピークの時刻を表示し、エネルギーページの予測線にも使われます。",
+  "capabilities": {
+    "network:http": "自宅の位置（約1キロメートル単位に丸めたもの）と、各アレイの傾き、方位、容量を Forecast.Solar に送信し、予測を読み取ります。",
+    "entities:read:zone.home": "予測の対象となる自宅の位置を読み取ります。"
+  },
+  "config": {
+    "arrays": {
+      "title": "太陽光アレイ",
+      "description": "同じ方向を向いたパネルのまとまりごとに1つ。無料サービスでは4つまで登録できます。"
+    },
+    "refresh_minutes": {
+      "title": "更新間隔（分）",
+      "description": "アレイごとに少なくとも10分。無料の上限である1時間あたり12リクエストを十分に下回るためです。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "接続",
+        "state": {
+          "installed": "未読み込み",
+          "connected": "@common.state.connected",
+          "needs_setup": "設定が必要",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "今日の太陽光予測"
+      },
+      "energy_tomorrow": {
+        "name": "明日の太陽光予測"
+      },
+      "power_now": {
+        "name": "現在の太陽光予測出力"
+      },
+      "peak_time_today": {
+        "name": "今日の太陽光ピーク時刻"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "各太陽光アレイを傾き、方位、容量とともに追加し、プラグインに自宅の位置の読み取りとインターネットの使用を許可します。次に接続をテストして予測を読み込みます。エネルギーページに表示するには、エネルギー設定で太陽光予測として「今日の太陽光予測」センサーを選びます。Forecast.Solar の無料サービスでは、1つのインターネットアドレスから1時間に12リクエストまで使えます。この上限は、自宅でこのサービスを使うほかのものと共有されます。"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "Solarprognose (Forecast.Solar)",
+  "description": "Wie viel deine Solarmodule heute und morgen erzeugen sollten, Stunde für Stunde, vom kostenlosen öffentlichen Dienst Forecast.Solar (ohne Konto). Gib für jedes Modulfeld Neigung, Ausrichtung und Größe ein; der Standort kommt von deinem Zuhause. Zeigt die prognostizierte Energie für heute und morgen, die jetzt erwartete Leistung und wann sie ihren Höhepunkt erreicht, und liefert die Prognoselinie auf der Seite Energie.",
+  "capabilities": {
+    "network:http": "Sendet den Standort deines Zuhauses, auf etwa einen Kilometer gerundet, sowie Neigung, Ausrichtung und Größe jedes Modulfelds an Forecast.Solar und liest die Prognose.",
+    "entities:read:zone.home": "Liest den Standort deines Zuhauses, für den die Prognose gilt."
+  },
+  "config": {
+    "arrays": {
+      "title": "Modulfelder",
+      "description": "Jede Gruppe von Modulen, die in eine Richtung zeigt. Der kostenlose Dienst erlaubt bis zu vier."
+    },
+    "refresh_minutes": {
+      "title": "Aktualisierung alle (Minuten)",
+      "description": "Mindestens zehn Minuten pro Modulfeld, um deutlich unter der kostenlosen Grenze von zwölf Anfragen pro Stunde zu bleiben."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbindung",
+        "state": {
+          "installed": "Noch nicht geladen",
+          "connected": "@common.state.connected",
+          "needs_setup": "Einrichtung nötig",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "Solarprognose heute"
+      },
+      "energy_tomorrow": {
+        "name": "Solarprognose morgen"
+      },
+      "power_now": {
+        "name": "Solarprognose Leistung jetzt"
+      },
+      "peak_time_today": {
+        "name": "Solar-Spitzenzeit heute"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Füge jedes Modulfeld mit Neigung, Ausrichtung und Größe hinzu und erlaube dem Plugin, den Standort deines Zuhauses zu lesen und das Internet zu nutzen. Teste dann die Verbindung, um die Prognose zu laden. Um sie auf der Seite Energie anzuzeigen, wähle in den Energieeinstellungen den Sensor „Solarprognose heute“ als Solarprognose. Der kostenlose Dienst von Forecast.Solar erlaubt zwölf Anfragen pro Stunde von einer Internetadresse, geteilt mit allem anderen bei dir zu Hause, das ihn nutzt."
+  }
+}

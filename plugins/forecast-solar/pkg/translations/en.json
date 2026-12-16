@@ -1,0 +1,19 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "installed": "Not loaded yet",
+          "connected": "@common.state.connected",
+          "needs_setup": "Needs setup",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": { "name": "Solar forecast today" },
+      "energy_tomorrow": { "name": "Solar forecast tomorrow" },
+      "power_now": { "name": "Solar forecast power now" },
+      "peak_time_today": { "name": "Solar peak time today" }
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "光伏预测（Forecast.Solar）",
+  "description": "通过 Forecast.Solar 的免费公共服务（无需账户），逐小时预测你的太阳能板今天和明天的发电量。填写每组光伏阵列的倾角、朝向和容量；位置取自你的家。显示今天和明天的预测发电量、当前预计功率及峰值时间，并为“能源”页面提供预测曲线。",
+  "capabilities": {
+    "network:http": "将你家的位置（四舍五入到约一公里）以及每组阵列的倾角、朝向和容量发送到 Forecast.Solar，并读取预测。",
+    "entities:read:zone.home": "读取你家的位置，即预测所针对的地点。"
+  },
+  "config": {
+    "arrays": {
+      "title": "光伏阵列",
+      "description": "朝向同一方向的每组面板。免费服务最多允许四组。"
+    },
+    "refresh_minutes": {
+      "title": "刷新间隔（分钟）",
+      "description": "每组阵列至少十分钟，以远低于每小时十二次请求的免费限额。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "连接",
+        "state": {
+          "installed": "尚未加载",
+          "connected": "@common.state.connected",
+          "needs_setup": "需要设置",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "今日光伏预测"
+      },
+      "energy_tomorrow": {
+        "name": "明日光伏预测"
+      },
+      "power_now": {
+        "name": "当前光伏预测功率"
+      },
+      "peak_time_today": {
+        "name": "今日光伏峰值时间"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "添加每组光伏阵列及其倾角、朝向和容量，并允许插件读取你家的位置和使用互联网。然后测试连接以加载预测。要在“能源”页面上显示，请在能源设置中选择“今日光伏预测”传感器作为光伏预测。Forecast.Solar 的免费服务允许每个互联网地址每小时发出十二次请求，家中其他使用该服务的设备共享此限额。"
+  }
+}

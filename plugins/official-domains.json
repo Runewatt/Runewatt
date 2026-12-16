@@ -21,6 +21,7 @@
   "email": "runewatt.email",
   "enphase": "runewatt.enphase",
   "esphome_native": "runewatt.esphome",
+  "forecast_solar": "runewatt.forecast-solar",
   "frigate": "runewatt.frigate",
   "fritzbox": "runewatt.fritzbox",
   "fronius": "runewatt.fronius",

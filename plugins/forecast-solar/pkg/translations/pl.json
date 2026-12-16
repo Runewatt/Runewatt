@@ -1,0 +1,46 @@
+{
+  "name": "Prognoza PV (Forecast.Solar)",
+  "description": "Ile twoje panele słoneczne powinny wyprodukować dziś i jutro, godzina po godzinie, z bezpłatnej publicznej usługi Forecast.Solar (bez konta). Podaj nachylenie, kierunek i rozmiar każdej grupy paneli; lokalizacja pochodzi z twojego domu. Pokazuje prognozowaną energię na dziś i jutro, moc oczekiwaną teraz i godzinę szczytu, a także dostarcza linię prognozy na stronie Energia.",
+  "capabilities": {
+    "network:http": "Wysyła do Forecast.Solar lokalizację twojego domu, zaokrągloną do około kilometra, oraz nachylenie, kierunek i rozmiar każdej grupy paneli, a następnie odczytuje prognozę.",
+    "entities:read:zone.home": "Odczytuje lokalizację twojego domu, dla której jest prognoza."
+  },
+  "config": {
+    "arrays": {
+      "title": "Grupy paneli",
+      "description": "Każda grupa paneli skierowanych w jedną stronę. Bezpłatna usługa pozwala na maksymalnie cztery."
+    },
+    "refresh_minutes": {
+      "title": "Odświeżaj co (minuty)",
+      "description": "Co najmniej dziesięć minut na grupę, aby z zapasem zmieścić się w bezpłatnym limicie dwunastu zapytań na godzinę."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Połączenie",
+        "state": {
+          "installed": "Jeszcze nie wczytano",
+          "connected": "@common.state.connected",
+          "needs_setup": "Wymaga konfiguracji",
+          "unavailable": "@common.state.unavailable"
+        }
+      },
+      "energy_today": {
+        "name": "Prognoza PV na dziś"
+      },
+      "energy_tomorrow": {
+        "name": "Prognoza PV na jutro"
+      },
+      "power_now": {
+        "name": "Prognoza mocy PV teraz"
+      },
+      "peak_time_today": {
+        "name": "Godzina szczytu PV dziś"
+      }
+    }
+  },
+  "setup": {
+    "instructions": "Dodaj każdą grupę paneli z jej nachyleniem, kierunkiem i rozmiarem oraz pozwól wtyczce odczytywać lokalizację twojego domu i korzystać z internetu. Następnie przetestuj połączenie, aby wczytać prognozę. Aby pokazać ją na stronie Energia, wybierz w ustawieniach energii czujnik Prognoza PV na dziś jako prognozę PV. Bezpłatna usługa Forecast.Solar pozwala na dwanaście zapytań na godzinę z jednego adresu internetowego, wspólnych dla wszystkiego w domu, co z niej korzysta."
+  }
+}

@@ -96,6 +96,7 @@
     "runewatt.email",
     "runewatt.enphase",
     "runewatt.esphome",
+    "runewatt.forecast-solar",
     "runewatt.frigate",
     "runewatt.fritzbox",
     "runewatt.fronius",
