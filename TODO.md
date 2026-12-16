@@ -605,17 +605,27 @@ compatible, but a separate server must not be required by the native implementat
   Preserve device attestation, fabric/session security and protocol interoperability.
   `rs-matter` 0.5.1 compiles for the actual target with its OS backend disabled and
   RustCrypto enabled. A research plugin ran pairing-code/SHA-256 vectors in the production
-  host with zero capabilities. This establishes neither pairing nor device support;
-  [research evidence and remaining integration gates](docs/matter-native.md).
-- [ ] Add permission-controlled host primitives for scoped IPv6, UDP and operational/
+  host with zero capabilities. `plugins/matter-native` (`dev.runewatt.matter_native`
+  0.1.0, outside the catalog) now commissions rs-matter's own light in native tests. It
+  covers setup-code PASE, attestation with production PAA roots (refusal tests), a persisted
+  fabric, and CASE after a restart. It reads and sets On/Off and Level, and reads Basic
+  Information. Not yet run in the Wasm host or against a physical device. See
+  [gate status](docs/matter-native.md#gate-status-2026-12-16).
+- [x] Add permission-controlled host primitives for scoped IPv6, UDP and operational/
   commissioning discovery, with bounded resources and revocation. Matter protocol logic
   remains inside Wasm; do not bypass grants with unrestricted WASI sockets. Scoped IPv6
   unicast, scoped mDNS discovery (`runewatt:udp@0.3.0`) and the SDK's bounded `Inbox` +
-  callback-driven `Task` are done; binding rs-matter's network traits and timers onto them
-  in a Matter plugin (phase 2 in [matter-native](docs/matter-native.md)) remains.
+  callback-driven `Task` are done, and `matter-native` binds rs-matter's network traits and
+  timers onto them. Wasm fuel per callback under PASE/CASE crypto is still unmeasured.
 - [ ] Complete named discovery, pairing, multi-admin, device control/subscriptions,
   reconnects, health/logs and plugin updates. Persist fabric keys and counters through
   protected plugin storage and verify encrypted backup/restart recovery without replay.
+  Done in `matter-native`:
+  - commissioning-window discovery and code pairing
+  - On/Off and Level control, refreshed by polling
+  - fabric persistence and recovery after a restart
+
+  Missing: subscriptions, multi-admin, fabric removal, and encrypted backup restore.
 - [ ] Detect IPv6 link-local/multicast, host/container networking and commissioning
   requirements before enabling it; cover supported operating systems explicitly.
 - [ ] Thread still needs a border router. Detect/explain that prerequisite; the plugin

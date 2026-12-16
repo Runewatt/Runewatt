@@ -71,16 +71,80 @@ The native plugin should enter the normal catalog only after its implemented
 setup and protocol paths work. Record physical Matter/Thread verification
 separately from fixtures. Track remaining work in [TODO](../TODO.md).
 
+### Gate status (2026-12-16)
+
+The work lives in `plugins/matter-native` (id `dev.runewatt.matter_native`,
+version 0.1.0). It is not built by `build.sh`, not in the catalog and not an
+official domain. Every check below ran as a native lib test, with rs-matter's own
+device stack in-process as the peer: an On/Off light with coupled Level Control on
+endpoint 1, built from rs-matter's test handlers and test attestation data. The
+plugin's UDP adapter talks to that device over an in-memory datagram testbed that
+keeps scopes and packet boundaries. Nothing below ran against a physical device.
+
+Met against that independent device:
+
+- **Async I/O adapter.** rs-matter's `NetworkSend`/`NetworkReceive` sit on the
+  SDK's bounded `udp_ipv6::Inbox`, with a timer-driven `Task`. Tests cover
+  scope in both directions, IPv6-only sends, refused sends failing one exchange,
+  dropped and undeliverable datagrams, `wait_available` and cancelled receives
+  losing nothing, and a flood spread across callbacks by the pump budget. Fairness
+  is bounded by work per callback (`run(64)`, a datagram budget per pump). Wasm
+  fuel per callback has not been measured.
+- **PASE from a setup code.** QR (`MT:`) and manual codes are parsed with
+  rs-matter's own decoders, checked against upstream vectors. Only devices whose
+  `_matterc._udp` TXT `D` matches and whose window is open (`CM` not `0`) are
+  candidates. A silent device fails at PASE within 60 virtual seconds.
+- **Attestation.** The DAC, PAI and PAA chain, the certification declaration and
+  the attestation signature over the nonce are verified, and so is the CSR
+  signature by the attested DAC. Tests tamper with each input. Production trust
+  holds the 72 PAA roots from connectedhomeip
+  `credentials/production/paa-root-certs` at commit
+  `94a754b8a8329a6526690afacc40e19e526cb9c0`, with SHA-256 sums and the
+  source recorded in `paa.rs`. Production trust refuses the test device, both
+  for its untrusted root and for its test vendor ids, and the refused device is
+  left without a fabric. The successful commissioning tests use rs-matter's
+  test PAAs, because the only independent device available carries test
+  credentials. The shipped plugin uses production trust only. Attestation cannot
+  be turned off. Revocation is not checked.
+- **Fabric persistence.** The root, ICAC, keys, IPK, next node id and nodes are
+  one record, written to private plugin storage in one put. A fabric is created
+  once, before use. An unreadable, unparsable or newer-format record is never
+  replaced, and the plugin stops instead. Node ids are reserved durably before
+  issue. A failed write does not hand out the id. After a restart, the stack
+  resumes CASE with the stored identity. Operational sessions use rs-matter's
+  per-session counters, so there is no persisted counter state. Account and
+  fabric changes and encrypted backup restore are not tested.
+- **CASE.** Operational sessions are established to the commissioned node,
+  including after a full controller restart.
+- **Reading and control.** On/Off is read and set. Current Level is read and set
+  with MoveToLevelWithOnOff. Basic Information (vendor, product, label, serial)
+  and Descriptor (parts and server lists) are read. Lights are exposed as `light`
+  entities through the plugin glue. That glue's harness test
+  (`crates/runewatt-plugin-harness/tests/plugins/matter_native.rs`) compiles
+  locally, and runs only in CI.
+
+Not met:
+
+- **Subscriptions.** Lights are re-read every 30 seconds.
+- **The Wasm host path.** Nothing has run in the production host or the plugin
+  harness locally. Fuel and stack for PASE/CASE crypto inside a callback are
+  unmeasured.
+- **Ordinary setup.** Multi-admin, BLE network provisioning, Thread, fabric
+  removal, and recovery beyond retrying are all missing. Health is a `status`
+  service only.
+- **Malformed packets.** rs-matter's own parser handles them. The plugin does not
+  fuzz them.
+- **Physical devices.** Compatibility with any physical Matter device is unverified.
+
 ## Scoped UDP transport plan
 
 Phase 1 below is implemented as `runewatt:udp@0.3.0` (see
 [plugin API](plugin-api.md)) and exercised by the `udp-ipv6-probe` test fixture.
 Phase 2's scoped discovery (`ipv6.browse-mdns`) is implemented too, as are its
 generic scheduling pieces: the SDK's bounded `udp_ipv6::Inbox` and the
-callback-driven `task::Task`, exercised by the probe's echo task. Adapting
-rs-matter's `NetworkSend`/`NetworkReceive` and timers onto them, inside a Matter
-plugin, is not done. Transport alone will not complete Matter
-commissioning or a usable controller.
+callback-driven `task::Task`, exercised by the probe's echo task. The
+`matter-native` plugin adapts rs-matter's `NetworkSend`/`NetworkReceive` and
+timers onto them (see the gate status above).
 
 The published `rs-matter-transport` 0.5.1 source records commit
 [`55c1a9059a438b1f520ac62ba17c573bce337328`](https://github.com/project-chip/rs-matter/tree/55c1a9059a438b1f520ac62ba17c573bce337328).
@@ -214,6 +278,6 @@ separate proof from compiling the protocol crate.
 IPv6 groupcast membership, operational advertisements, BLE provisioning and TCP
 are separate additions when required by the chosen controller path. They must
 not be smuggled into the initial unicast grant or claimed by the transport probe.
-Only after these transport/scheduling seams are exercised should the independent
-PASE/CASE, attestation, fabric persistence, commissioning and subscription gates
-above be considered complete.
+The adapter's fairness and cancellation tests run natively. Fuel, memory and
+timeouts under the production host have not been measured, and subscriptions are
+not implemented.
