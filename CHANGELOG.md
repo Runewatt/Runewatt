@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.91 (2026-12-18)
+
+- Tesla cars: a new plugin reads your cars' charge, range, location, climate, doors and locks, and locks, unlocks, warms up or charges them through your own Tesla Fleet API app. Reading never wakes a sleeping car. Runewatt serves the app's public key at the address Tesla checks, so it needs a public HTTPS address. Not yet tried with a real car.
+- Security: Wasmtime 51.0.2, which runs plugins, fixes three advisories (RUSTSEC-2026-0691, 0692 and 0693). They stopped the 0.9.90 release, so its Google Calendar share links first ship here.
+
 ## v0.9.90 (2026-12-18)
 
 - Calendars: a Google Calendar share link works as a calendar's address. A public calendar, such as holidays, is read from it. For a private calendar, the error says where Google Calendar shows its secret iCal address.
