@@ -142,18 +142,21 @@ fn readings(state: &Value) -> Vec<Reading> {
     }
     out
 }
-fn device_name(id: &str, device: &Value) -> String {
-    device
-        .pointer("/ident/deviceName")
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| {
-            format!(
-                "Miele {} {id}",
-                device.pointer("/ident/type/value_localized").and_then(Value::as_str).unwrap_or("appliance")
-            )
-        })
+fn given_name(device: &Value) -> Option<&str> {
+    device.pointer("/ident/deviceName").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+}
+fn kind(device: &Value) -> &str {
+    device.pointer("/ident/type/value_localized").and_then(Value::as_str).unwrap_or("appliance")
+}
+/// The name given in the Miele app, else the appliance's type ("Miele Dishwasher"). The serial
+/// number is added only when another unnamed appliance of the same type would share that name.
+fn device_name(id: &str, device: &Value, inventory: &BTreeMap<String, Value>) -> String {
+    if let Some(name) = given_name(device) {
+        return name.to_owned();
+    }
+    let kind = kind(device);
+    let twin = inventory.iter().any(|(other, d)| other != id && given_name(d).is_none() && self::kind(d) == kind);
+    if twin { format!("Miele {kind} {id}") } else { format!("Miele {kind}") }
 }
 fn callback_code(cfg: &Cfg, pending: &Pending, callback: &str, now: u64) -> Result<String> {
     ensure!(
@@ -307,7 +310,7 @@ impl Monitor {
             }
             let state = &device["state"];
             let offline = state["status"]["value_raw"].as_i64() == Some(255);
-            let name = device_name(id, device);
+            let name = device_name(id, device, &self.inventory);
             let mut info = DeviceInfo::new(format!("miele:{id}"), name).manufacturer("Miele").serial_number(id);
             if let Some(model) = device.pointer("/ident/deviceIdentLabel/techType").and_then(Value::as_str) {
                 info = info.model(model);
@@ -377,7 +380,7 @@ impl Monitor {
                 let list = self
                     .inventory
                     .iter()
-                    .map(|(id, d)| format!("{} ({id})", device_name(id, d)))
+                    .map(|(id, d)| format!("{} ({id})", device_name(id, d, &self.inventory)))
                     .collect::<Vec<_>>()
                     .join(", ");
                 let missing = self.cfg.device_ids.iter().any(|id| !self.inventory.contains_key(id));
@@ -568,3 +571,30 @@ impl Plugin for Monitor {
     }
 }
 export_plugin!(Monitor);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appliances_are_named_without_their_serial_unless_two_would_share_a_name() {
+        let unnamed = |kind: &str| json!({"ident":{"deviceName":"","type":{"value_localized":kind}}});
+        let mut inventory = BTreeMap::new();
+        inventory.insert("000106815338".to_owned(), unnamed("Dishwasher"));
+        inventory.insert("000222".to_owned(), unnamed("Washing machine"));
+        inventory.insert(
+            "000333".to_owned(),
+            json!({"ident":{"deviceName":" Laundry ","type":{"value_localized":"Washing machine"}}}),
+        );
+        assert_eq!(device_name("000106815338", &inventory["000106815338"], &inventory), "Miele Dishwasher");
+        // The named washing machine is not a twin of the unnamed one.
+        assert_eq!(device_name("000222", &inventory["000222"], &inventory), "Miele Washing machine");
+        assert_eq!(device_name("000333", &inventory["000333"], &inventory), "Laundry");
+        inventory.insert("000444".to_owned(), unnamed("Dishwasher"));
+        assert_eq!(device_name("000444", &inventory["000444"], &inventory), "Miele Dishwasher 000444");
+        assert_eq!(
+            device_name("000106815338", &inventory["000106815338"], &inventory),
+            "Miele Dishwasher 000106815338"
+        );
+    }
+}
