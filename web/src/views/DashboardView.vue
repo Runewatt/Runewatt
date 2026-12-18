@@ -9,7 +9,9 @@ import DashboardCanvas from '@/dashboards/DashboardCanvas.vue'
 import HomeHero from '@/dashboards/HomeHero.vue'
 import WelcomeHero from '@/dashboards/WelcomeHero.vue'
 import CrumbBar from '@/dashboards/CrumbBar.vue'
-import { cardTitle, MAX_EYEBROW_LEN, MAX_TAGLINE_LEN } from '@/dashboards/model'
+import { cardTitle, MAX_EYEBROW_LEN, MAX_SUMMARY_IGNORE, MAX_TAGLINE_LEN } from '@/dashboards/model'
+import { OPENING_CLASSES } from '@/dashboards/openings'
+import { entityName } from '@/utils/entity'
 import HomeDevices from '@/dashboards/HomeDevices.vue'
 import ThemeSubtitle from '@/dashboards/ThemeSubtitle.vue'
 import NewPip from '@/components/NewPip.vue'
@@ -26,7 +28,7 @@ import { sharePath } from '@/share/link'
 import { useDashboards } from '@/dashboards/store'
 import { useUi } from '@/stores/ui'
 import { usePhone } from '@/composables/usePhone'
-import type { Card } from '@/dashboards/types'
+import { SUMMARY_PARTS, type Card, type HouseSummary, type SummaryPart } from '@/dashboards/types'
 import { t } from '@/i18n'
 import { vRoving } from '@/composables/roving'
 import { useBusy, vBusy } from '@/composables/busy'
@@ -270,6 +272,62 @@ function setHero(key: 'eyebrow' | 'tagline', ev: Event) {
     d.hero = h
   })
 }
+// The house summary headline: on the home dashboard unless hidden, on another dashboard once it is turned on there.
+const showSummary = computed(() => !!dash.value && !dash.value.summary?.hidden && (isHome.value || !!dash.value.summary))
+const summaryParts = computed(() => new Set<SummaryPart>(dash.value?.summary?.parts ?? SUMMARY_PARTS))
+function setSummary(f: (s: HouseSummary) => void) {
+  store.mutate((d) => {
+    const s: HouseSummary = { ...(d.summary ?? {}) }
+    f(s)
+    for (const k of Object.keys(s) as (keyof HouseSummary)[]) if (s[k] === undefined || (Array.isArray(s[k]) && k === 'ignore' && !s[k]!.length)) delete s[k]
+    if (s.parts && s.parts.length === SUMMARY_PARTS.length) delete s.parts
+    // The home dashboard shows it with no settings; another dashboard needs the key to show it at all.
+    if (d.id === 'home' && !Object.keys(s).length) delete d.summary
+    else d.summary = s
+  })
+}
+function toggleSummary(ev: Event) {
+  const on = (ev.target as HTMLInputElement).checked
+  setSummary((s) => (s.hidden = on ? undefined : true))
+}
+function toggleSummaryPart(p: SummaryPart, ev: Event) {
+  const on = (ev.target as HTMLInputElement).checked
+  setSummary((s) => (s.parts = SUMMARY_PARTS.filter((x) => (x === p ? on : summaryParts.value.has(x)))))
+}
+function setSummaryTemp(k: 'inside' | 'outside', ev: Event) {
+  const v = (ev.target as HTMLSelectElement).value
+  setSummary((s) => (s[k] = v || undefined))
+}
+function ignoreInSummary(ev: Event) {
+  const el = ev.target as HTMLSelectElement
+  const id = el.value
+  el.value = ''
+  if (id) setSummary((s) => (s.ignore = [...new Set([...(s.ignore ?? []), id])].slice(0, MAX_SUMMARY_IGNORE)))
+}
+function unignoreInSummary(id: string) {
+  setSummary((s) => (s.ignore = (s.ignore ?? []).filter((x) => x !== id)))
+}
+const nameOf = (id: string) => (hass.entities[id] ? entityName(hass.entities[id]!) : id)
+const byName = (ids: string[]) => ids.map((id) => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name))
+const tempChoices = computed(() => {
+  if (!store.editing) return { inside: [], outside: [] }
+  const ents = hass.entityList
+  const sensors = ents.filter((e) => e.entity_id.startsWith('sensor.') && e.attributes.device_class === 'temperature').map((e) => e.entity_id)
+  return {
+    inside: byName([...ents.filter((e) => e.entity_id.startsWith('climate.') && typeof e.attributes.current_temperature === 'number').map((e) => e.entity_id), ...sensors]),
+    outside: byName([...ents.filter((e) => e.entity_id.startsWith('weather.')).map((e) => e.entity_id), ...sensors]),
+  }
+})
+// What the summary can mention by name: lights, doors and windows, and locks.
+const ignoreChoices = computed(() => {
+  if (!store.editing) return []
+  const left = new Set(dash.value?.summary?.ignore ?? [])
+  return byName(
+    hass.entityList
+      .filter((e) => !left.has(e.entity_id) && (e.entity_id.startsWith('light.') || e.entity_id.startsWith('lock.') || (e.entity_id.startsWith('binary_sensor.') && OPENING_CLASSES.has(String(e.attributes.device_class)))))
+      .map((e) => e.entity_id),
+  )
+})
 function toggleHero(ev: Event) {
   markSeen('home-cards')
   const on = (ev.target as HTMLInputElement).checked
@@ -344,7 +402,7 @@ function setTitleMark(ev: Event) {
           <template v-if="shared.expires_at"> · {{ t('db.ends', { when: relative(shared.expires_at, '') }) }}</template>
         </p>
         <WelcomeHero v-if="dash.hero && !store.editing" :dashboard="dash" />
-        <HomeHero v-else-if="isHome && !store.editing && !shared" />
+        <HomeHero v-else-if="showSummary && !store.editing && !shared" :options="dash.summary" />
         <div v-else class="title-row">
           <input v-if="store.editing" class="title-input" :value="dash.title" :aria-label="t('db.name')" maxlength="60" @change="rename" />
           <h1 v-else class="dtitle">
@@ -361,6 +419,30 @@ function setTitleMark(ev: Event) {
             <template v-if="dash.hero">
               <input type="text" :value="dash.hero.eyebrow ?? ''" :aria-label="t('db.hero_eyebrow')" :placeholder="t('db.hero_eyebrow')" :maxlength="MAX_EYEBROW_LEN" @change="(e) => setHero('eyebrow', e)" />
               <input type="text" :value="dash.hero.tagline ?? ''" :aria-label="t('db.hero_tagline')" :placeholder="t('db.hero_tagline')" :maxlength="MAX_TAGLINE_LEN" @change="(e) => setHero('tagline', e)" />
+            </template>
+          </div>
+          <div v-if="store.editing && !shared" class="mark-field hero-fields summary-fields">
+            <label class="check"><input type="checkbox" :checked="showSummary" @change="toggleSummary" /> {{ t('db.summary') }}</label>
+            <template v-if="showSummary">
+              <span v-if="dash.hero" class="quiet">{{ t('db.summary_under_hero') }}</span>
+              <label v-for="p in SUMMARY_PARTS" :key="p" class="check"
+                ><input type="checkbox" :checked="summaryParts.has(p)" @change="(e) => toggleSummaryPart(p, e)" /> {{ t(`db.summary_${p}`) }}</label
+              >
+              <select v-if="summaryParts.has('temperature')" :value="dash.summary?.inside ?? ''" :aria-label="t('db.summary_inside')" @change="(e) => setSummaryTemp('inside', e)">
+                <option value="">{{ t('db.summary_inside') }}: {{ t('db.summary_auto') }}</option>
+                <option v-for="o in tempChoices.inside" :key="o.id" :value="o.id">{{ t('db.summary_inside') }}: {{ o.name }}</option>
+              </select>
+              <select v-if="summaryParts.has('temperature')" :value="dash.summary?.outside ?? ''" :aria-label="t('db.summary_outside')" @change="(e) => setSummaryTemp('outside', e)">
+                <option value="">{{ t('db.summary_outside') }}: {{ t('db.summary_auto') }}</option>
+                <option v-for="o in tempChoices.outside" :key="o.id" :value="o.id">{{ t('db.summary_outside') }}: {{ o.name }}</option>
+              </select>
+              <select v-if="ignoreChoices.length && (dash.summary?.ignore?.length ?? 0) < MAX_SUMMARY_IGNORE" value="" :aria-label="t('db.summary_ignore')" @change="ignoreInSummary">
+                <option value="">{{ t('db.summary_ignore') }}</option>
+                <option v-for="o in ignoreChoices" :key="o.id" :value="o.id">{{ o.name }}</option>
+              </select>
+              <button v-for="id in dash.summary?.ignore ?? []" :key="id" type="button" class="ignored" :aria-label="t('db.summary_unignore', { name: nameOf(id) })" @click="unignoreInSummary(id)">
+                {{ nameOf(id) }} <Icon name="close" :size="12" />
+              </button>
             </template>
           </div>
         </div>
@@ -572,6 +654,31 @@ function setTitleMark(ev: Event) {
 }
 .hero-fields input[type='checkbox'] {
   flex: none;
+}
+.summary-fields select {
+  max-width: 18rem;
+  padding: 6px 10px;
+  border-radius: var(--radius-s, 8px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.summary-fields .quiet {
+  flex-basis: 100%;
+}
+.summary-fields .ignored {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: inherit;
+}
+.summary-fields .ignored:hover {
+  border-color: var(--accent);
 }
 .bar.crumbbar {
   flex-wrap: nowrap;

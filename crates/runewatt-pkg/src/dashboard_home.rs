@@ -12,6 +12,9 @@
 //! `input_select.*`), choosing it on a tap, or a tile per scene or script (`entities`). The
 //! services it calls are listed by [`mood_services`] for a pack template's consent sheet.
 //!
+//! The house summary headline (`summary`) is the home dashboard's sentence about the house; a
+//! dashboard sets what it says, what it leaves out and which temperatures it reads, or hides it.
+//!
 //! The UI mirrors these rules in `web/src/dashboards/model.ts`.
 
 use crate::dashboard_theme::V;
@@ -41,6 +44,75 @@ pub(crate) fn hero(v: &mut V, val: &Value) -> Option<Value> {
             && let Some(s) = crate::theme_text::text_field(v, &format!("hero.{k}"), x, max)
         {
             m.insert(k.into(), s.into());
+        }
+    }
+    Some(Value::Object(m))
+}
+
+/// What the house summary headline can say, in the order it says it.
+pub const SUMMARY_PARTS: &[&str] = &["lights", "temperature", "openings", "locks", "scenes"];
+pub const MAX_SUMMARY_IGNORE: usize = 32;
+
+/// The house summary headline: `{hidden?, parts?, ignore?, inside?, outside?}`. The home
+/// dashboard shows it unless `hidden`; another dashboard shows it when it has one that isn't.
+/// `parts` picks what it says (all when absent), `ignore` lists entities it leaves out, and
+/// `inside` and `outside` name the temperatures it reads.
+pub(crate) fn summary(v: &mut V, val: &Value) -> Option<Value> {
+    let o = v.obj("summary", val)?;
+    v.only("summary", o, &["hidden", "parts", "ignore", "inside", "outside"]);
+    let mut m = Map::new();
+    match o.get("hidden") {
+        None => {}
+        Some(Value::Bool(b)) => {
+            m.insert("hidden".into(), (*b).into());
+        }
+        Some(_) => v.err("summary.hidden", "must be true or false"),
+    }
+    if let Some(p) = o.get("parts") {
+        match p.as_array() {
+            Some(list) => {
+                let mut parts: Vec<String> = Vec::new();
+                for (i, x) in list.iter().enumerate() {
+                    if let Some(c) = v.choice(&format!("summary.parts[{i}]"), x, SUMMARY_PARTS) {
+                        if parts.contains(&c) {
+                            v.err(&format!("summary.parts[{i}]"), "is listed twice");
+                        } else {
+                            parts.push(c);
+                        }
+                    }
+                }
+                m.insert("parts".into(), parts.into());
+            }
+            None => v.err("summary.parts", "must be a list"),
+        }
+    }
+    if let Some(p) = o.get("ignore") {
+        match p.as_array() {
+            Some(list) if list.len() <= MAX_SUMMARY_IGNORE => {
+                let mut ids: Vec<String> = Vec::new();
+                for (i, x) in list.iter().enumerate() {
+                    match x.as_str() {
+                        Some(s) if crate::dashboard::valid_entity_id(s) => {
+                            if !ids.iter().any(|y| y == s) {
+                                ids.push(s.to_owned());
+                            }
+                        }
+                        _ => v.err(&format!("summary.ignore[{i}]"), "must be an entity id"),
+                    }
+                }
+                m.insert("ignore".into(), ids.into());
+            }
+            _ => v.err("summary.ignore", format!("must be a list of at most {MAX_SUMMARY_IGNORE} entity ids")),
+        }
+    }
+    for k in ["inside", "outside"] {
+        if let Some(x) = o.get(k) {
+            match x.as_str() {
+                Some(s) if crate::dashboard::valid_entity_id(s) => {
+                    m.insert(k.into(), s.into());
+                }
+                _ => v.err(&format!("summary.{k}"), "must be an entity id"),
+            }
         }
     }
     Some(Value::Object(m))

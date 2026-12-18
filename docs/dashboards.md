@@ -56,11 +56,19 @@ A dashboard is a JSON document (`format: 1`):
   section's `span` (1–4) lets it take more than one of them. The view drops to 3, 2 and then 1
   column as the window narrows (1560, 1180 and 820 px), so phones always get one column.
 - **House headline:** without a welcome header, the headline sums the house up in a sentence or
-  two: lights on, the inside and outside temperature, open doors and windows, and locks. It isn't
-  configurable. Open doors and windows are open `door`, `window`, `garage_door` and `opening`
-  binary sensors, leaving out hidden ones and an appliance's own door: one named like an
-  appliance (dishwasher, oven, fridge and so on) or on a device that also reports a duration,
-  such as a program's remaining time (`dashboards/openings.ts`).
+  two: lights on, the inside and outside temperature, open doors and windows, and locks, with the
+  scenes under it. The home dashboard shows it; any other dashboard shows it once it's turned on
+  there. A dashboard's `summary` sets it up, and the editor's House summary box writes it:
+  `hidden` (true turns it off, and the home dashboard shows its title instead), `parts` (what it
+  says, out of `lights`, `temperature`, `openings`, `locks` and `scenes`; all of them unless set),
+  `ignore` (up to 32 lights, doors, windows or locks it leaves out), and `inside` and `outside`
+  (the thermostat, weather or temperature sensor it reads; unless set, the first thermostat or
+  room sensor inside, and the weather or an outdoor sensor outside). The server checks it in
+  `dashboard_home.rs` and the app in `model.ts`. Open doors and windows are open `door`,
+  `window`, `garage_door` and `opening` binary sensors, leaving out hidden ones and an
+  appliance's own door: one named like an appliance (dishwasher, oven, fridge and so on) or on a
+  device that also reports a duration, such as a program's remaining time
+  (`dashboards/openings.ts`).
 - **Welcome header:** a dashboard's `hero` (`{"eyebrow", "tagline"}`, both optional plain text
   of up to 40 and 120 characters on one line) replaces the headline with a welcome: the eyebrow
   (else the theme's subtitle) in small capitals, "Welcome home, Sam." with the viewer's first

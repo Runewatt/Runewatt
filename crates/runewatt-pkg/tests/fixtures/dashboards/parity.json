@@ -2449,9 +2449,83 @@
   "hero": {
    "eyebrow": "Your own little world",
    "tagline": "A familiar place. A softer pace."
+  },
+  "summary": {
+   "hidden": false,
+   "parts": [
+    "lights",
+    "openings",
+    "scenes"
+   ],
+   "ignore": [
+    "binary_sensor.dishwasher_door"
+   ],
+   "inside": "sensor.hall_temperature",
+   "outside": "weather.home"
   }
  },
  "reject_dashboards": [
+  {
+   "why": "summary not an object",
+   "fields": {
+    "summary": true
+   }
+  },
+  {
+   "why": "summary with an unknown key",
+   "fields": {
+    "summary": {
+     "size": "big"
+    }
+   }
+  },
+  {
+   "why": "summary hidden not true or false",
+   "fields": {
+    "summary": {
+     "hidden": "yes"
+    }
+   }
+  },
+  {
+   "why": "summary part it can't say",
+   "fields": {
+    "summary": {
+     "parts": [
+      "weather"
+     ]
+    }
+   }
+  },
+  {
+   "why": "summary part twice",
+   "fields": {
+    "summary": {
+     "parts": [
+      "lights",
+      "lights"
+     ]
+    }
+   }
+  },
+  {
+   "why": "summary ignores something that isn't an entity",
+   "fields": {
+    "summary": {
+     "ignore": [
+      "dishwasher"
+     ]
+    }
+   }
+  },
+  {
+   "why": "summary inside temperature not an entity",
+   "fields": {
+    "summary": {
+     "inside": 21
+    }
+   }
+  },
   {
    "why": "title_mark too long",
    "fields": {

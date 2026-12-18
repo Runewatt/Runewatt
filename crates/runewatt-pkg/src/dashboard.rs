@@ -1076,6 +1076,7 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
             "title",
             "title_mark",
             "hero",
+            "summary",
             "icon",
             "theme",
             "theme_overrides",
@@ -1112,6 +1113,11 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
         && let Some(h) = home::hero(&mut v, h)
     {
         out.insert("hero".into(), h);
+    }
+    if let Some(x) = o.get("summary")
+        && let Some(x) = home::summary(&mut v, x)
+    {
+        out.insert("summary".into(), x);
     }
     if let Some(i) = o.get("icon") {
         match i.as_str() {

@@ -318,6 +318,8 @@ export interface Dashboard {
   title_mark?: string
   /** A welcome header in place of the title: a line over the greeting and a tagline under it. */
   hero?: { eyebrow?: string; tagline?: string }
+  /** The house summary headline: on the home dashboard unless hidden, on another when it has one that isn't. */
+  summary?: HouseSummary
   icon?: string
   /** `pack:<package id>/<theme id>` or `user:<theme id>`; absent = follow the app theme. */
   theme?: string | null
@@ -333,6 +335,20 @@ export interface Dashboard {
   generated?: boolean
 }
 
+/** What the house summary headline says, in its order (dashboard_home.rs SUMMARY_PARTS). */
+export const SUMMARY_PARTS = ['lights', 'temperature', 'openings', 'locks', 'scenes'] as const
+export type SummaryPart = (typeof SUMMARY_PARTS)[number]
+export interface HouseSummary {
+  hidden?: boolean
+  /** What it says; all of it when absent. */
+  parts?: SummaryPart[]
+  /** Lights, doors, windows and locks it leaves out. */
+  ignore?: string[]
+  /** The inside temperature: a thermostat or a temperature sensor. */
+  inside?: string
+  /** The outside temperature: a weather entity or a temperature sensor. */
+  outside?: string
+}
 export interface DashboardSummary {
   dashboard_id: string
   title: string

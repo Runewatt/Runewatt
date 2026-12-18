@@ -1,6 +1,6 @@
 import type { HassEntity } from '@/ha/types'
 
-const OPENING_CLASSES = new Set(['door', 'window', 'garage_door', 'opening'])
+export const OPENING_CLASSES = new Set(['door', 'window', 'garage_door', 'opening'])
 // An appliance reports its own door (a dishwasher's or an oven's), which isn't a way into the house.
 const APPLIANCE_WORDS = /\b(dish ?washer|washer|washing machine|dryer|oven|fridge|refrigerator|freezer|microwave|cooker|cooktop|coffee|appliance)\b/i
 

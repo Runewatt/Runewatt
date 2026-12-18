@@ -6,7 +6,7 @@ import type { HassEntities, HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
 import { locale, t, type Key } from '@/i18n'
 import { domainOf, entityName, formatNumber } from '@/utils/entity'
-import { CARD_TYPES, type Card, type CardAction, type CardType, type Condition, type Dashboard, type TapAction } from './types'
+import { CARD_TYPES, SUMMARY_PARTS, type Card, type CardAction, type CardType, type Condition, type Dashboard, type TapAction } from './types'
 import { normalizeHex, validAssetRef, validateOverride, type Checked } from './theme'
 import { ENTITY_COLOR, SEVERITY_ENDS } from './meter'
 import { MAP_DOMAINS } from './map'
@@ -520,6 +520,27 @@ function checkBadges(v: V, path: string, list: unknown) {
   list.forEach((e, i) => validEntityId(e) || v.bad(`${path}[${i}]`, 'vx.entity', { example: 'sensor.outdoor_temperature' }))
 }
 
+export const MAX_SUMMARY_IGNORE = 32
+
+// The house summary headline's settings (dashboard_home.rs `summary`).
+function checkSummary(v: V, s: unknown) {
+  if (!isObj(s)) return v.bad('summary', 'vx.object')
+  for (const k of Object.keys(s)) if (!['hidden', 'parts', 'ignore', 'inside', 'outside'].includes(k)) v.bad('summary', 'vx.unknown_key', { key: JSON.stringify(k) })
+  if (s.hidden !== undefined && typeof s.hidden !== 'boolean') v.bad('summary.hidden', 'vx.bool')
+  if (s.parts !== undefined) {
+    if (!Array.isArray(s.parts)) v.bad('summary.parts', 'vx.list')
+    else
+      s.parts.forEach((p, i) => {
+        if (!(SUMMARY_PARTS as readonly unknown[]).includes(p)) v.bad(`summary.parts[${i}]`, 'vx.one_of', { list: SUMMARY_PARTS.join(', ') })
+        else if ((s.parts as unknown[]).indexOf(p) < i) v.bad(`summary.parts[${i}]`, 'vx.twice', { value: String(p) })
+      })
+  }
+  if (s.ignore !== undefined) {
+    if (!Array.isArray(s.ignore) || s.ignore.length > MAX_SUMMARY_IGNORE) v.bad('summary.ignore', 'dz.entities', { max: MAX_SUMMARY_IGNORE })
+    else s.ignore.forEach((e, i) => validEntityId(e) || v.bad(`summary.ignore[${i}]`, 'vx.entity', { example: 'binary_sensor.dishwasher_door' }))
+  }
+  for (const k of ['inside', 'outside'] as const) if (s[k] !== undefined && !validEntityId(s[k])) v.bad(`summary.${k}`, 'vx.entity', { example: 'sensor.hall_temperature' })
+}
 function checkTap(v: V, path: string, t: unknown, card: Card) {
   if (!isObj(t)) return v.bad(path, 'vx.object')
   const keys: Record<string, string[]> = { none: [], 'more-info': ['entity'], toggle: [], navigate: ['dashboard'], call: ['call'] }
@@ -855,7 +876,7 @@ export function validateDashboard(d: unknown): Checked<Dashboard> {
   if (size > MAX_DASHBOARD_BYTES) return { ok: false, errors: [`dashboard: ${t('vx.too_big', { size: MAX_DASHBOARD_BYTES >> 10 })}`] }
   if (typeof d !== 'object' || !d || Array.isArray(d)) return { ok: false, errors: [`dashboard: ${t('vx.object')}`] }
   const o = d as Dashboard & Record<string, unknown>
-  for (const k of Object.keys(o)) if (!['format', 'id', 'title', 'title_mark', 'hero', 'icon', 'theme', 'theme_overrides', 'columns', 'badges', 'sections', 'screen', 'generated'].includes(k)) v.bad('dashboard', 'vx.unknown_key', { key: JSON.stringify(k) })
+  for (const k of Object.keys(o)) if (!['format', 'id', 'title', 'title_mark', 'hero', 'summary', 'icon', 'theme', 'theme_overrides', 'columns', 'badges', 'sections', 'screen', 'generated'].includes(k)) v.bad('dashboard', 'vx.unknown_key', { key: JSON.stringify(k) })
   if (o.columns !== undefined && !(Number.isInteger(o.columns) && o.columns >= 1 && o.columns <= 4)) v.bad('columns', 'vx.whole', { min: 1, max: 4 })
   if (o.badges !== undefined) checkBadges(v, 'badges', o.badges)
   if (o.format !== 1) v.bad('format', 'vx.must_be', { value: 1 })
@@ -871,6 +892,7 @@ export function validateDashboard(d: unknown): Checked<Dashboard> {
         else if (!isPlainText(val, max)) v.bad(`hero.${k}`, 'tz.plain_text', { max })
       }
   }
+  if (o.summary !== undefined) checkSummary(v, o.summary)
   if (o.theme !== undefined && o.theme !== null && !validThemeRef(o.theme)) v.bad('theme', 'dz.theme')
   if (o.theme_overrides !== undefined) {
     const r = validateOverride(o.theme_overrides)

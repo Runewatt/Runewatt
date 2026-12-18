@@ -8,14 +8,23 @@ import { useNow } from '@/composables/useNow'
 import { cap, domainOf, entityName, formatNumber } from '@/utils/entity'
 import { locale, t } from '@/i18n'
 import { vBusy } from '@/composables/busy'
+import type { HassEntity } from '@/ha/types'
 import { openHouseOpenings } from './openings'
+import { SUMMARY_PARTS, type HouseSummary, type SummaryPart } from './types'
+
+// The dashboard's settings for it (`summary`): what it says, what it leaves out, which temperatures it reads.
+const props = defineProps<{ options?: HouseSummary }>()
 
 const hass = useHass()
 const ui = useUi()
 const now = useNow(60_000)
 
-const scenes = computed(() => hass.entityList.filter((e) => domainOf(e.entity_id) === 'scene'))
-const lightsOn = computed(() => hass.entityList.filter((e) => domainOf(e.entity_id) === 'light' && e.state === 'on'))
+const says = computed(() => new Set<SummaryPart>(props.options?.parts ?? SUMMARY_PARTS))
+const ignored = computed(() => new Set(props.options?.ignore ?? []))
+const counted = computed(() => hass.entityList.filter((e) => !ignored.value.has(e.entity_id)))
+
+const scenes = computed(() => (says.value.has('scenes') ? hass.entityList.filter((e) => domainOf(e.entity_id) === 'scene') : []))
+const lightsOn = computed(() => (says.value.has('lights') ? counted.value.filter((e) => domainOf(e.entity_id) === 'light' && e.state === 'on') : []))
 
 // ---------- The house in one sentence ----------
 const greeting = computed(() => {
@@ -70,12 +79,43 @@ const mid = (s: string) => (locale.value === 'en' ? s.toLowerCase() : s)
 const unit = computed(() => hass.config?.unit_system.temperature ?? '°')
 const deg = (v: number) => `${formatNumber(v, '°')}${unit.value === '°F' ? '°' : '°'}`
 
+interface Reading {
+  id: string
+  value: number
+}
+// A thermostat's or a weather entity's own temperature, else a sensor's state.
+function reading(id: string | undefined): Reading | null {
+  const e = id ? hass.entities[id] : undefined
+  if (!e) return null
+  const d = domainOf(e.entity_id)
+  const v = d === 'climate' ? e.attributes.current_temperature : d === 'weather' ? e.attributes.temperature : e.state
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
+  return Number.isFinite(n) ? { id: e.entity_id, value: n } : null
+}
+// The temperatures the dashboard names, else the first thermostat or room sensor inside, and the weather or an outdoor sensor outside.
+function temperatures(ents: HassEntity[]) {
+  const o = props.options
+  const pick = (named: string | undefined, guesses: HassEntity[]) => (named ? reading(named) : (guesses.map((g) => reading(g.entity_id)).find(Boolean) ?? null))
+  const inside = pick(o?.inside, [
+    ...ents.filter((e) => domainOf(e.entity_id) === 'climate' && typeof e.attributes.current_temperature === 'number').slice(0, 1),
+    ...ents.filter((e) => e.attributes.device_class === 'temperature' && domainOf(e.entity_id) === 'sensor' && hass.areaName(e.entity_id) && !/out/i.test(e.entity_id)).slice(0, 1),
+  ])
+  const outside = pick(o?.outside, [
+    ...ents.filter((e) => domainOf(e.entity_id) === 'weather' && typeof e.attributes.temperature === 'number').slice(0, 1),
+    ...ents.filter((e) => e.attributes.device_class === 'temperature' && /out/i.test(e.entity_id)).slice(0, 1),
+  ])
+  return { inside, outside }
+}
+
 const summary = computed<Phrase[][]>(() => {
-  const ents = hass.entityList
+  const ents = counted.value
   const out: Phrase[][] = []
+  const say = says.value
 
   const lit = lightsOn.value
-  if (lit.length) {
+  if (!say.has('lights')) {
+    // Left out of the summary.
+  } else if (lit.length) {
     const rooms = new Set(lit.map((l) => hass.areaName(l.entity_id)).filter(Boolean))
     const lights: Phrase = { text: t('hh.lights', { count: lit.length }), action: 'lights' }
     const text = rooms.size > 1 ? t('hh.in_rooms', { n: rooms.size }) : rooms.size === 1 ? t('hh.in_room', { room: mid([...rooms][0]!) }) : t('hh.lights_alone')
@@ -84,22 +124,17 @@ const summary = computed<Phrase[][]>(() => {
     out.push([{ text: t('hh.all_off') }])
   }
 
-  const climate = ents.find((e) => domainOf(e.entity_id) === 'climate' && typeof e.attributes.current_temperature === 'number')
-  const insideSensor = ents.find((e) => e.attributes.device_class === 'temperature' && domainOf(e.entity_id) === 'sensor' && hass.areaName(e.entity_id) && !/out/i.test(e.entity_id))
-  const inside = climate ? Number(climate.attributes.current_temperature) : insideSensor ? Number(insideSensor.state) : NaN
-  const weather = ents.find((e) => domainOf(e.entity_id) === 'weather')
-  const outdoorSensor = ents.find((e) => e.attributes.device_class === 'temperature' && /out/i.test(e.entity_id))
-  const outside = weather && typeof weather.attributes.temperature === 'number' ? weather.attributes.temperature : outdoorSensor ? Number(outdoorSensor.state) : NaN
-  if (Number.isFinite(inside)) {
-    const inP: Phrase = { text: t('hh.inside', { temp: deg(inside) }), target: (climate ?? insideSensor)!.entity_id }
-    if (Number.isFinite(outside)) {
-      out.push(fill(t('hh.temps'), { inside: inP, outside: { text: t('hh.outside', { temp: deg(outside as number) }), target: (weather ?? outdoorSensor)!.entity_id } }))
+  const temps = say.has('temperature') ? temperatures(ents) : null
+  if (temps?.inside) {
+    const inP: Phrase = { text: t('hh.inside', { temp: deg(temps.inside.value) }), target: temps.inside.id }
+    if (temps.outside) {
+      out.push(fill(t('hh.temps'), { inside: inP, outside: { text: t('hh.outside', { temp: deg(temps.outside.value) }), target: temps.outside.id } }))
     } else out.push(fill(t('hh.temp'), { inside: inP }))
   }
 
-  const openings = openHouseOpenings(ents, hass.hiddenEntities, hass.entityDevice)
-  const unlocked = ents.filter((e) => domainOf(e.entity_id) === 'lock' && e.state === 'unlocked')
-  const locks = ents.filter((e) => domainOf(e.entity_id) === 'lock')
+  const openings = say.has('openings') ? openHouseOpenings(ents, hass.hiddenEntities, hass.entityDevice) : []
+  const locks = say.has('locks') ? ents.filter((e) => domainOf(e.entity_id) === 'lock') : []
+  const unlocked = locks.filter((e) => e.state === 'unlocked')
   if (openings.length) {
     const first = openings[0]!
     const area = hass.areaName(first.entity_id)
