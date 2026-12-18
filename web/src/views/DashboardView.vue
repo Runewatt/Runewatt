@@ -9,7 +9,7 @@ import DashboardCanvas from '@/dashboards/DashboardCanvas.vue'
 import HomeHero from '@/dashboards/HomeHero.vue'
 import WelcomeHero from '@/dashboards/WelcomeHero.vue'
 import CrumbBar from '@/dashboards/CrumbBar.vue'
-import { cardTitle, MAX_EYEBROW_LEN, MAX_SUMMARY_IGNORE, MAX_TAGLINE_LEN } from '@/dashboards/model'
+import { cardTitle, MAX_BADGES, MAX_EYEBROW_LEN, MAX_SUMMARY_IGNORE, MAX_TAGLINE_LEN } from '@/dashboards/model'
 import { OPENING_CLASSES } from '@/dashboards/openings'
 import { entityName } from '@/utils/entity'
 import HomeDevices from '@/dashboards/HomeDevices.vue'
@@ -328,6 +328,30 @@ const ignoreChoices = computed(() => {
       .map((e) => e.entity_id),
   )
 })
+// The live chips over the sections (`badges`): removed with their ✕, added by name or entity id.
+const badgeChoices = computed(() => {
+  if (!store.editing) return []
+  const have = new Set(dash.value?.badges ?? [])
+  return byName(hass.entityList.filter((e) => !have.has(e.entity_id)).map((e) => e.entity_id))
+})
+function addBadge(ev: Event) {
+  const el = ev.target as HTMLInputElement
+  const v = el.value.trim()
+  const id = hass.entities[v] ? v : badgeChoices.value.find((o) => o.name.toLowerCase() === v.toLowerCase())?.id
+  if (!id) return
+  el.value = ''
+  store.mutate((d) => {
+    const list = d.badges ?? []
+    if (!list.includes(id) && list.length < MAX_BADGES) d.badges = [...list, id]
+  })
+}
+function removeBadge(id: string) {
+  store.mutate((d) => {
+    const list = (d.badges ?? []).filter((x) => x !== id)
+    if (list.length) d.badges = list
+    else delete d.badges
+  })
+}
 function toggleHero(ev: Event) {
   markSeen('home-cards')
   const on = (ev.target as HTMLInputElement).checked
@@ -443,6 +467,18 @@ function setTitleMark(ev: Event) {
               <button v-for="id in dash.summary?.ignore ?? []" :key="id" type="button" class="ignored" :aria-label="t('db.summary_unignore', { name: nameOf(id) })" @click="unignoreInSummary(id)">
                 {{ nameOf(id) }} <Icon name="close" :size="12" />
               </button>
+            </template>
+          </div>
+          <div v-if="store.editing" class="mark-field hero-fields summary-fields">
+            <span>{{ t('db.badges') }}</span>
+            <button v-for="id in dash.badges ?? []" :key="id" type="button" class="ignored" :aria-label="t('db.badge_remove', { name: nameOf(id) })" @click="removeBadge(id)">
+              {{ nameOf(id) }} <Icon name="close" :size="12" />
+            </button>
+            <template v-if="(dash.badges?.length ?? 0) < MAX_BADGES">
+              <input type="search" list="badge-choices" :placeholder="t('db.badge_add')" :aria-label="t('db.badge_add')" @change="addBadge" />
+              <datalist id="badge-choices">
+                <option v-for="o in badgeChoices" :key="o.id" :value="o.id">{{ o.name }}</option>
+              </datalist>
             </template>
           </div>
         </div>

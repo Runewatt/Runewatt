@@ -85,7 +85,7 @@ A dashboard is a JSON document (`format: 1`):
   span is the dashboard's data and the color is the theme's, so the title is the same words under
   every theme.
 - **Headers:** a dashboard and each section can carry `badges` (up to 8 entity chips; tap for
-  details), and a section an `icon`.
+  details), and a section an `icon`. The editor's Badges row adds and removes the dashboard's.
 - **Actions** are service calls only. The target must be an explicit list of `entity_id` values:
   `all`, areas and devices are refused, so you can always see what a button touches. A sensitive
   service also needs `confirm: true`: `lock.unlock`, `lock.open`, alarm arm and disarm,
@@ -1057,7 +1057,7 @@ them. `plugins/themes/make-assets.py` regenerates their images and icons, and
   - sections: add, rename inline, set columns, set span (when the dashboard has more than one
     column), move, delete
   - the dock picks the dashboard layout: stacked, or 2 to 4 sections across
-  - badges and section visibility are edited in the JSON (export, edit, import) for now
+  - a section's badges and visibility are edited in the JSON (export, edit, import) for now
   - undo and redo (Ctrl+Z, Ctrl+Shift+Z) and Ctrl+S to save
   - nothing is stored until **Save**
 - **Theme editor** (`/dashboards/themes`):
