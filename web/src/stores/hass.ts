@@ -1111,7 +1111,7 @@ export const useHass = defineStore('hass', () => {
   }
 
   return {
-    conn, mode, status, config, services, entities, entityList, areas, floors, labels, areaGroups, entityDevice, ready, share, shareError, shareEpoch,
+    conn, mode, status, config, services, entities, entityList, areas, floors, labels, areaGroups, entityDevice, hiddenEntities, ready, share, shareError, shareEpoch,
     registry, devices, loadRegistries, edit, stale, offline, keep, kept,
     areaName, pending, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, talk, fetchHistory, fetchHistories, httpSession,
     signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,

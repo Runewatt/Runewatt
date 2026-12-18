@@ -8,6 +8,7 @@ import { useNow } from '@/composables/useNow'
 import { cap, domainOf, entityName, formatNumber } from '@/utils/entity'
 import { locale, t } from '@/i18n'
 import { vBusy } from '@/composables/busy'
+import { openHouseOpenings } from './openings'
 
 const hass = useHass()
 const ui = useUi()
@@ -96,7 +97,7 @@ const summary = computed<Phrase[][]>(() => {
     } else out.push(fill(t('hh.temp'), { inside: inP }))
   }
 
-  const openings = ents.filter((e) => domainOf(e.entity_id) === 'binary_sensor' && ['door', 'window', 'garage_door', 'opening'].includes(String(e.attributes.device_class)) && e.state === 'on')
+  const openings = openHouseOpenings(ents, hass.hiddenEntities, hass.entityDevice)
   const unlocked = ents.filter((e) => domainOf(e.entity_id) === 'lock' && e.state === 'unlocked')
   const locks = ents.filter((e) => domainOf(e.entity_id) === 'lock')
   if (openings.length) {
