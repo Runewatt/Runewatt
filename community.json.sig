@@ -2,6 +2,6 @@
   "alg": "ed25519",
   "key_id": "c301bd5045ac31f1",
   "public_key": "a822IiAS0ns/2vKl7WdwLIF865Co+3ImuuOm75JBSoI=",
-  "digest": "sha256:19050677d7cec9f788cadcebc5b21763ca58a05e2301ed5460614da6c35f9337",
-  "signature": "YnbAEBUvup/1ZH+10KC9t0+LJlXY7u8Jdtcyykn3JbK5cgI7pwK5Bqoq+JyLnpdgGP0s3/wabUjpzzLbWTd+CA=="
+  "digest": "sha256:6f513d58bd3ec5954b39ae04bb68ae090e3b142a6c2c79d31890a73fd657676d",
+  "signature": "iJTgwaGl6bi8i4EiW6spMVHE8ZunfvJKgpCAPSKCb9jWFyRn7966U12wN0/SrjM/wq405NWurwXSV54ef1M6DQ=="
 }
