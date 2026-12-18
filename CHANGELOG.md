@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.9.92 (2026-12-18)
+
+- Dashboards: the house summary at the top of the home dashboard has settings in the dashboard editor. Turn it off, choose what it says (lights, temperature, doors and windows, locks, scenes), leave out a light, door or lock, and pick which thermostat or sensor it reads inside and out. Another dashboard can show it too.
+- Dashboards: the editor adds and removes a dashboard's badges, the live chips over its sections. Before, they could only be changed in the dashboard's JSON.
+- Dashboards: the headline no longer counts an appliance's door, such as a dishwasher's, as an open door of the house.
+- Calendars: an all-day event written once a day, such as a school break or a trip, shows as one event across its days in Coming up and the calendar card, instead of a tile or bar for each day.
+- Calendars: Coming up shows at most 12 things further out and counts the rest. A very long list made the card so tall that some themes stopped the whole dashboard drawing.
+- Miele 0.2.4: an appliance with no name in the Miele app is named by its type alone (Miele Dishwasher), without its serial number.
+
 ## v0.9.91 (2026-12-18)
 
 - Tesla cars: a new plugin reads your cars' charge, range, location, climate, doors and locks, and locks, unlocks, warms up or charges them through your own Tesla Fleet API app. Reading never wakes a sleeping car. Runewatt serves the app's public key at the address Tesla checks, so it needs a public HTTPS address. Not yet tried with a real car.
