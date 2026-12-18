@@ -108,6 +108,256 @@ impl Prompt {
     }
 }
 
+/// A sign-in in the browser (the OAuth 2.0 authorization code grant) that comes back to Runewatt.
+///
+/// Declare it in the manifest's setup: `"oauth": {"start": "<domain>.sign_in", "finish":
+/// "<domain>.finish"}`, with `start` among the setup actions. When the panel runs `start`,
+/// Runewatt passes a [`Redirect`]: its own callback address and a one-time state, which go in
+/// the authorization address the plugin shows (`authorization_url` while `needs_pairing`). The
+/// panel sends the browser there; the provider sends it back to Runewatt, which calls `finish`
+/// with the address it came back to ([`callback_url`]) and returns the browser to the plugin's
+/// settings. Check the state in it against the one you started with, then exchange the code.
+///
+/// ```ignore
+/// use runewatt_plugin_sdk::setup::redirect::{self, Pkce, Redirect};
+///
+/// // start: Runewatt's redirect and state, or the plugin's own when there are none.
+/// let r = Redirect::from_call(&call).unwrap_or_else(|| Redirect::new(MY_REDIRECT)?);
+/// let pkce = Pkce::new()?;
+/// let url = r.authorization_url(AUTH_URL, &[("client_id", ID), ("scope", SCOPE)], Some(&pkce))?;
+/// // keep r and pkce.verifier; set needs_pairing with {"authorization_url": url}
+///
+/// // finish: the code, once the state matches.
+/// let code = r.code(&redirect::callback_url(&call).ok_or("No callback")?)?;
+/// // POST grant_type=authorization_code, code, redirect_uri=r.redirect_uri, code_verifier
+/// ```
+pub mod redirect {
+    use crate::{Error, Result, ServiceCall};
+    use serde::{Deserialize, Serialize};
+    use sha2::{Digest, Sha256};
+
+    /// Where the browser comes back to, and the state that must come back with it.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct Redirect {
+        pub redirect_uri: String,
+        pub state: String,
+    }
+
+    impl Redirect {
+        /// Runewatt's redirect and state from the `start` call, if it caught this sign-in.
+        pub fn from_call(call: &ServiceCall) -> Option<Self> {
+            let text = |k: &str| call.data[k].as_str().filter(|v| !v.is_empty() && v.len() <= 512).map(str::to_owned);
+            Some(Self { redirect_uri: text("redirect_uri")?, state: text("state")? })
+        }
+
+        /// A sign-in the plugin handles itself: its own redirect and a random state.
+        pub fn new(redirect_uri: &str) -> Result<Self> {
+            Ok(Self { redirect_uri: redirect_uri.into(), state: hex(&random::<32>()?) })
+        }
+
+        /// The address to send the browser to: `base` with `response_type=code`, the redirect,
+        /// the state, `extra` and, with `pkce`, its S256 challenge.
+        pub fn authorization_url(&self, base: &str, extra: &[(&str, &str)], pkce: Option<&Pkce>) -> Result<String> {
+            let mut pairs = vec![
+                ("response_type", "code"),
+                ("redirect_uri", self.redirect_uri.as_str()),
+                ("state", self.state.as_str()),
+            ];
+            pairs.extend_from_slice(extra);
+            if let Some(p) = pkce {
+                pairs.extend([("code_challenge", p.challenge.as_str()), ("code_challenge_method", "S256")]);
+            }
+            if !base.starts_with("https://") {
+                return Err(Error::msg("The authorization address must be https."));
+            }
+            let query: Vec<String> = pairs.iter().map(|(k, v)| format!("{}={}", encode(k), encode(v))).collect();
+            let sep = if base.contains('?') { '&' } else { '?' };
+            Ok(format!("{base}{sep}{}", query.join("&")))
+        }
+
+        /// The code from the address the browser came back to: the same scheme, host, port and
+        /// path as the redirect, this state exactly once, no `error`, and exactly one code.
+        pub fn code(&self, callback: &str) -> Result<String> {
+            let (base, query) = callback.split_once('?').unwrap_or((callback, ""));
+            let base = base.split('#').next().unwrap_or(base);
+            if !same_address(base, &self.redirect_uri) {
+                return Err(Error::msg("The sign-in came back to a different address. Start sign-in again."));
+            }
+            let query = query.split('#').next().unwrap_or(query);
+            let pairs: Vec<(String, String)> = query
+                .split('&')
+                .filter(|p| !p.is_empty())
+                .map(|p| {
+                    let (k, v) = p.split_once('=').unwrap_or((p, ""));
+                    (decode(k), decode(v))
+                })
+                .collect();
+            let one = |key: &str| {
+                let found: Vec<_> = pairs.iter().filter(|(k, _)| k == key).collect();
+                (found.len() == 1).then(|| found[0].1.clone())
+            };
+            if one("state").as_deref() != Some(self.state.as_str()) {
+                return Err(Error::msg("Sign-in state does not match. Start sign-in again."));
+            }
+            if pairs.iter().any(|(k, _)| k == "error") {
+                return Err(Error::msg("The sign-in was not approved. Start sign-in again."));
+            }
+            one("code")
+                .filter(|c| !c.is_empty())
+                .ok_or_else(|| Error::msg("The sign-in came back without one authorization code."))
+        }
+    }
+
+    /// The address Runewatt came back to, from the `finish` call, if Runewatt delivered it.
+    pub fn callback_url(call: &ServiceCall) -> Option<String> {
+        call.data["callback_url"].as_str().filter(|v| !v.is_empty() && v.len() <= 16_384).map(str::to_owned)
+    }
+
+    /// Proof Key for Code Exchange (RFC 7636), S256: send `challenge` with the authorization
+    /// address and `verifier` (as `code_verifier`) with the code.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct Pkce {
+        pub verifier: String,
+        pub challenge: String,
+    }
+
+    impl Pkce {
+        pub fn new() -> Result<Self> {
+            Ok(Self::from_verifier(hex(&random::<32>()?)))
+        }
+        /// The pair for a verifier: 43 to 128 unreserved characters.
+        pub fn from_verifier(verifier: String) -> Self {
+            let challenge = base64url(&Sha256::digest(verifier.as_bytes()));
+            Self { verifier, challenge }
+        }
+    }
+
+    fn random<const N: usize>() -> Result<[u8; N]> {
+        let mut b = [0u8; N];
+        getrandom::fill(&mut b).map_err(|e| Error::msg(format!("random: {e}")))?;
+        Ok(b)
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn base64url(bytes: &[u8]) -> String {
+        const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let n = chunk.iter().enumerate().fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
+            for i in 0..=chunk.len() {
+                out.push(A[(n >> (18 - 6 * i) & 63) as usize] as char);
+            }
+        }
+        out
+    }
+
+    fn encode(text: &str) -> String {
+        let mut out = String::new();
+        for b in text.bytes() {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                out.push(b as char);
+            } else {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        }
+        out
+    }
+
+    fn decode(text: &str) -> String {
+        let bytes = text.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'+' => out.push(b' '),
+                b'%' if i + 2 < bytes.len() => {
+                    match u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("zz"), 16) {
+                        Ok(v) => {
+                            out.push(v);
+                            i += 2;
+                        }
+                        Err(_) => out.push(b'%'),
+                    }
+                }
+                b => out.push(b),
+            }
+            i += 1;
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// Scheme, host and port compared without case, the path exactly; no user info.
+    fn same_address(a: &str, b: &str) -> bool {
+        fn split(u: &str) -> Option<(String, String, &str)> {
+            let (scheme, rest) = u.split_once("://")?;
+            let (authority, path) = rest.find('/').map_or((rest, "/"), |i| (&rest[..i], &rest[i..]));
+            if authority.contains('@') || authority.is_empty() {
+                return None;
+            }
+            let scheme = scheme.to_ascii_lowercase();
+            let mut authority = authority.to_ascii_lowercase();
+            let default = if scheme == "https" {
+                ":443"
+            } else if scheme == "http" {
+                ":80"
+            } else {
+                ""
+            };
+            if !default.is_empty() && authority.ends_with(default) {
+                authority.truncate(authority.len() - default.len());
+            }
+            Some((scheme, authority, path))
+        }
+        matches!((split(a), split(b)), (Some(x), Some(y)) if x == y)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn pkce_challenge_is_unpadded_base64url_sha256() {
+            // Python: urlsafe_b64encode(sha256(verifier).digest()) without the "=".
+            let p = Pkce::from_verifier("dBjftJeZ4CVP-mJ92K5Zs1DIdHQ9QxEdZ8L8Cr1_4zs".into());
+            assert_eq!(p.challenge, "yeVKN8TsuYJ3NKa7aXdPP_Uq1d3pOFxdk670wffcy-4");
+            assert_eq!(base64url(b"ab"), "YWI");
+            assert_eq!(Pkce::new().unwrap().verifier.len(), 64);
+        }
+
+        #[test]
+        fn the_code_comes_back_once_with_the_state_to_the_same_address() {
+            let r = Redirect {
+                redirect_uri: "https://home.example/api/runewatt/oauth/callback".into(),
+                state: "s1".into(),
+            };
+            let ok = "https://HOME.example:443/api/runewatt/oauth/callback?code=a%2Bb&state=s1";
+            assert_eq!(r.code(ok).unwrap(), "a+b");
+            for bad in [
+                "https://home.example/api/runewatt/oauth/callback?code=x&state=s2",
+                "https://home.example/api/runewatt/oauth/callback?code=x&state=s1&state=s1",
+                "https://home.example/api/runewatt/oauth/callback?code=x&code=y&state=s1",
+                "https://home.example/api/runewatt/oauth/callback?error=access_denied&state=s1",
+                "https://home.example/api/runewatt/oauth/callback?state=s1",
+                "https://evil.example/api/runewatt/oauth/callback?code=x&state=s1",
+                "https://user@home.example/api/runewatt/oauth/callback?code=x&state=s1",
+                "http://home.example/api/runewatt/oauth/callback?code=x&state=s1",
+                "https://home.example/other?code=x&state=s1",
+            ] {
+                assert!(r.code(bad).is_err(), "{bad}");
+            }
+            let url = r.authorization_url("https://auth.example/login", &[("scope", "openid read")], None).unwrap();
+            assert_eq!(
+                url,
+                "https://auth.example/login?response_type=code&redirect_uri=https%3A%2F%2Fhome.example%2Fapi%2Frunewatt%2Foauth%2Fcallback&state=s1&scope=openid%20read"
+            );
+            assert!(r.authorization_url("http://auth.example/login", &[], None).is_err());
+        }
+    }
+}
+
 /// The OAuth 2.0 device authorization grant (RFC 8628).
 pub mod device {
     use super::SignIn;

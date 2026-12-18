@@ -6,6 +6,7 @@ import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
 import type { InstalledPlugin, SetupStatus } from '@/plugins/types'
 import { initialInstalled } from '@/plugins/mockRegistry'
+import * as navigate from '@/utils/navigate'
 
 let app: App | null = null
 afterEach(() => { app?.unmount(); app = null; document.body.innerHTML = ''; vi.restoreAllMocks() })
@@ -91,6 +92,68 @@ it.each([
     expect(link.getAttribute('referrerpolicy')).toBe('no-referrer')
   }
   expect(el.textContent).not.toContain(authorization_url)
+})
+
+it('shows the sign-in link and an action error under the button that was pressed', async () => {
+  const p: InstalledPlugin = { ...initialInstalled()[0]!, setup: {
+    instructions: 'Sign in and paste the returned address into Settings.',
+    status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'miele.test_connection',
+    actions: [
+      { service: 'miele.authorize', title: 'Start sign-in', description: 'Generate a sign-in link.' },
+      { service: 'miele.finish', title: 'Finish sign-in', description: 'Exchange the Callback URL.' },
+    ],
+  } }
+  const el = document.createElement('div'); document.body.appendChild(el)
+  app = createApp(SetupPanel, { plugin: p }).use(createPinia())
+  await useHass().connectDemo()
+  let reply: SetupStatus = { state: 'needs_setup', runtime: 'running' }
+  vi.spyOn(useHass().conn!, 'sendMessagePromise').mockImplementation(async () => reply as never)
+  app.mount(el); await flush()
+  const block = (title: string) => [...el.querySelectorAll('.setup-action')].find(b => b.querySelector('button')?.textContent === title)!
+  expect(el.querySelector('[data-testid="setup-authorization"]')).toBeNull()
+  reply = { state: 'needs_pairing', runtime: 'running', authorization_url: 'https://auth.example/login?client_id=public&state=s' }
+  block('Start sign-in').querySelector('button')!.click(); await flush()
+  expect(block('Start sign-in').querySelector('[data-testid="setup-authorization"]')?.textContent).toBe('Sign in at auth.example')
+  expect(el.querySelectorAll('[data-testid="setup-authorization"]')).toHaveLength(1)
+  reply = { state: 'needs_pairing', runtime: 'running', authorization_url: 'https://auth.example/login?client_id=public&state=s', action_error: 'Paste the Callback URL first.' }
+  block('Finish sign-in').querySelector('button')!.click(); await flush()
+  expect(block('Finish sign-in').querySelector('[role="alert"]')?.textContent).toBe('Paste the Callback URL first.')
+  expect(block('Finish sign-in').querySelector('[data-testid="setup-authorization"]')).not.toBeNull()
+  expect(el.querySelectorAll('[role="alert"]')).toHaveLength(1)
+})
+
+it('goes to the provider in this tab when Runewatt catches the sign-in redirect', async () => {
+  const p = reactive<InstalledPlugin>({ ...initialInstalled()[0]!, id: 'runewatt.miele', plugin_id: 'runewatt.miele',
+    setup: { instructions: 'Sign in.', status_entity: { domain: 'sensor', unique_id: 'connection' }, test_service: 'miele.test_connection',
+      actions: [{ service: 'miele.authorize', title: 'Sign in with Miele', description: 'Approve your appliances.' }], oauth: { start: 'miele.authorize', finish: 'miele.finish' } },
+  })
+  const el = document.createElement('div'); document.body.appendChild(el)
+  app = createApp(SetupPanel, { plugin: p }).use(createPinia())
+  await useHass().connectDemo()
+  const caught = encodeURIComponent(`${window.location.origin}/api/runewatt/oauth/callback`)
+  let reply: SetupStatus = { state: 'needs_setup', runtime: 'running' }
+  const send = vi.spyOn(useHass().conn!, 'sendMessagePromise').mockImplementation(async () => reply as never)
+  const go = vi.spyOn(navigate, 'openHere').mockImplementation(() => {})
+  app.mount(el); await flush()
+  const button = () => [...el.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Sign in with Miele')!
+  // Pasting by hand (the provider returns elsewhere): the link is shown, the tab stays.
+  reply = { state: 'needs_pairing', runtime: 'running', authorization_url: 'https://auth.example/login?redirect_uri=http%3A%2F%2Flocalhost%2Fmiele&state=s' }
+  button().click(); await flush()
+  expect(go).not.toHaveBeenCalled()
+  expect(el.querySelector('[data-testid="setup-authorization"]')).not.toBeNull()
+  // An error from the plugin keeps the tab here too.
+  reply = { state: 'needs_pairing', runtime: 'running', authorization_url: `https://auth.example/login?redirect_uri=${caught}&state=s`, action_error: 'Enter your client ID.' }
+  button().click(); await flush()
+  expect(go).not.toHaveBeenCalled()
+  reply = { state: 'needs_pairing', runtime: 'running', authorization_url: `https://auth.example/login?redirect_uri=${caught}&state=s` }
+  button().click(); await flush()
+  expect(go).toHaveBeenCalledWith(`https://auth.example/login?redirect_uri=${caught}&state=s`)
+  expect(button().getAttribute('aria-busy')).toBe('true')
+  const actions = send.mock.calls.map(([m]) => m).filter(m => m.type === 'runewatt/plugins/setup_action')
+  expect(actions.every(m => m.origin === window.location.origin)).toBe(true)
+  // Back from the provider's page (restored as it was left): ready to try again.
+  window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })); await flush()
+  expect(button().getAttribute('aria-busy')).not.toBe('true')
 })
 
 it('shows a sign-in code with its address, a QR code and a countdown, and turns to Connected by itself', async () => {

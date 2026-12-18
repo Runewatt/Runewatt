@@ -25,7 +25,8 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// - 1.5: `{config.<list>.<field>}` in `network.allow`: a field of each entry in a list of objects.
 /// - 1.6: `x-enum-labels` on a choice field of a list's entries, and up to 24 fields in each entry.
 /// - 1.7: the `floorplan` dashboard card, in templates and themes' card styles.
-pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 7, 0);
+/// - 1.8: `setup.oauth`, a browser sign-in whose redirect Runewatt catches.
+pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 8, 0);
 
 /// The format of manifests that use nothing added since the first release.
 pub const MANIFEST_FORMAT_BASE: semver::Version = semver::Version::new(1, 0, 0);
@@ -519,7 +520,9 @@ impl Manifest {
         let entries_1_6 = |s: &serde_json::Value| {
             crate::config_schema::has_entry_labels(s) || crate::config_schema::has_wide_entries(s)
         };
-        if self.config_schema.as_ref().is_some_and(entries_1_6) {
+        if self.setup.as_ref().is_some_and(|s| s.oauth.is_some()) {
+            semver::Version::new(1, 8, 0)
+        } else if self.config_schema.as_ref().is_some_and(entries_1_6) {
             semver::Version::new(1, 6, 0)
         } else if nested_network {
             semver::Version::new(1, 5, 0)
@@ -1060,6 +1063,7 @@ mod tests {
         };
         assert_eq!(shipped("sonos").required_format(), semver::Version::new(1, 1, 0), "by_area sections");
         assert_eq!(shipped("themes/linen").required_format(), MANIFEST_FORMAT_BASE);
+        assert_eq!(shipped("miele").required_format(), semver::Version::new(1, 8, 0), "setup.oauth");
         assert!(format_supported(&MANIFEST_FORMAT) && format_supported(&MANIFEST_FORMAT_BASE));
         let next = semver::Version::new(1, MANIFEST_FORMAT.minor + 1, 0);
         assert!(!format_supported(&next) && !format_supported(&semver::Version::new(2, 0, 0)));

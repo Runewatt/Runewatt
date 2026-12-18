@@ -419,6 +419,9 @@ export interface PluginSetup {
   links?: SetupLink[]
   /** Settings that get a "How to get this" disclosure with the steps and links. */
   help_fields?: string[]
+  /** Browser sign-in that comes back to Runewatt: pressing `start` opens the provider in this tab,
+   * and the provider's redirect to `/api/runewatt/oauth/callback` finishes it through `finish`. */
+  oauth?: { start: string; finish: string }
 }
 
 export interface SetupLink { title: string; url: string; qr?: boolean }

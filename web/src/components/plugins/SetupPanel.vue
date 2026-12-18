@@ -11,6 +11,7 @@ import NewPip from '@/components/NewPip.vue'
 import Icon from '@/components/Icon.vue'
 import { vBusy } from '@/composables/busy'
 import { qrMatrix, qrPath } from '@/utils/qr'
+import { openHere } from '@/utils/navigate'
 
 const props = defineProps<{ plugin: InstalledPlugin; found?: string[] }>()
 const hass = useHass()
@@ -34,16 +35,38 @@ const label = computed(() => t(labels[status.value?.state ?? 'installed']))
 const form = ref<InstanceType<typeof ConfigForm> | null>(null)
 defineExpose({ form })
 const canAct = computed(() => status.value?.runtime === 'running' && !busy.value)
-const authorization = computed(() => {
-  const text = status.value?.authorization_url
-  if (status.value?.state !== 'needs_pairing' || !canAct.value || !text || text.length > 4096 || /[\u0000-\u001f\u007f]/.test(text)) return null
+/** The setup action button pressed last: its sign-in link and error show right under it, not
+ * at the top of the panel, which is off screen by the time the person reaches the buttons. */
+const ran = ref('')
+/** Set while this tab goes to the provider's sign-in page. */
+const leaving = ref(false)
+// Back from the provider's page restores this one as it was left: busy, going nowhere.
+function backAgain(e: PageTransitionEvent) {
+  if (!e.persisted || !leaving.value) return
+  leaving.value = false; busy.value = false; acting.value = ''
+  void refresh()
+}
+window.addEventListener('pageshow', backAgain)
+onBeforeUnmount(() => window.removeEventListener('pageshow', backAgain))
+const actions = computed(() => props.plugin.setup?.actions ?? [])
+const errorAt = computed(() => actions.value.some(a => a.service === ran.value) ? ran.value : '')
+const linkAt = computed(() => errorAt.value || actions.value[0]?.service || '')
+const authorization = computed(() => canAct.value ? signInLink(status.value) : null)
+/** Where Runewatt catches a provider's sign-in redirect for the plugin (`setup.oauth`). */
+const OAUTH_CALLBACK = '/api/runewatt/oauth/callback'
+
+/** The provider sign-in page a pairing status points at, if it is safe to open. */
+function signInLink(s: SetupStatus | null): { href: string; host: string; caught: boolean } | null {
+  const text = s?.authorization_url
+  if (s?.state !== 'needs_pairing' || !text || text.length > 4096 || /[\u0000-\u001f\u007f]/.test(text)) return null
   try {
     const url = new URL(text)
     if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.hash) return null
     if ([...url.searchParams.keys()].some(key => ['access_token', 'refresh_token', 'id_token', 'client_secret', 'password', 'code', 'token'].includes(key.toLowerCase()))) return null
-    return { href: url.href, host: url.hostname }
+    const caught = url.searchParams.get('redirect_uri') === window.location.origin + OAUTH_CALLBACK
+    return { href: url.href, host: url.hostname, caught }
   } catch { return null }
-})
+}
 
 /** An https address without credentials or fragment, for a link the person opens. */
 function safeLink(text: string | undefined): URL | null {
@@ -104,14 +127,25 @@ async function action(service: string) {
   acting.value = service
   error.value = ''
   readError.value = ''
+  ran.value = service
   if (service !== props.plugin.setup?.test_service) result.value = null
   status.value = null // Do not leave an old connected result visible while testing.
   try {
-    const next = await hass.conn.sendMessagePromise<SetupStatus>({ type: 'runewatt/plugins/setup_action', plugin_id: props.plugin.plugin_id, service })
-    if (current === epoch) { status.value = next; error.value = next.action_error ?? ''; receivedAt.value = now.value = Date.now() }
+    // A sign-in Runewatt catches comes back to this address, so the server needs to know it.
+    const oauth = service === props.plugin.setup?.oauth?.start
+    const next = await hass.conn.sendMessagePromise<SetupStatus>({
+      type: 'runewatt/plugins/setup_action', plugin_id: props.plugin.plugin_id, service,
+      ...(oauth ? { origin: window.location.origin } : {}),
+    })
+    if (current === epoch) {
+      status.value = next; error.value = next.action_error ?? ''; receivedAt.value = now.value = Date.now()
+      // One click: go to the provider in this tab; it sends the browser back here signed in.
+      const link = oauth && !error.value ? signInLink(next) : null
+      if (link?.caught) { leaving.value = true; openHere(link.href) }
+    }
   } catch (e) {
     if (current === epoch) error.value = e instanceof Error ? e.message : String(e)
-  } finally { if (current === epoch) { busy.value = false; acting.value = '' } }
+  } finally { if (current === epoch && !leaving.value) { busy.value = false; acting.value = '' } }
 }
 
 /** What the last Test connection found, shown by its button until the settings change. */
@@ -168,6 +202,7 @@ async function save(config: Record<string, unknown>) {
   const current = ++epoch
   busy.value = true
   acting.value = 'save'
+  ran.value = ''
   status.value = null
   error.value = ''
   try {
@@ -182,6 +217,7 @@ async function start() {
   const current = ++epoch
   busy.value = true
   acting.value = 'start'
+  ran.value = ''
   // The status stays until the new one comes, so Start stays in its place with its spinner.
   error.value = ''; readError.value = ''
   try { await plugins.setEnabled(props.plugin, true) }
@@ -192,7 +228,7 @@ async function start() {
 // Saved from the sheet: read the connection again for the new settings.
 watch(() => JSON.stringify(props.plugin.config ?? {}), () => { if (!busy.value) void refresh() })
 
-watch(() => props.plugin.plugin_id, () => { typed.value = null; result.value = null; epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; acting.value = ''; void refresh() }, { immediate: true })
+watch(() => props.plugin.plugin_id, () => { typed.value = null; result.value = null; epoch++; status.value = null; error.value = ''; readError.value = ''; busy.value = false; acting.value = ''; ran.value = ''; void refresh() }, { immediate: true })
 // Every 5 seconds; every 2 while a code or prompt is showing, so the panel turns to Connected
 // soon after the person signs in.
 let last = Date.now()
@@ -234,13 +270,15 @@ onBeforeUnmount(() => { epoch++; clearInterval(timer) })
       <p>{{ prompt.text }}</p>
       <p v-if="prompt.left" class="hint" role="status">{{ t('setup.prompt_left', { time: clock(prompt.left) }) }}</p>
     </div>
-    <a v-if="authorization" :href="authorization.href" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-testid="setup-authorization">{{ t('setup.sign_in', { host: authorization.host }) }}</a>
-    <p v-if="(error || readError) && !result" class="error" role="alert">{{ error || readError }}</p>
+    <a v-if="authorization && !linkAt" :href="authorization.href" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-testid="setup-authorization">{{ t('setup.sign_in', { host: authorization.host }) }}</a>
+    <p v-if="(readError || (error && !errorAt)) && !result" class="error" role="alert">{{ readError || error }}</p>
     <button v-if="status && ['disabled', 'stopped'].includes(status.runtime) && !plugin.revoked" type="button" v-busy="acting === 'start'" class="btn btn-ghost" :disabled="busy && acting !== 'start'" @click="start">{{ t('setup.start') }}</button>
     <ConfigForm v-if="plugin.config_schema?.properties && !plugin.config_hidden" ref="form" :schema="plugin.config_schema" :value="plugin.config ?? {}"
       :secrets="plugin.config_secrets" :found="found" :choices="status?.runtime === 'running' ? status.config_choices : undefined" :busy="busy" :saving="acting === 'save'" :setup="plugin.setup" bare @save="save" @draft="typed = $event" />
-    <div v-for="a in plugin.setup.actions ?? []" :key="a.service" class="setup-action">
+    <div v-for="a in actions" :key="a.service" class="setup-action">
       <p>{{ a.description }}</p><button v-busy="acting === a.service" type="button" class="btn btn-ghost" :disabled="!canAct && acting !== a.service" @click="action(a.service)">{{ a.title }}</button>
+      <a v-if="authorization && linkAt === a.service" class="btn btn-primary" :href="authorization.href" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-testid="setup-authorization">{{ t('setup.sign_in', { host: authorization.host }) }}</a>
+      <p v-if="error && !readError && !result && errorAt === a.service" class="error" role="alert" data-testid="setup-action-error">{{ error }}</p>
     </div>
     <div class="test-row">
       <div class="test-btn">
@@ -262,6 +300,7 @@ p { margin: 0; font-size: var(--t-s); line-height: 1.5; }
 .error { color: var(--danger); }
 .detail, .error { white-space: pre-wrap; }
 .setup-action { display: grid; gap: 8px; }
+.setup-action a { justify-self: start; }
 .test-row { display: grid; gap: 10px; }
 .test-btn { display: flex; align-items: center; gap: 6px; }
 .result { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 12px; border-radius: var(--radius-m); border: 1px solid currentColor; }

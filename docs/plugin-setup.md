@@ -155,6 +155,38 @@ so a restart shows the same one), polls on its timer at the service's interval, 
 `slow_down`, starts a new code when one runs out (four times, then it waits for a "Get a new
 code" action), and hands back the token response. OneDrive and Google Drive use it.
 
+## Browser sign-in that comes back to Runewatt
+
+For an OAuth authorization code flow, a plugin can let Runewatt catch the provider's redirect,
+so signing in is one click: no redirect URL to register or type, nothing to paste. Manifest
+format 1.8 adds `setup.oauth`:
+
+```json
+{"setup":{"actions":[{"service":"miele.authorize","title":"Sign in with Miele","description":"..."}],
+  "oauth":{"start":"miele.authorize","finish":"miele.finish"}}}
+```
+
+`start` must be one of the setup actions, and `finish` another service of the plugin's own
+(not the test service). When the panel runs `start`, it sends the page's origin, and the
+server calls the service with `{"redirect_uri":"<origin>/api/runewatt/oauth/callback",
+"state":"<64 hex>"}`. The plugin builds the provider's sign-in link with exactly that redirect
+and state, keeps what it needs for the exchange (such as a PKCE verifier), and reports it as
+`authorization_url` while `needs_pairing`. Seeing that redirect in the link, the panel takes
+the tab to the provider. The provider sends the browser to the callback route, a public route
+that accepts each state once, within 10 minutes, for the plugin that started it (a newer
+sign-in replaces it). The server rechecks the package as for any setup action, then calls
+`finish` with `{"callback_url":"<the full address the browser came back to>"}` and sends the
+browser to the plugin's settings, or shows a page with the plugin's redacted error and a
+link back. The plugin still checks the state and redirect itself, and exchanges the code.
+
+The SDK's `setup::redirect` has it: `Redirect::from_call` reads what the server sent (or
+`Redirect::new` makes a state for a redirect of the plugin's own, for pasting by hand),
+`authorization_url` builds the sign-in link, `Pkce` makes an S256 verifier and challenge,
+`callback_url` reads the finish argument, and `Redirect::code` returns the code once the
+callback matches the redirect and state. The provider must accept a redirect it hasn't seen
+registered, or one registered per Runewatt address; Miele does. Without `origin` (another
+client, or an older web app) the start action gets no arguments, so keep a by-hand fallback.
+
 Plugins may publish named configuration suggestions on their owned setup status entity:
 
 ```json

@@ -20,6 +20,27 @@ pub struct Setup {
     /// the API key the steps explain how to create.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub help_fields: Vec<String>,
+    /// Browser sign-in whose redirect Runewatt catches (format 1.8): see [`SetupOAuth`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth: Option<SetupOAuth>,
+}
+
+/// A sign-in in the browser (an OAuth authorization code) that comes back to Runewatt itself.
+///
+/// When the panel runs `start`, Runewatt passes the plugin `{"redirect_uri","state"}`: the
+/// redirect is Runewatt's own `/api/runewatt/oauth/callback` at the address the browser is
+/// using, and `state` is a random value Runewatt keeps for ten minutes. The plugin puts both in
+/// its authorization address. When the provider sends the browser back, Runewatt matches the
+/// state, forgets it (it works once), and calls `finish` with `{"callback_url"}`: the whole
+/// address it came back to, with the code. Then the browser returns to the plugin's settings.
+/// Without that data (an older server, or a call from elsewhere) the plugin keeps its own way.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupOAuth {
+    /// The setup action that starts sign-in; it must be one of `actions`.
+    pub start: String,
+    /// The service that takes the callback. It need not be a setup action.
+    pub finish: String,
 }
 
 /// A page to open while setting up. `url` is either a fixed `https` address on a host the
@@ -214,6 +235,16 @@ pub fn validate(m: &Manifest) -> Result<()> {
             return Err(Error::Manifest("invalid or duplicate setup action".into()));
         }
     }
+    if let Some(o) = &s.oauth
+        && (!s.actions.iter().any(|a| a.service == o.start)
+            || !own_service(&o.finish)
+            || o.finish == o.start
+            || o.finish == s.test_service)
+    {
+        return Err(Error::Manifest(
+            "setup.oauth: start must be a setup action and finish another service of the plugin's own".into(),
+        ));
+    }
     if s.steps.len() > MAX_STEPS || s.steps.iter().any(|t| !text(t, MAX_STEP_LEN)) {
         return Err(Error::Manifest(format!(
             "setup.steps: at most {MAX_STEPS} steps of 1 to {MAX_STEP_LEN} characters of plain text"
@@ -259,6 +290,19 @@ mod tests {
         m = good.clone();
         m.setup.as_mut().unwrap().actions[0].service = "example.test_connection".into();
         assert!(validate(&m).is_err());
+        m = good.clone();
+        let oauth = |start: &str, finish: &str| Some(SetupOAuth { start: start.into(), finish: finish.into() });
+        m.setup.as_mut().unwrap().oauth = oauth("example.pair", "example.finish");
+        validate(&m).unwrap();
+        for (start, finish) in [
+            ("example.finish", "example.pair"),
+            ("example.pair", "example.pair"),
+            ("example.pair", "example.test_connection"),
+            ("example.pair", "lock.unlock"),
+        ] {
+            m.setup.as_mut().unwrap().oauth = oauth(start, finish);
+            assert!(validate(&m).is_err(), "{start} {finish}");
+        }
         m = good;
         m.setup = None;
         assert!(serde_json::to_value(m).unwrap().get("setup").is_none(), "old package digests stay stable");

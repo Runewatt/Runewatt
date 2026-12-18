@@ -1,6 +1,7 @@
 //! Read-only Miele cloud monitoring, with a state-checked browser OAuth handoff.
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
+use runewatt_plugin_sdk::setup::redirect::{self, Pkce, Redirect};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +16,10 @@ mod updates;
 
 const API: &str = "https://api.mcs3.miele.com/v1/devices";
 const MODERN: &str = "https://auth.domestic.miele-iot.com/partner/realms/mcs/protocol/openid-connect";
+/// Miele's portal registers no redirect URLs, so any address works. Runewatt normally catches
+/// the redirect itself (`setup.oauth`); this one is for signing in by hand, where the page it
+/// lands on doesn't have to load because the person copies its address into Callback URL.
+const DEFAULT_REDIRECT: &str = "http://localhost/miele";
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -28,6 +33,13 @@ struct Cfg {
     poll_seconds: u64,
 }
 impl Cfg {
+    /// An empty redirect URL means the default one.
+    fn load(mut self) -> Self {
+        if self.redirect_uri.trim().is_empty() {
+            self.redirect_uri = DEFAULT_REDIRECT.to_owned();
+        }
+        self
+    }
     fn interval(&self) -> u64 {
         self.poll_seconds.clamp(60, 3600)
     }
@@ -46,7 +58,12 @@ impl Cfg {
             "Enter your Miele developer client ID and secret in Settings."
         );
         ensure!(matches!(self.provider.as_str(), "" | "modern" | "legacy"), "Choose modern or legacy authorization.");
-        let u = Url::parse(&self.redirect_uri).map_err(|_| Error::msg("Enter your registered redirect URL."))?;
+        Ok(())
+    }
+    /// The configured redirect, for signing in by hand. Runewatt's own needs no check here.
+    fn validate_redirect(&self) -> Result<()> {
+        let u =
+            Url::parse(&self.redirect_uri).map_err(|_| Error::msg("Enter a valid redirect URL, or leave it empty."))?;
         ensure!(
             u.scheme() == "https"
                 || (u.scheme() == "http" && matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))),
@@ -58,7 +75,7 @@ impl Cfg {
                 && u.password().is_none()
                 && u.query().is_none()
                 && u.fragment().is_none(),
-            "Use a registered redirect URL without credentials, a query or a fragment."
+            "Use a redirect URL without credentials, a query or a fragment."
         );
         Ok(())
     }
@@ -77,12 +94,29 @@ struct Tokens {
     refresh: String,
     expires: u64,
     binding: String,
+    /// The redirect of the sign-in that made these tokens, sent again when refreshing.
+    #[serde(default)]
+    redirect_uri: String,
 }
 #[derive(Serialize, Deserialize)]
 struct Pending {
     state: String,
     expires: u64,
     binding: String,
+    /// Where this sign-in comes back to; empty in sign-ins started before Runewatt caught them.
+    #[serde(default)]
+    redirect_uri: String,
+    /// The PKCE verifier, for the modern provider.
+    #[serde(default)]
+    verifier: Option<String>,
+    /// Runewatt catches the redirect and finishes by itself.
+    #[serde(default)]
+    caught: bool,
+}
+impl Pending {
+    fn redirect<'a>(&'a self, cfg: &'a Cfg) -> &'a str {
+        if self.redirect_uri.is_empty() { &cfg.redirect_uri } else { &self.redirect_uri }
+    }
 }
 
 struct Monitor {
@@ -163,26 +197,8 @@ fn callback_code(cfg: &Cfg, pending: &Pending, callback: &str, now: u64) -> Resu
         now < pending.expires && pending.binding == cfg.binding(),
         "Sign-in expired or settings changed. Start sign-in again."
     );
-    let expected = Url::parse(&cfg.redirect_uri).map_err(|_| Error::msg("Invalid registered redirect URL."))?;
-    let actual = Url::parse(callback).map_err(|_| Error::msg("Paste the complete redirected URL in Callback URL."))?;
-    ensure!(
-        actual.scheme() == expected.scheme()
-            && actual.host_str() == expected.host_str()
-            && actual.port_or_known_default() == expected.port_or_known_default()
-            && actual.path() == expected.path()
-            && actual.username().is_empty()
-            && actual.password().is_none()
-            && actual.fragment().is_none(),
-        "Callback URL does not match the registered redirect URL."
-    );
-    let pairs: Vec<_> = actual.query_pairs().collect();
-    let one = |key| -> Option<String> {
-        let values: Vec<_> = pairs.iter().filter(|(k, _)| k == key).collect();
-        (values.len() == 1).then(|| values[0].1.to_string())
-    };
-    ensure!(one("state").as_deref() == Some(&pending.state), "Sign-in state does not match. Start sign-in again.");
-    ensure!(!pairs.iter().any(|(k, _)| k == "error"), "Miele did not approve this sign-in. Start sign-in again.");
-    one("code").filter(|s| !s.is_empty()).ok_or_else(|| Error::msg("Callback URL must contain one authorization code."))
+    ensure!(!callback.trim().is_empty(), "Paste the complete redirected URL in Callback URL.");
+    Redirect { redirect_uri: pending.redirect(cfg).to_owned(), state: pending.state.clone() }.code(callback.trim())
 }
 
 impl Monitor {
@@ -215,20 +231,24 @@ impl Monitor {
         let delay = response.header("Retry-After").and_then(|s| s.parse::<u64>().ok()).unwrap_or(300).clamp(60, 86400);
         self.retry_at = timers::now_ms().saturating_add(delay * 1000);
     }
-    fn token(&mut self, grant: &str, value: &str) -> Result<()> {
+    fn token(&mut self, grant: &str, value: &str, redirect_uri: &str, verifier: Option<&str>) -> Result<()> {
         ensure!(
             timers::now_ms() >= self.retry_at,
             "Miele is backing off after a connection or rate-limit error. Wait before retrying."
         );
+        let mut form = vec![
+            ("grant_type", grant),
+            (if grant == "refresh_token" { "refresh_token" } else { "code" }, value),
+            ("client_id", self.cfg.client_id.as_str()),
+            ("client_secret", self.cfg.client_secret.as_str()),
+            ("redirect_uri", redirect_uri),
+        ];
+        if let Some(v) = verifier {
+            form.push(("code_verifier", v));
+        }
         let r = self
             .request(self.cfg.endpoint(true), true)
-            .form(&[
-                ("grant_type", grant),
-                (if grant == "refresh_token" { "refresh_token" } else { "code" }, value),
-                ("client_id", &self.cfg.client_id),
-                ("client_secret", &self.cfg.client_secret),
-                ("redirect_uri", &self.cfg.redirect_uri),
-            ])
+            .form(&form)
             .send()
             .map_err(|_| Error::msg("Could not reach Miele authorization. Retry later."))?;
         if matches!(r.status, 429 | 503) {
@@ -256,6 +276,7 @@ impl Monitor {
             refresh,
             expires: timers::now_ms().saturating_add(ttl.saturating_mul(1000)),
             binding: self.cfg.binding(),
+            redirect_uri: redirect_uri.to_owned(),
         };
         storage::set_json("tokens", &tokens)?;
         self.tokens = Some(tokens);
@@ -264,8 +285,11 @@ impl Monitor {
     fn refresh(&mut self) -> Result<()> {
         self.stream = None;
         self.unavailable()?;
-        let refresh = self.tokens.as_ref().ok_or("Start sign-in to connect your Miele account.")?.refresh.clone();
-        self.token("refresh_token", &refresh)
+        let tokens = self.tokens.as_ref().ok_or("Start sign-in to connect your Miele account.")?;
+        let refresh = tokens.refresh.clone();
+        let redirect =
+            if tokens.redirect_uri.is_empty() { self.cfg.redirect_uri.clone() } else { tokens.redirect_uri.clone() };
+        self.token("refresh_token", &refresh, &redirect, None)
     }
     fn fetch(&mut self) -> Result<BTreeMap<String, Value>> {
         if self.tokens.as_ref().is_some_and(|t| timers::now_ms().saturating_add(30_000) >= t.expires) {
@@ -413,17 +437,14 @@ impl Monitor {
             }
         }
     }
-    fn sign_in_url(&self, pending: &Pending) -> Url {
-        let mut url = Url::parse(&self.cfg.endpoint(false)).unwrap();
-        url.query_pairs_mut()
-            .append_pair("client_id", &self.cfg.client_id)
-            .append_pair("response_type", "code")
-            .append_pair("redirect_uri", &self.cfg.redirect_uri)
-            .append_pair("state", &pending.state);
+    fn sign_in_url(&self, pending: &Pending) -> Result<String> {
+        let r = Redirect { redirect_uri: pending.redirect(&self.cfg).to_owned(), state: pending.state.clone() };
+        let mut extra = vec![("client_id", self.cfg.client_id.as_str())];
         if self.cfg.provider != "legacy" {
-            url.query_pairs_mut().append_pair("scope", "openid mcs_thirdparty_read");
+            extra.push(("scope", "openid mcs_thirdparty_read"));
         }
-        url
+        let pkce = pending.verifier.clone().map(Pkce::from_verifier);
+        r.authorization_url(&self.cfg.endpoint(false), &extra, pkce.as_ref())
     }
     fn present_pending(&mut self) -> Result<()> {
         if let Some(pending) = storage::get_json::<Pending>("pending")? {
@@ -433,33 +454,58 @@ impl Monitor {
                     self.status("needs_setup", "Sign-in expired or settings changed. Start sign-in again.")?;
                 }
             } else {
-                let url = self.sign_in_url(&pending);
-                self.setup.set("needs_pairing", json!({"authorization_url":url.as_str(), "error":"Open the Miele sign-in link. After approval, paste the full redirected URL into Callback URL, save, and choose Finish sign-in within 10 minutes."}))?;
+                self.show_pending(&pending, None)?;
             }
         }
         Ok(())
     }
-    fn authorize(&mut self) -> Result<Value> {
+    /// Waiting for the person at Miele's site, with what went wrong last, if anything.
+    fn show_pending(&mut self, pending: &Pending, problem: Option<&str>) -> Result<()> {
+        let url = self.sign_in_url(pending)?;
+        let next = if pending.caught {
+            "Sign in at Miele and approve your appliances. You'll come back here signed in, within 10 minutes."
+        } else {
+            "Open the Miele sign-in link. After approval, paste the full address you land on into Callback URL and save, within 10 minutes."
+        };
+        let text = problem.map_or_else(|| next.to_owned(), |p| format!("{p} {next}"));
+        self.setup.set("needs_pairing", json!({"authorization_url":url, "error":text}))?;
+        Ok(())
+    }
+    fn authorize(&mut self, call: &ServiceCall) -> Result<Value> {
         self.cfg.validate()?;
-        let mut random = [0u8; 32];
-        getrandom::fill(&mut random).map_err(|_| Error::msg("Could not generate a secure sign-in state."))?;
+        let caught = Redirect::from_call(call);
+        if caught.is_none() {
+            self.cfg.validate_redirect()?;
+        }
+        let r = match &caught {
+            Some(r) => r.clone(),
+            None => Redirect::new(&self.cfg.redirect_uri)?,
+        };
+        // PKCE where the provider is OpenID Connect; the legacy one predates it.
+        let verifier = if self.cfg.provider == "legacy" { None } else { Some(Pkce::new()?.verifier) };
         let pending = Pending {
-            state: random.iter().map(|b| format!("{b:02x}")).collect(),
+            state: r.state,
             expires: timers::now_ms().saturating_add(600_000),
             binding: self.cfg.binding(),
+            redirect_uri: r.redirect_uri,
+            verifier,
+            caught: caught.is_some(),
         };
-        let url = self.sign_in_url(&pending);
+        let url = self.sign_in_url(&pending)?;
         storage::set_json("pending", &pending)?;
         self.present_pending()?;
-        Ok(json!({"url":url.as_str()}))
+        Ok(json!({"url":url}))
     }
-    fn finish(&mut self) -> Result<()> {
+    /// Exchanges the code in `callback`, the address the browser came back to: from Runewatt,
+    /// or pasted into Callback URL.
+    fn finish(&mut self, callback: &str) -> Result<()> {
         self.cfg.validate()?;
         let pending: Pending = storage::get_json("pending")?.ok_or("Start sign-in first.")?;
-        let code = callback_code(&self.cfg, &pending, &self.cfg.callback_url, timers::now_ms())?;
+        let code = callback_code(&self.cfg, &pending, callback, timers::now_ms())?;
         // Single-use handoff, including failed exchanges: never keep retrying a consumed code.
         storage::delete("pending")?;
-        if let Err(error) = self.token("authorization_code", &code) {
+        let redirect = pending.redirect(&self.cfg).to_owned();
+        if let Err(error) = self.token("authorization_code", &code, &redirect, pending.verifier.as_deref()) {
             self.status("needs_setup", &error.to_string())?;
             return Err(error);
         }
@@ -475,7 +521,7 @@ impl Monitor {
 
 impl Plugin for Monitor {
     fn init(config: Config) -> Result<Self> {
-        let cfg: Cfg = config.de()?;
+        let cfg = Cfg::load(config.de()?);
         let tokens: Option<Tokens> = storage::get_json("tokens")?;
         let tokens = tokens.filter(|t| t.binding == cfg.binding());
         if tokens.is_none() {
@@ -483,7 +529,7 @@ impl Plugin for Monitor {
         }
         for (service, description) in [
             ("authorize", "Start browser sign-in to Miele."),
-            ("finish", "Finish sign-in using Callback URL in Settings."),
+            ("finish", "Finish sign-in with the address Miele sent the browser back to."),
             ("test_connection", "Refresh the appliance list and monitoring."),
         ] {
             ServiceDef::new("miele", service)
@@ -496,7 +542,7 @@ impl Plugin for Monitor {
         let setup = Entity::register(
             EntityDescription::new("sensor", "connection").name("Miele connection").diagnostic(),
             "needs_setup",
-            json!({"error":"Enter your Miele developer credentials and registered redirect URL, then start sign-in."}),
+            json!({"error":"Enter your Miele developer client ID and secret, then start sign-in."}),
         )?;
         let inventory = storage::get_json("inventory")?.unwrap_or_default();
         let mut me = Self {
@@ -535,8 +581,9 @@ impl Plugin for Monitor {
         self.stream_failures = 0;
         self.stream_refreshed = false;
         self.cycles.clear();
-        let cfg: Cfg = config.de()?;
+        let cfg = Cfg::load(config.de()?);
         let changed = cfg.binding() != self.cfg.binding();
+        let pasted = cfg.callback_url.trim() != self.cfg.callback_url.trim() && !cfg.callback_url.trim().is_empty();
         self.cfg = cfg;
         timers::every("poll", Duration::from_secs(self.cfg.interval()))?;
         if changed {
@@ -547,14 +594,25 @@ impl Plugin for Monitor {
         self.publish(false)?;
         self.poll()?;
         self.stream_tick()?;
-        self.present_pending()
+        self.present_pending()?;
+        // Signing in by hand: saving a newly pasted Callback URL finishes the sign-in.
+        if pasted && let Some(pending) = storage::get_json::<Pending>("pending")? {
+            let callback = self.cfg.callback_url.clone();
+            if let Err(e) = self.finish(&callback)
+                && storage::get_json::<Pending>("pending")?.is_some()
+            {
+                self.show_pending(&pending, Some(&e.to_string()))?;
+            }
+        }
+        Ok(())
     }
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
         if call.is("miele", "authorize") {
-            return self.authorize().map(Some);
+            return self.authorize(&call).map(Some);
         }
         if call.is("miele", "finish") {
-            self.finish()?;
+            let callback = redirect::callback_url(&call).unwrap_or_else(|| self.cfg.callback_url.clone());
+            self.finish(&callback)?;
             return Ok(None);
         }
         if call.is("miele", "test_connection") {

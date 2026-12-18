@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.miele",
   "name": "Miele",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "api": "0.2.0",
   "extensions": ["runewatt:http-stream@0.1.0"],
   "description": "Monitor connected Miele appliances through the official cloud API: reported status, program, phase, remaining time, door and alerts.",
@@ -12,14 +12,13 @@
   "domains": ["miele"],
   "entity_domains": ["sensor", "binary_sensor"],
   "setup": {
-    "instructions": "Create your own client credentials at developer.miele.com and register a redirect URL you control. Enter those settings, choose the authorization provider for your account country, and save. Start sign-in, open the Miele link, and approve your appliances. Copy the full URL from the browser after it redirects, paste it into Callback URL, save, then Finish sign-in. The redirect page need not load; its address must match your registered redirect URL. The protected saved callback is ignored after completion; replace it when signing in again. Available device IDs appear after connection; leave Device IDs empty for all appliances.",
+    "instructions": "Create your own client ID and secret at developer.miele.com (Miele asks for no redirect address). Enter them, choose the authorization provider for your account country, and save. Then choose Sign in with Miele and approve your appliances: Miele sends you back here, signed in. Available device IDs appear after connection; leave Device IDs empty for all appliances.",
     "status_entity": {"domain":"sensor", "unique_id":"connection"},
     "test_service": "miele.test_connection",
     "steps": [
-      "Open Miele's developer portal with the button below and create your own client ID and secret.",
-      "Register a redirect URL you control there. Don't use a third-party address, which would receive your authorization code.",
-      "Enter the client ID, the secret and that exact redirect URL below, choose the authorization provider for your account country, and save.",
-      "Choose Start sign-in and approve your appliances. Paste the full address from the browser into Callback URL, save, then choose Finish sign-in."
+      "Open Miele's developer portal with the button below and create your own client ID and secret. Miele asks for no redirect address.",
+      "Enter the client ID and the secret below, choose the authorization provider for your account country, and save.",
+      "Choose Sign in with Miele, sign in there and approve your appliances. Miele sends you back here, signed in."
     ],
     "links": [
       {
@@ -32,9 +31,9 @@
       "client_secret"
     ],
     "actions": [
-      {"service":"miele.authorize", "title":"Start sign-in", "description":"Generate a sign-in link valid for 10 minutes. Sign in and approve appliances on Miele's site."},
-      {"service":"miele.finish", "title":"Finish sign-in", "description":"Exchange the Callback URL saved in Settings after checking its redirect address and sign-in state."}
-    ]
+      {"service":"miele.authorize", "title":"Sign in with Miele", "description":"Opens Miele's sign-in. Approve your appliances there and you come back here, signed in. The sign-in works for 10 minutes."}
+    ],
+    "oauth": {"start":"miele.authorize", "finish":"miele.finish"}
   },
   "capabilities": [
     {"capability":"network:http", "reason":"Signs in to Miele and reads connected appliance status. No appliance control is requested."}
@@ -45,9 +44,9 @@
     "properties": {
       "client_id":{"type":"string", "title":"Client ID", "description":"Your personal developer client ID from developer.miele.com."},
       "client_secret":{"type":"string", "title":"Client secret", "format":"password"},
-      "redirect_uri":{"type":"string", "title":"Registered redirect URL", "description":"Exact HTTPS URL registered for your Miele client, without query or fragment. HTTP is allowed only on localhost. Use an address you control."},
+      "redirect_uri":{"type":"string", "title":"Redirect URL (signing in by hand)", "x-advanced":true, "description":"Only when sign-in can't come back to Runewatt by itself: where Miele sends the browser instead. Empty uses http://localhost/miele, which doesn't need to load. Use HTTPS, or HTTP on localhost, without a query or fragment, and never a third-party address, which would receive your authorization code."},
       "provider":{"type":"string", "title":"Authorization provider", "enum":["modern","legacy"], "default":"modern", "description":"Modern supports device-specific consent in supported European countries and Mainland China. Choose legacy for countries not yet supported there, including the US. Check Miele's authorization documentation for current availability."},
-      "callback_url":{"type":"string", "title":"Callback URL", "format":"password", "description":"Paste the complete browser address after approving sign-in, including code and state. Save, then choose Finish sign-in. The saved one-time callback is ignored after completion; replace it for a new sign-in."},
+      "callback_url":{"type":"string", "title":"Callback URL (signing in by hand)", "format":"password", "x-advanced":true, "description":"Only when signing in by hand: paste the complete address the browser landed on after approving, with its code and state, and save. Saving finishes the sign-in. It works once; paste a new one for a new sign-in."},
       "device_ids":{"type":"array", "items":{"type":"string"}, "title":"Device IDs", "description":"Optional IDs from the connected appliance list. Empty selects every appliance approved in Miele consent."},
       "poll_seconds":{"type":"integer", "title":"Fallback refresh interval (seconds)", "description":"Polling cadence when live updates are unavailable. With live updates connected, this timer reconciles the inventory after at least 15 minutes.", "default":60, "minimum":60, "maximum":3600}
     }

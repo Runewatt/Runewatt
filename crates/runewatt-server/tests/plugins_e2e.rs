@@ -5296,10 +5296,50 @@ async fn miele_setup_handoff_preserves_secrets_and_does_not_grant_network_access
     assert_eq!(configured["config_secrets"]["callback_url"], true);
     assert!(!configured.to_string().contains("private-miele-secret"));
     assert!(!configured.to_string().contains("private-one-time-code"));
-    let rejected =
-        client.ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"miele.finish"})).await;
-    assert!(rejected["action_error"].as_str().unwrap().contains("state does not match"), "{rejected}");
+    // Saving a pasted callback finishes the sign-in; this one has the wrong state.
+    let rejected = client.ok(json!({"type":"runewatt/plugins/setup_status","plugin_id":id})).await;
+    assert_eq!(rejected["state"], "needs_pairing", "{rejected}");
+    assert!(rejected["detail"].as_str().unwrap().contains("state does not match"), "{rejected}");
     assert!(!rejected.to_string().contains("private-one-time-code"));
+    assert_eq!(client.plugin(id).await["grants"], json!([]));
+
+    // One-click sign-in: Runewatt catches the redirect back to the address the panel was opened at.
+    let origin = format!("http://{}", server.local_addr);
+    let caught = format!("{origin}/api/runewatt/oauth/callback");
+    let started = client
+        .ok(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"miele.authorize","origin":origin}))
+        .await;
+    assert_eq!(started["state"], "needs_pairing", "{started}");
+    let url = url::Url::parse(started["authorization_url"].as_str().unwrap()).unwrap();
+    let param = |k: &str| url.query_pairs().find(|(key, _)| key == k).map(|(_, v)| v.into_owned());
+    assert_eq!(param("redirect_uri").as_deref(), Some(caught.as_str()));
+    assert_eq!(param("code_challenge_method").as_deref(), Some("S256"));
+    let state = param("state").unwrap();
+    assert_eq!(state.len(), 64);
+    // Only a bare origin is accepted.
+    let bad = client
+        .cmd(json!({"type":"runewatt/plugins/setup_action","plugin_id":id,"service":"miele.authorize","origin":"https://evil.example/x"}))
+        .await;
+    assert_eq!(bad["success"], false, "{bad}");
+    let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    let back = |query: String| {
+        let http = http.clone();
+        let caught = caught.clone();
+        async move {
+            let r = http.get(format!("{caught}?{query}")).send().await.unwrap();
+            (r.status().as_u16(), r.text().await.unwrap())
+        }
+    };
+    let (status, page) = back("code=private-one-time-code&state=wrong".into()).await;
+    assert_eq!(status, 400, "{page}");
+    assert!(!page.contains("private-one-time-code"));
+    // The right state reaches the plugin once. Its token exchange fails: Miele is not granted.
+    let (status, page) = back(format!("code=private-one-time-code&state={state}")).await;
+    assert_eq!(status, 400, "{page}");
+    assert!(page.contains("/plugins?plugin="), "{page}");
+    assert!(!page.contains("private-one-time-code") && !page.contains("private-miele-secret"), "{page}");
+    let (status, _) = back(format!("code=private-one-time-code&state={state}")).await;
+    assert_eq!(status, 400, "a state is single use");
     assert_eq!(client.plugin(id).await["grants"], json!([]));
     server.shutdown().await.unwrap();
 }

@@ -7,6 +7,8 @@ use std::{
 };
 
 const REDIRECT: &str = "https://runewatt.example/miele";
+/// Where Runewatt catches sign-in redirects for plugins.
+const CAUGHT: &str = "https://home.example/api/runewatt/oauth/callback";
 #[derive(Clone)]
 struct Cloud(Arc<Mutex<State>>);
 struct State {
@@ -19,6 +21,9 @@ struct State {
     fail: u16,
     retry_after: u64,
     invalid_json: bool,
+    /// The redirect the code was issued for, and the PKCE challenge the sign-in link carried.
+    redirect: String,
+    challenge: Option<String>,
 }
 impl Cloud {
     fn new() -> Self {
@@ -38,6 +43,8 @@ impl Cloud {
             fail: 0,
             retry_after: 300,
             invalid_json: false,
+            redirect: REDIRECT.into(),
+            challenge: None,
         })))
     }
 }
@@ -48,7 +55,7 @@ impl FakeHttp for Cloud {
         if r.method == "POST" && r.path.ends_with("/token") {
             assert_eq!(r.form("client_id").as_deref(), Some("miele-client"));
             assert_eq!(r.form("client_secret").as_deref(), Some("secret-never-log"));
-            assert_eq!(r.form("redirect_uri").as_deref(), Some(REDIRECT));
+            assert_eq!(r.form("redirect_uri"), Some(s.redirect.clone()));
             if r.form("grant_type").as_deref() == Some("refresh_token") {
                 if s.reject_refresh {
                     return Resp::json(400, &json!({"error":"invalid_grant","private":"secret-never-log"}));
@@ -57,6 +64,13 @@ impl FakeHttp for Cloud {
                 s.refreshes += 1;
             } else {
                 assert_eq!(r.form("grant_type").as_deref(), Some("authorization_code"));
+                let verifier = r.form("code_verifier");
+                assert_eq!(
+                    verifier.is_some(),
+                    r.path.contains("openid-connect"),
+                    "PKCE only where the provider is OIDC"
+                );
+                assert_eq!(verifier.map(|v| challenge(&v)), s.challenge, "the verifier must match the sign-in link");
                 if r.form("code").as_deref() != Some("test-code") {
                     return Resp::json(400, &json!({"error":"invalid_grant"}));
                 }
@@ -97,24 +111,52 @@ fn start(c: &Cloud, config: Value) -> Harness {
     h.init().unwrap();
     h
 }
-fn callback(h: &mut Harness, provider: &str) -> String {
-    let value = h.call("miele.authorize", &[], json!({})).unwrap().unwrap();
+/// RFC 7636 S256: unpadded base64url of the verifier's SHA-256.
+fn challenge(verifier: &str) -> String {
+    use sha2::Digest;
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let bits: Vec<bool> = sha2::Sha256::digest(verifier.as_bytes())
+        .iter()
+        .flat_map(|b| (0..8).rev().map(move |i| b >> i & 1 == 1))
+        .collect();
+    bits.chunks(6).map(|c| A[c.iter().fold(0, |n, &b| n << 1 | usize::from(b)) << (6 - c.len())] as char).collect()
+}
+fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
+    url.split_once('?')?.1.split('&').find_map(|p| p.strip_prefix(key)?.strip_prefix('='))
+}
+/// Starts sign-in, checks the link, and returns the address Miele would send the browser back to.
+fn sign_in(c: &Cloud, h: &mut Harness, provider: &str, args: Value) -> String {
+    let value = h.call("miele.authorize", &[], args).unwrap().unwrap();
     let url = value["url"].as_str().unwrap();
     assert!(!url.contains("secret-never-log"));
     assert_eq!(url.contains("mcs_thirdparty_read"), provider != "legacy");
     assert!(!url.contains("mcs_thirdparty_write"));
     let pending: Value = serde_json::from_slice(&h.host().storage["pending"]).unwrap();
     let state = pending["state"].as_str().unwrap();
-    assert_eq!(state.len(), 64);
-    format!("{REDIRECT}?code=test-code&state={state}")
+    assert_eq!(param(url, "state"), Some(state));
+    let mut s = c.0.lock().unwrap();
+    s.challenge = param(url, "code_challenge").map(str::to_owned);
+    assert_eq!(s.challenge.is_some(), provider != "legacy");
+    if s.challenge.is_some() {
+        assert_eq!(param(url, "code_challenge_method"), Some("S256"));
+    }
+    s.redirect = pending["redirect_uri"].as_str().unwrap().to_owned();
+    format!("{}?code=test-code&state={state}", s.redirect)
 }
+fn callback(c: &Cloud, h: &mut Harness, provider: &str) -> String {
+    let cb = sign_in(c, h, provider, json!({}));
+    let pending: Value = serde_json::from_slice(&h.host().storage["pending"]).unwrap();
+    assert_eq!(pending["state"].as_str().unwrap().len(), 64);
+    assert!(cb.starts_with(REDIRECT));
+    cb
+}
+/// Signs in by hand: saving the pasted Callback URL finishes the sign-in.
 fn authorized(c: &Cloud, provider: &str, ids: &[&str]) -> Harness {
     let mut config = cfg(provider);
     config["device_ids"] = json!(ids);
     let mut h = start(c, config.clone());
-    config["callback_url"] = json!(callback(&mut h, provider));
+    config["callback_url"] = json!(callback(c, &mut h, provider));
     h.reconfigure(config).unwrap();
-    h.call("miele.finish", &[], json!({})).unwrap();
     h
 }
 fn value(h: &Harness, key: &str) -> String {
@@ -157,10 +199,8 @@ fn live_authorized(c: &Cloud) -> (Harness, Live) {
     let mut h = start(c, cfg("modern"));
     let live = Live::default();
     live.install(&mut h, c);
-    let mut config = cfg("modern");
-    config["callback_url"] = json!(callback(&mut h, "modern"));
-    h.reconfigure(config).unwrap();
-    h.call("miele.finish", &[], json!({})).unwrap();
+    let cb = callback(c, &mut h, "modern");
+    h.call("miele.finish", &[], json!({"callback_url": cb})).unwrap();
     (h, live)
 }
 fn completed(h: &Harness) -> usize {
@@ -268,10 +308,8 @@ fn live_authorization_rejection_refreshes_once_then_stops_and_rate_limits_honor_
             body.push(b"secret-never-log non-JSON provider error".to_vec());
             Ok(http_stream::Reply { status, headers: vec![("Retry-After".into(), "120".into())], body })
         });
-        let mut config = cfg("modern");
-        config["callback_url"] = json!(callback(&mut h, "modern"));
-        h.reconfigure(config).unwrap();
-        h.call("miele.finish", &[], json!({})).unwrap();
+        let cb = callback(&c, &mut h, "modern");
+        h.call("miele.finish", &[], json!({"callback_url": cb})).unwrap();
         h.advance(Duration::from_secs(10)).unwrap();
         if matches!(status, 401 | 403) {
             assert_eq!(value(&h, "connection"), "needs_setup");
@@ -344,7 +382,7 @@ fn official_oauth_setup_and_reported_only_grouped_monitoring() {
 fn oauth_rejects_wrong_state_redirect_duplicate_code_expiry_and_replay() {
     let c = Cloud::new();
     let mut h = start(&c, cfg("modern"));
-    let cb = callback(&mut h, "modern");
+    let cb = callback(&c, &mut h, "modern");
     for bad in [
         cb.replace("state=", "state=wrong"),
         cb.replace("runewatt.example", "attacker.example"),
@@ -354,7 +392,9 @@ fn oauth_rejects_wrong_state_redirect_duplicate_code_expiry_and_replay() {
         config["callback_url"] = json!(bad);
         h.reconfigure(config).unwrap();
         assert!(h.call("miele.finish", &[], json!({})).is_err());
+        assert!(h.call("miele.finish", &[], json!({"callback_url": bad})).is_err());
         assert_eq!(c.0.lock().unwrap().generation, 0);
+        assert!(h.host().storage.contains_key("pending"), "a wrong callback must not use up the sign-in");
     }
     h.advance(Duration::from_secs(601)).unwrap();
     let mut config = cfg("modern");
@@ -364,11 +404,55 @@ fn oauth_rejects_wrong_state_redirect_duplicate_code_expiry_and_replay() {
     assert_eq!(value(&h, "connection"), "needs_setup");
     assert!(!h.host().storage.contains_key("pending"));
     config = cfg("modern");
-    config["callback_url"] = json!(callback(&mut h, "modern"));
+    config["callback_url"] = json!(callback(&c, &mut h, "modern"));
     h.reconfigure(config).unwrap();
-    h.call("miele.finish", &[], json!({})).unwrap();
+    assert_eq!(value(&h, "connection"), "connected");
     assert!(h.call("miele.finish", &[], json!({})).is_err());
     assert_eq!(c.0.lock().unwrap().generation, 1);
+}
+
+#[test]
+fn runewatt_caught_redirect_signs_in_without_pasting() {
+    for provider in ["modern", "legacy"] {
+        let c = Cloud::new();
+        let mut h = start(&c, cfg(provider));
+        let state = "ab".repeat(32);
+        let cb = sign_in(&c, &mut h, provider, json!({"redirect_uri": CAUGHT, "state": state}));
+        assert_eq!(cb, format!("{CAUGHT}?code=test-code&state={state}"));
+        // The configured redirect is not where this sign-in comes back to.
+        assert!(
+            h.call("miele.finish", &[], json!({"callback_url": format!("{REDIRECT}?code=test-code&state={state}")}))
+                .is_err()
+        );
+        h.call("miele.finish", &[], json!({"callback_url": cb})).unwrap();
+        assert_eq!(value(&h, "connection"), "connected");
+        assert!(!h.host().storage.contains_key("pending"));
+        let tokens: Value = serde_json::from_slice(&h.host().storage["tokens"]).unwrap();
+        assert_eq!(tokens["redirect_uri"], CAUGHT);
+        // Refreshing keeps sending the redirect the tokens were issued for.
+        c.0.lock().unwrap().expire = true;
+        h.advance(Duration::from_secs(60)).unwrap();
+        assert_eq!(c.0.lock().unwrap().refreshes, 1);
+        assert!(h.call("miele.finish", &[], json!({"callback_url": cb})).is_err(), "the code is single use");
+    }
+}
+
+#[test]
+fn empty_redirect_uses_the_localhost_default() {
+    let c = Cloud::new();
+    let mut config = cfg("legacy");
+    config["redirect_uri"] = json!("");
+    let mut h = start(&c, config.clone());
+    c.0.lock().unwrap().redirect = "http://localhost/miele".into();
+    let value = h.call("miele.authorize", &[], json!({})).unwrap().unwrap();
+    let url = value["url"].as_str().unwrap();
+    assert!(url.starts_with("https://api.mcs3.miele.com/thirdparty/login?"));
+    assert!(url.contains("redirect_uri=http%3A%2F%2Flocalhost%2Fmiele&"), "{url}");
+    let pending: Value = serde_json::from_slice(&h.host().storage["pending"]).unwrap();
+    let state = pending["state"].as_str().unwrap();
+    config["callback_url"] = json!(format!("https://runewatt.example/miele?code=test-code&state={state}"));
+    h.reconfigure(config.clone()).unwrap();
+    assert!(h.call("miele.finish", &[], json!({})).is_err(), "the callback must come back to the default redirect");
 }
 
 #[test]

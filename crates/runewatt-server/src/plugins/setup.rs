@@ -2,6 +2,77 @@
 use super::*;
 use runewatt_pkg::config_schema::secret_values;
 
+/// Where a browser sign-in comes back to Runewatt ([`runewatt_pkg::setup::SetupOAuth`]).
+pub const OAUTH_CALLBACK: &str = "/api/runewatt/oauth/callback";
+/// How long a started sign-in waits for its callback.
+const OAUTH_TTL_MS: u64 = 10 * 60 * 1000;
+
+/// A started browser sign-in, by its state: whose it is, and where it comes back to.
+struct SignInPending {
+    plugin: String,
+    finish: String,
+    redirect_uri: String,
+    expires: u64,
+    context: runewatt_core::Context,
+}
+
+/// Started sign-ins. A state works once; a plugin has at most one waiting, the newest.
+static SIGN_INS: std::sync::LazyLock<Mutex<HashMap<String, SignInPending>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// The callback address for the address the browser is using (`https://home.example:8123`),
+/// or `None` if `origin` is not a bare http(s) origin.
+pub fn oauth_redirect(origin: &str) -> Option<String> {
+    if origin.len() > 255 {
+        return None;
+    }
+    let url = url::Url::parse(origin).ok()?;
+    let bare = matches!(url.scheme(), "http" | "https")
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && !origin.ends_with('/');
+    bare.then(|| format!("{}{OAUTH_CALLBACK}", url.origin().ascii_serialization()))
+}
+
+/// What the callback page says: the plugin to go back to, or why it can't.
+pub enum OAuthOutcome {
+    Done { plugin: String },
+    Failed { plugin: Option<String>, message: String },
+}
+
+fn escape_html(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '&' => "&amp;".into(),
+            '<' => "&lt;".into(),
+            '>' => "&gt;".into(),
+            '"' => "&quot;".into(),
+            '\'' => "&#39;".into(),
+            c => c.to_string(),
+        })
+        .collect()
+}
+
+/// The page a failed callback shows, with a way back to the plugin's settings.
+pub fn oauth_failure_page(plugin: Option<&str>, message: &str) -> String {
+    let back = plugin.map_or_else(|| "/plugins".to_owned(), |id| format!("/plugins?plugin={}", url_escape(id)));
+    format!(
+        "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">\
+         <title>Sign-in failed</title><body style=\"font:16px system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem\">\
+         <h1 style=\"font-size:1.3rem\">Sign-in didn't finish</h1><p>{}</p><p><a href=\"{}\">Back to Runewatt</a></p>",
+        escape_html(message),
+        escape_html(&back)
+    )
+}
+
+fn url_escape(text: &str) -> String {
+    url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
+}
+
 /// Only browser authorization URLs belong in this handoff, never bearer credentials.
 fn authorization_url(value: &Value) -> Option<String> {
     let text = value.as_str()?;
@@ -264,10 +335,13 @@ impl PluginSystem {
         Ok(result)
     }
 
+    /// Runs a setup action. `origin` is the address the browser is using, for a sign-in that
+    /// comes back to Runewatt (`setup.oauth.start`).
     pub async fn setup_action(
         &self,
         id: &str,
         service: &str,
+        origin: Option<&str>,
         context: runewatt_core::Context,
     ) -> Result<Value, WsError> {
         // Serialize with config changes, uninstall and grant revocation.
@@ -292,10 +366,32 @@ impl PluginSystem {
         if !m.domains.iter().any(|d| d == domain) || !self.bridge.owns_setup_service(id, domain, name) {
             return Err(WsError::invalid("The plugin has not registered this setup action"));
         }
+        let mut data = json!({});
+        if let Some(oauth) = setup.oauth.as_ref().filter(|o| o.start == service)
+            && let Some(origin) = origin
+        {
+            let redirect_uri = oauth_redirect(origin)
+                .ok_or_else(|| WsError::invalid("origin must be the browser's http(s) origin"))?;
+            let state = hex::encode(rand::random::<[u8; 32]>());
+            let now = now_ms();
+            let mut pending = SIGN_INS.lock();
+            pending.retain(|_, p| p.plugin != id && p.expires > now);
+            pending.insert(
+                state.clone(),
+                SignInPending {
+                    plugin: id.into(),
+                    finish: oauth.finish.clone(),
+                    redirect_uri: redirect_uri.clone(),
+                    expires: now + OAUTH_TTL_MS,
+                    context: context.clone(),
+                },
+            );
+            data = json!({"redirect_uri":redirect_uri, "state":state});
+        }
         let call = runewatt_plugin_host::bridge::ServiceCall {
             domain: domain.into(),
             service: name.into(),
-            data: json!({}),
+            data,
             target_entity_ids: vec![],
             return_response: true,
             context: Some(bridge::to_ctx(&context)),
@@ -307,6 +403,56 @@ impl PluginSystem {
             status["action_error"] = json!(redact(&e.to_string(), m, &self.config_for(m)));
         }
         Ok(status)
+    }
+
+    /// A browser came back from a sign-in (`query` is everything after `?`): hand the address
+    /// to the plugin that started it, once, if it is still waiting and still the same plugin.
+    pub async fn oauth_callback(&self, query: &str) -> OAuthOutcome {
+        let fail = |plugin: Option<&str>, message: &str| OAuthOutcome::Failed {
+            plugin: plugin.map(str::to_owned),
+            message: message.to_owned(),
+        };
+        let state =
+            url::form_urlencoded::parse(query.as_bytes()).find(|(k, _)| k == "state").map(|(_, v)| v.into_owned());
+        let pending = state.and_then(|s| SIGN_INS.lock().remove(&s)).filter(|p| p.expires > now_ms());
+        let Some(pending) = pending else {
+            return fail(None, "This sign-in has expired or was already used. Start sign-in again in Runewatt.");
+        };
+        let id = pending.plugin.as_str();
+        let _guard = self.ops.lock().await;
+        let Ok(entry) = self.entry(id) else { return fail(None, "The plugin that started this sign-in is gone.") };
+        if !entry.enabled || entry.revoked.is_some() || self.status_of(id, true).0 != "running" {
+            return fail(Some(id), "The plugin isn't running. Start it and sign in again.");
+        }
+        let loaded = self
+            .with_installer(|i| {
+                let pair = i.load(id)?;
+                self.reverify(i, id, &pair.1)?;
+                Ok(pair)
+            })
+            .map_err(pkg_err);
+        let Ok((_, pkg)) = loaded else { return fail(Some(id), "The plugin's package could not be verified.") };
+        let m = pkg.manifest();
+        let declared = m.setup.as_ref().and_then(|s| s.oauth.as_ref()).is_some_and(|o| o.finish == pending.finish);
+        let Some((domain, name)) = pending.finish.split_once('.') else { return fail(Some(id), "Invalid sign-in.") };
+        if !declared || !self.bridge.owns_setup_service(id, domain, name) {
+            return fail(Some(id), "The plugin no longer takes this sign-in. Start sign-in again.");
+        }
+        let call = runewatt_plugin_host::bridge::ServiceCall {
+            domain: domain.into(),
+            service: name.into(),
+            data: json!({"callback_url": format!("{}?{query}", pending.redirect_uri)}),
+            target_entity_ids: vec![],
+            return_response: false,
+            context: Some(bridge::to_ctx(&pending.context)),
+        };
+        match self.manager.call_service(id, call).await {
+            Ok(_) => OAuthOutcome::Done { plugin: id.into() },
+            Err(e) => {
+                let message = redact(&e.to_string(), m, &self.config_for(m));
+                OAuthOutcome::Failed { plugin: Some(id.into()), message }
+            }
+        }
     }
 }
 

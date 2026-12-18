@@ -4,14 +4,17 @@ Read-only monitoring through Miele's official third-party cloud API. Appliances 
 
 ## Setup
 
-1. Generate your own client ID and secret at [Miele's developer portal](https://developer.miele.com/). Register a redirect URL you control. Do not use a third-party URL that would receive your authorization code.
-2. In the plugin's Setup panel, enter the client ID, secret and exact registered redirect URL. HTTPS is required except for loopback HTTP. The URL must have no query, fragment or embedded credentials.
-3. Choose **modern** authorization for a country supported by the [current provider](https://developer.miele.com/docs/authorization). Choose **legacy** where Miele still requires it, including the US at the time this was implemented (December 2026). Account country is selected on Miele's login page. The modern provider requests only `openid mcs_thirdparty_read`; legacy consent does not offer those granular scopes, but this plugin issues no appliance commands.
-4. Save, choose **Start sign-in**, and open the **Sign in at …** link. Approve the account and appliances on Miele's site.
-5. After redirection, copy the complete browser address into the password-protected **Callback URL** field. The redirect page does not have to load. Save and choose **Finish sign-in** within ten minutes. The protected saved callback is ignored after success; replace it when signing in again. Each handoff can be exchanged only once; start a new sign-in after an exchange fails.
-6. The connected status lists appliance names and IDs. Leave **Device IDs** empty to monitor every approved appliance, or enter a subset. Missing selected devices produce a setup message; cloud-removed devices become unavailable.
+1. Generate your own client ID and secret at [Miele's developer portal](https://developer.miele.com/). The portal registers no redirect URL, and you don't need one.
+2. In the plugin's Setup panel, enter the client ID and secret.
+3. Choose **modern** authorization for a country supported by the [current provider](https://developer.miele.com/docs/authorization). Choose **legacy** where Miele still requires it, including the US at the time this was implemented (December 2026). Account country is selected on Miele's login page. The modern provider requests only `openid mcs_thirdparty_read` and uses PKCE; legacy consent does not offer those granular scopes, but this plugin issues no appliance commands.
+4. Save and choose **Sign in with Miele**. The tab goes to Miele; approve the account and appliances there. Miele sends the browser back to Runewatt (`/api/runewatt/oauth/callback`), which hands the code to the plugin and opens its settings again, signed in. Sign in within ten minutes.
+5. The connected status lists appliance names and IDs. Leave **Device IDs** empty to monitor every approved appliance, or enter a subset. Missing selected devices produce a setup message; cloud-removed devices become unavailable.
 
-These controls work in normal plugin setup; Developer Tools are not required. Runewatt does not yet automatically capture OAuth callbacks, so copying the redirected address is intentional. Authorization state is random, expires after ten minutes and is checked with the registered redirect address. Tokens are persisted in plugin-private storage, refreshed and rotated automatically, and invalidated when the configured credentials/provider/redirect change. No account password, response bodies or tokens are logged.
+These controls work in normal plugin setup; Developer Tools are not required. Miele returns to the address Runewatt was opened at, so sign in from the address you normally use.
+
+**Signing in by hand.** Without the web app (or when Miele can't reach that address back), the advanced **Redirect URL** and **Callback URL** fields remain: leave Redirect URL empty to use `http://localhost/miele`, which doesn't have to load (a custom one must be HTTPS, or HTTP on loopback, with no query, fragment or embedded credentials; never use a third-party URL, which would receive your authorization code). Start sign-in through the `miele.authorize` service, open the link, then paste the complete address the browser lands on into the password-protected Callback URL and save: saving finishes the sign-in.
+
+Authorization state is random, single use, expires after ten minutes and is checked against the address the sign-in was started for. Each handoff can be exchanged only once; start a new sign-in after an exchange fails. Tokens are persisted in plugin-private storage with the redirect they were issued for, refreshed and rotated automatically, and invalidated when the configured credentials/provider/redirect change. No account password, response bodies or tokens are logged.
 
 ## Monitoring and recovery
 
@@ -40,4 +43,4 @@ For completion notifications, use the **`miele_cycle_completed`** event, optiona
 - Harness: `cargo test -p runewatt-plugin-harness --test plugins miele::`
 - WASM: `cargo build --manifest-path plugins/Cargo.toml --target wasm32-wasip2 --release -p miele`
 
-The tests cover both authorization providers, read-only scope, state/redirect/expiry/replay checks, token rotation and re-authentication, selected/grouped appliances, unsupported fields, rate limiting, outages, removal/recovery, fragmented and partial SSE reports, stale heartbeats, response limits, restart/reconfiguration isolation, and cycle-completion automation behavior. Catalog admission records implementation and protocol coverage; it is not a claim of live-account or household-device validation.
+The tests cover both authorization providers, read-only scope, PKCE, the Runewatt-caught redirect, state/redirect/expiry/replay checks, token rotation and re-authentication, selected/grouped appliances, unsupported fields, rate limiting, outages, removal/recovery, fragmented and partial SSE reports, stale heartbeats, response limits, restart/reconfiguration isolation, and cycle-completion automation behavior. Catalog admission records implementation and protocol coverage; it is not a claim of live-account or household-device validation.

@@ -2782,6 +2782,50 @@ fn rest_error(e: WsError) -> axum::response::Response {
     runewatt_api::rest::message(status, e.message)
 }
 
+/// Where a plugin's browser sign-in comes back (`setup.oauth`): no sign-in of Runewatt's own is
+/// needed, because only the browser that started the sign-in has its one-time state.
+fn oauth_callback_route(sys: &Arc<PluginSystem>) -> RouteSpec {
+    let sys = sys.clone();
+    RouteSpec::get(
+        setup::OAUTH_CALLBACK,
+        "plugin_oauth_callback",
+        "plugins",
+        Need::Public,
+        "Where a plugin's browser sign-in comes back: hands the address to the plugin that started it, once, then returns to its settings",
+        move || {
+            let sys = sys.clone();
+            axum::routing::get(move |axum::extract::RawQuery(query): axum::extract::RawQuery| {
+                let sys = sys.clone();
+                async move {
+                    use axum::response::{Html, IntoResponse, Redirect};
+                    let query = query.unwrap_or_default();
+                    let none = || {
+                        let message = "This address only works when a sign-in sends you back here.";
+                        (axum::http::StatusCode::BAD_REQUEST, Html(setup::oauth_failure_page(None, message)))
+                            .into_response()
+                    };
+                    if query.len() > 8192 {
+                        return none();
+                    }
+                    match sys.oauth_callback(&query).await {
+                        setup::OAuthOutcome::Done { plugin } => {
+                            let to: String = url::form_urlencoded::byte_serialize(plugin.as_bytes()).collect();
+                            Redirect::to(&format!("/plugins?plugin={to}")).into_response()
+                        }
+                        setup::OAuthOutcome::Failed { plugin, message } => (
+                            axum::http::StatusCode::BAD_REQUEST,
+                            Html(setup::oauth_failure_page(plugin.as_deref(), &message)),
+                        )
+                            .into_response(),
+                    }
+                }
+            })
+        },
+    )
+    .query("state", true, "The sign-in's one-time state", json!({"type": "string"}))
+    .not_for_agents()
+}
+
 /// The network list and device inspector over REST, so MCP agents can help work a device out.
 fn network_routes(sys: &Arc<PluginSystem>) -> Vec<RouteSpec> {
     use axum::response::IntoResponse;
@@ -2847,6 +2891,7 @@ pub fn plugin_routes(sys: Arc<PluginSystem>) -> Vec<RouteSpec> {
     let mut routes = network_routes(&sys);
     routes.extend(media_relay::routes(&sys));
     routes.extend(tesla_key::routes(&sys));
+    routes.push(oauth_callback_route(&sys));
     routes.extend([RouteSpec::get(
         "/api/runewatt/plugins",
         "list_plugins",
@@ -2884,8 +2929,8 @@ impl WsExtension for PluginsExt {
                 .params(obj(json!({"language": language_param()}), &[])),
             WsCommandSpec::new("runewatt/plugins/setup_status", Need::Admin, "Current connection status from the plugin's declared setup entity")
                 .params(obj(id.clone(), &["plugin_id"])),
-            WsCommandSpec::new("runewatt/plugins/setup_action", Need::Admin, "Run a declared setup action on the installed plugin; never changes grants")
-                .params(obj(json!({"plugin_id":{"type":"string"},"service":{"type":"string"}}), &["plugin_id", "service"])),
+            WsCommandSpec::new("runewatt/plugins/setup_action", Need::Admin, "Run a declared setup action on the installed plugin; never changes grants. For the plugin's browser sign-in (setup.oauth.start), `origin` is the browser's own address, so the sign-in comes back to Runewatt")
+                .params(obj(json!({"plugin_id":{"type":"string"},"service":{"type":"string"},"origin":{"type":"string"}}), &["plugin_id", "service"])),
             WsCommandSpec::new("runewatt/plugins/search", Need::PluginsRead, "Search the plugin catalogs")
                 .params(obj(json!({"query": {"type": "string"}, "language": language_param()}), &[])),
             WsCommandSpec::new("runewatt/plugins/inspect", Need::PluginsRead, "Manifest, trust tier and provenance of a package").params(obj(pref.clone(), &["ref"])),
@@ -3071,7 +3116,7 @@ impl WsExtension for PluginsExt {
                         "setup_status" => sys.setup_status(&plugin_id()?),
                         "setup_action" => {
                             let service = req.str("service").ok_or_else(|| WsError::invalid("service is required"))?;
-                            sys.setup_action(&plugin_id()?, service, req.context()).await
+                            sys.setup_action(&plugin_id()?, service, req.str("origin"), req.context()).await
                         }
                         "uninstall" => sys.uninstall(&plugin_id()?).await.map(|()| Value::Null),
                         "set_enabled" => {
