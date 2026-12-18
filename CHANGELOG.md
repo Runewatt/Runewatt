@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.93 (2026-12-18)
+
+- Plugin sign-in: a plugin can have Runewatt catch the sign-in page's redirect, so signing in to a cloud account is one click. Sign in takes you to the service and back to the plugin's settings, signed in, with nothing to paste and no redirect address to register. Plugin authors: `setup.oauth` in the manifest (format 1.8) and `setup::redirect` in the SDK, in docs/plugin-setup.md.
+- Miele 0.3.0 uses it: Sign in with Miele is the one step after entering your client ID and secret, with PKCE on the current provider. Pasting the returned address by hand still works and finishes when saved. The setup panel shows a sign-in link and any error right under the button you pressed.
+
 ## v0.9.92 (2026-12-18)
 
 - Dashboards: the house summary at the top of the home dashboard has settings in the dashboard editor. Turn it off, choose what it says (lights, temperature, doors and windows, locks, scenes), leave out a light, door or lock, and pick which thermostat or sensor it reads inside and out. Another dashboard can show it too.
