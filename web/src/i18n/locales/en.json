@@ -644,6 +644,10 @@
   "cu.free": "{time} free",
   "cu.nothing_day": "Nothing planned",
   "cu.further": "Further out",
+  "cu.more_further": {
+    "one": "And {count} more further out",
+    "other": "And {count} more further out"
+  },
   "cu.nothing_further": {
     "one": "Nothing big in the next month.",
     "other": "Nothing big in the next {count} months."

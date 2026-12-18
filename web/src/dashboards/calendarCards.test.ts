@@ -14,13 +14,21 @@ const conn = {
     const start = Date.parse(String(msg.start))
     const end = Date.parse(String(msg.end))
     const ids = msg.entity_ids as string[]
-    return Promise.resolve(Object.fromEntries(ids.map((id) => [id, id === 'calendar.broken' ? { error: 'unavailable' } : { events: mockCalendarEvents(id, start, end, Date.now(), 'America/Toronto') }])))
+    return Promise.resolve(Object.fromEntries(ids.map((id) => [id, id === 'calendar.broken' ? { error: 'unavailable' } : { events: id === 'calendar.school' ? schoolEvents(start, end) : mockCalendarEvents(id, start, end, Date.now(), 'America/Toronto') }])))
   },
 }
-const ent = (entity_id: string, name: string): HassEntity =>
+// A school calendar as some write a break: the same all-day event once a day, from Dec 17 to
+// Jan 23, then a long weekend away every week after it.
+const day = (n: number) => new Date(Date.UTC(2026, 11, 17 + n)).toISOString().slice(0, 10)
+function schoolEvents(start: number, end: number) {
+  const out: { summary: string; start: string; end: string }[] = []
+  for (let n = 0; n < 38; n++) out.push({ summary: 'Track out', start: day(n), end: day(n + 1) })
+  for (let w = 0; w < 30; w++) out.push({ summary: `Trip ${w + 1}`, start: day(40 + 7 * w), end: day(43 + 7 * w) })
+  return out.filter((e) => Date.parse(e.start) < end && Date.parse(e.end) > start)
+}const ent = (entity_id: string, name: string): HassEntity =>
   ({ entity_id, state: 'off', attributes: { friendly_name: name }, last_changed: '', last_updated: '', context: { id: '', parent_id: null, user_id: null } }) as HassEntity
 const fakeHass = reactive({
-  entities: { 'calendar.family': ent('calendar.family', 'Family'), 'calendar.work': ent('calendar.work', 'Work'), 'calendar.broken': ent('calendar.broken', 'Old account') } as HassEntities,
+  entities: { 'calendar.family': ent('calendar.family', 'Family'), 'calendar.work': ent('calendar.work', 'Work'), 'calendar.broken': ent('calendar.broken', 'Old account'), 'calendar.school': ent('calendar.school', 'School') } as HassEntities,
   conn: conn as unknown,
   config: { time_zone: 'America/Toronto' },
 })
@@ -91,6 +99,14 @@ describe('the calendar cards', () => {
     expect(text).not.toContain('Concert')
   })
 
+  it('shows a break the week already has once, and keeps further out short', async () => {
+    const el = await mount(ComingUpCard, 'coming-up', ['calendar.school'], { months: 12 })
+    const far = el.querySelector('.beyond')!
+    expect(far.textContent).not.toContain('Track out')
+    expect(el.textContent).toContain('Track out')
+    expect(far.querySelectorAll('button').length).toBeLessThanOrEqual(12)
+    expect(far.textContent).toMatch(/And \d+ more further out/)
+  })
   it('asks for calendars when it has none', async () => {
     const el = await mount(ComingUpCard, 'coming-up', [])
     expect(sent).toHaveLength(0)

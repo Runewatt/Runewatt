@@ -19,6 +19,9 @@ import NowNext from './calendar/NowNext.vue'
 import FarTiles from './calendar/FarTiles.vue'
 import EventSheet from './calendar/EventSheet.vue'
 
+/** The most tiles Further out shows; the rest are counted. */
+const MAX_FURTHER = 12
+
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
 const ids = computed(() => (props.card.entities ?? []).filter((id) => id.startsWith('calendar.')))
@@ -59,7 +62,12 @@ const later = computed(() =>
   }),
 )
 const todayItems = computed(() => withGaps(todays.value, now.value, startOfDay(addDays(today.value, 1), zone.value)))
-const bigOnes = computed(() => far.events.value.filter((e) => e.startDay >= weekEnd.value && significant(e, today.value, rules.value)))
+// An all-day run that the week already shows (a break that starts this week) isn't a new tile.
+const continues = (e: CalEvent) => e.allDay && near.events.value.some((n) => n.allDay && n.cal === e.cal && n.summary === e.summary && n.endDay >= e.startDay)
+const further = computed(() => far.events.value.filter((e) => e.startDay >= weekEnd.value && significant(e, today.value, rules.value) && !continues(e)))
+// A card many screens tall is hard to read and can stop some browsers painting the page.
+const bigOnes = computed(() => further.value.slice(0, MAX_FURTHER))
+const moreFurther = computed(() => further.value.length - bigOnes.value.length)
 
 function dayName(k: DayKey): string {
   if (k === addDays(today.value, 1)) return t('cu.tomorrow')
@@ -116,7 +124,10 @@ const selected = ref<CalEvent | null>(null)
 
       <section class="beyond" :aria-label="t('cu.further')">
         <h3>{{ t('cu.further') }}</h3>
-        <FarTiles v-if="bigOnes.length" :events="bigOnes" :today="today" :first="first" :loc="loc" :color-of="colorOf" @open="selected = $event" />
+        <template v-if="bigOnes.length">
+          <FarTiles :events="bigOnes" :today="today" :first="first" :loc="loc" :color-of="colorOf" @open="selected = $event" />
+          <p v-if="moreFurther" class="quiet">{{ t('cu.more_further', { count: moreFurther }) }}</p>
+        </template>
         <p v-else-if="far.status.value === 'ready'" class="quiet">{{ t('cu.nothing_further', { count: months }) }}</p>
       </section>
     </template>

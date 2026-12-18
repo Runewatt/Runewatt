@@ -440,6 +440,9 @@ that meet or overlap are shown as one event across their days (`mergeRepeats` in
   | up to 3 months | all-day and multi-day events, and ones of about a day (20 hours) or more |
   | further | events of 3 days or more |
 
+  It shows at most 12 tiles further out and counts the rest, and leaves out the rest of an
+  all-day run the week already shows (a break that starts this week).
+
   The top refreshes every minute and its events every five; the long range is read once an
   hour, or soon after a calendar's state changes.
 - The layout rules are pure functions in `web/src/dashboards/calendar/`, tested in
