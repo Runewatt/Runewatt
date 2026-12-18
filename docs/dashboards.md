@@ -408,7 +408,9 @@ nothing more. Each calendar has a color, from `colors` (hex, by the order of `en
 palette. Times follow the home's time zone (from its config, not the browser's), and 12- or
 24-hour clocks and the first day of the week follow the app's language with the browser's
 region; `week_start` overrides the latter. Tapping an event shows its title, when, length,
-location, description and calendar.
+location, description and calendar. All-day events with the same name on the same calendar
+that meet or overlap are shown as one event across their days (`mergeRepeats` in
+`calendar/events.ts`), since calendars often write a break or a trip as one all-day event a day.
 
 - **`calendar`** switches between month, week, day and list views on the card (`view` is where
   it starts), with previous, today and next. All-day and multi-day events are bars across the

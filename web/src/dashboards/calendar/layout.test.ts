@@ -43,6 +43,32 @@ describe('provider events', () => {
     expect(got.unavailable).toEqual(['calendar.school'])
   })
 
+  it('merge a daily repeat of an all-day event into one event across its days', () => {
+    const day = (d: string, summary: string): RawEvent => ({ summary, start: `2026-12-${d}`, end: `2026-12-${String(Number(d) + 1).padStart(2, '0')}`, uid: summary })
+    const raw: RawEvent[] = [
+      day('19', 'Track Out'), day('20', 'Track Out'), day('21', 'Track Out'),
+      day('21', 'Winter break'), day('22', 'Winter break'),
+      // A gap starts a new run.
+      day('24', 'Track Out'),
+      { summary: 'Pick up', start: '2026-12-20T21:00:00Z', end: '2026-12-20T22:00:00Z' },
+      { summary: 'Pick up', start: '2026-12-21T21:00:00Z', end: '2026-12-21T22:00:00Z' },
+    ]
+    const got = fromAnswers({ 'calendar.family': { events: raw }, 'calendar.work': { events: [day('20', 'Track Out')] } }, TO).events
+    const brief = got.map((e) => `${e.cal.slice(9)} ${e.summary} ${e.startDay}..${e.endDay}`)
+    expect(brief).toEqual([
+      'family Track Out 2026-12-19..2026-12-22',
+      // Another calendar's event of the same name stays its own.
+      'work Track Out 2026-12-20..2026-12-21',
+      'family Pick up 2026-12-20..2026-12-21',
+      'family Winter break 2026-12-21..2026-12-23',
+      'family Pick up 2026-12-21..2026-12-22',
+      'family Track Out 2026-12-24..2026-12-25',
+    ])
+    const merged = got[0]!
+    expect(spanDays(merged)).toBe(3)
+    expect(merged.end - merged.start).toBe(3 * 24 * 3600_000)
+  })
+
   it('pick colors: the chosen one, else the palette in turn', () => {
     expect(calendarColor(0, ['#123456'])).toBe('#123456')
     expect(calendarColor(1, ['#123456'])).toBe(PALETTE[1])

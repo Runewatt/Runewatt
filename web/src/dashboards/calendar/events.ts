@@ -62,6 +62,36 @@ export function byStart(a: CalEvent, b: CalEvent): number {
   return a.start - b.start || Number(b.allDay) - Number(a.allDay) || b.end - a.end || a.summary.localeCompare(b.summary)
 }
 
+/**
+ * All-day events with the same name on the same calendar that meet or overlap become one
+ * event across all their days. Calendars often write a break or a trip as one all-day event a
+ * day (a daily repeat), which would otherwise show as a tile or bar per day. `events` must be
+ * in `byStart` order; the result is too.
+ */
+export function mergeRepeats(events: CalEvent[]): CalEvent[] {
+  const out: CalEvent[] = []
+  const open = new Map<string, CalEvent>()
+  for (const e of events) {
+    if (!e.allDay || !e.summary) {
+      out.push(e)
+      continue
+    }
+    const id = `${e.cal}\u0000${e.summary}`
+    const run = open.get(id)
+    if (run && e.startDay <= run.endDay) {
+      if (e.endDay > run.endDay) {
+        run.endDay = e.endDay
+        run.end = e.end
+      }
+      continue
+    }
+    const copy = { ...e }
+    open.set(id, copy)
+    out.push(copy)
+  }
+  return out
+}
+
 /** Every calendar's events in the home zone, and the calendars that couldn't answer. */
 export function fromAnswers(answers: CalendarAnswers, zone: string): { events: CalEvent[]; unavailable: string[] } {
   const events: CalEvent[] = []
@@ -76,7 +106,7 @@ export function fromAnswers(answers: CalendarAnswers, zone: string): { events: C
       if (e) events.push(e)
     })
   }
-  return { events: events.sort(byStart), unavailable: unavailable.sort() }
+  return { events: mergeRepeats(events.sort(byStart)), unavailable: unavailable.sort() }
 }
 
 /** Events that touch the days `[first, first + days)`. */
