@@ -6,6 +6,7 @@ mod calendar;
 mod dav;
 mod feed;
 mod feeds;
+mod google;
 mod ics;
 mod rrule;
 mod windows_zones;
@@ -97,8 +98,12 @@ fn color(value: &str) -> Option<String> {
         .then(|| value.to_ascii_lowercase())
 }
 
-/// A `webcal://` address, or one whose path ends in `.ics`, is a feed whatever else is set.
+/// A `webcal://` address, one whose path ends in `.ics`, or a Google Calendar share link is a
+/// feed whatever else is set.
 fn looks_like_feed(raw: &str) -> bool {
+    if google::is_share_link(raw) {
+        return true;
+    }
     let lower = raw.trim().to_ascii_lowercase();
     if lower.starts_with("webcal://") || lower.starts_with("webcals://") {
         return true;
@@ -613,6 +618,8 @@ mod tests {
             "WEBCALS://calendar.example.com/a",
             "https://calendar.example.com/private-abc/basic.ics",
             "https://calendar.example.com/feed/family.ICS?token=secret",
+            "https://calendar.google.com/calendar/u/0?cid=c29tZW9uZUBleGFtcGxlLmNvbQ",
+            "https://calendar.google.com/calendar/embed?src=someone%40example.com",
         ] {
             assert!(looks_like_feed(feed), "{feed}");
         }

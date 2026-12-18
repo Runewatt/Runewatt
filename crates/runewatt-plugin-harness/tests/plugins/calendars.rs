@@ -203,6 +203,40 @@ fn failures_back_off_keep_recent_events_and_never_reveal_the_address() {
 }
 
 #[test]
+fn google_share_links_read_the_public_feed_and_private_calendars_say_where_the_secret_address_is() {
+    // "someone@example.com" in base64, as Google's share links carry it.
+    let link = "https://calendar.google.com/calendar/u/0?cid=c29tZW9uZUBleGFtcGxlLmNvbQ";
+    let private = Arc::new(Mutex::new(false));
+    let paths = Arc::new(Mutex::new(Vec::new()));
+    let (p, seen) = (private.clone(), paths.clone());
+    let mut h = Harness::new("calendars")
+        .config(json!({"calendars":[{"name":"Mine","address":link}],"time_zone":"America/New_York"}))
+        .net(FakeNet::new().http("calendar.google.com", move |r: &Req| {
+            seen.lock().unwrap().push(r.path.clone());
+            match *p.lock().unwrap() {
+                false => Resp {
+                    status: 200,
+                    headers: vec![("Content-Type".into(), "text/calendar".into())],
+                    body: ICS.as_bytes().to_vec(),
+                },
+                true => Resp::text(404, "Not Found"),
+            }
+        }))
+        .build()
+        .unwrap();
+    h.init().unwrap();
+    h.call("calendars.test_connection", &[], json!({})).unwrap();
+    assert_eq!(paths.lock().unwrap().last().unwrap(), "/calendar/ical/someone@example.com/public/basic.ics");
+    let id = h.find("calendar", "feed_1");
+    assert!(h.call("calendar.get_events", &[&id], feed_range()).is_ok());
+
+    *private.lock().unwrap() = true;
+    let error = h.call("calendars.test_connection", &[], json!({})).unwrap_err();
+    assert!(error.contains("private") && error.contains("Secret address in iCal format"), "{error}");
+    assert!(!error.contains("CalDAV"), "{error}");
+}
+
+#[test]
 fn removed_feeds_take_their_calendars_with_them() {
     let f = feed_fixture();
     let mut cfg = feed_config();

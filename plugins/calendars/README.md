@@ -22,6 +22,12 @@ Addresses are told apart by their form:
   with its path and trailing slash, and an app password when the provider requires one.
   Every event calendar in the account is found and shown, and the list is refreshed hourly.
   Basic authentication is supported; OAuth and digest authentication are not.
+- **Google Calendar share links.** A link like
+  `https://calendar.google.com/calendar/u/0?cid=…` is read as the calendar's public feed,
+  even with a username. That works for public calendars, such as holidays. A private calendar has no public feed:
+  use its **Secret address in iCal format** instead. In Google Calendar on a computer, open
+  Settings, choose the calendar under **Settings for my calendars**, and copy that address
+  from **Integrate calendar**.
 
 With no username, an address that is neither is read as a feed. If its server answers with
 something other than a calendar, or asks to sign in, the error says to enter the account's

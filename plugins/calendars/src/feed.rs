@@ -80,6 +80,9 @@ pub fn normalize(raw: &str, local: bool) -> Result<Source, String> {
         return Err("The address has no server name".into());
     }
     url.set_fragment(None);
+    if let Some(feed) = crate::google::public_feed(&url) {
+        url = feed?;
+    }
     let lan = local && (url.scheme() == "http" || private_host(&url));
     Ok(Source { url, lan, lan_fallback: local && !lan })
 }
@@ -152,6 +155,8 @@ pub fn status_message(host: &str, status: u16) -> String {
 /// Download a feed, following at most three redirects within its own server.
 pub fn fetch(source: &Source, validators: &Validators, timeout_ms: u64, now_ms: u64) -> Result<Fetched, Failure> {
     let host = source.host();
+    // Google answers a private calendar's public feed with "not found" or a sign-in page.
+    let google_public = crate::google::is_public_feed(&source.url);
     let mut url = source.url.clone();
     for _ in 0..=MAX_REDIRECTS {
         let mut request = Request::get(url.as_str())
@@ -213,6 +218,7 @@ pub fn fetch(source: &Source, validators: &Validators, timeout_ms: u64, now_ms: 
                     });
                 match next {
                     Some(next) => url = next,
+                    None if google_public => return Err(Failure::new(crate::google::PRIVATE.into())),
                     None => {
                         return Err(Failure::new(format!(
                             "{host} redirects the calendar feed to a different server. Copy the calendar's current private address into settings"
@@ -220,6 +226,7 @@ pub fn fetch(source: &Source, validators: &Validators, timeout_ms: u64, now_ms: 
                     }
                 }
             }
+            401 | 403 | 404 if google_public => return Err(Failure::new(crate::google::PRIVATE.into())),
             status => {
                 return Err(Failure {
                     message: status_message(&host, status),
@@ -265,6 +272,17 @@ mod tests {
             assert!(!error.contains("a.ics") && !error.contains("pw"), "{error}");
         }
         assert!(normalize(&format!("https://calendar.example.com/{}", "a".repeat(MAX_URL)), false).is_err());
+    }
+
+    #[test]
+    fn google_share_links_read_the_public_feed() {
+        let s = normalize("https://calendar.google.com/calendar/u/0?cid=c29tZW9uZUBleGFtcGxlLmNvbQ", false).unwrap();
+        assert_eq!(s.url.as_str(), "https://calendar.google.com/calendar/ical/someone@example.com/public/basic.ics");
+        assert_eq!(s.host(), "calendar.google.com");
+        let secret = "https://calendar.google.com/calendar/ical/someone%40example.com/private-abc123/basic.ics";
+        assert_eq!(normalize(secret, false).unwrap().url.as_str(), secret);
+        assert!(normalize("https://calendar.google.com/calendar/u/0", false).is_err());
+        assert!(crate::google::PRIVATE.contains("Secret address in iCal format"));
     }
 
     #[test]

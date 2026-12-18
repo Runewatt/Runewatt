@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "runewatt.calendars",
   "name": "Calendars",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": "0.2.0",
   "description": "Read any calendar by its address: the private iCal address a hosted calendar publishes, or a CalDAV account on a server such as Nextcloud or Radicale. Each calendar's events, recurring ones included, show on dashboards and in automations.",
   "authors": ["Runewatt contributors"],
@@ -25,7 +25,7 @@
         "type": "object", "title": "Calendar", "additionalProperties": false, "required": ["name", "address"],
         "properties": {
           "name": {"type": "string", "title": "Name", "minLength": 1, "maxLength": 128, "description": "What to call this calendar, such as Family or Work. A CalDAV account's calendars keep their own names unless it has only one."},
-          "address": {"type": "string", "title": "Address", "format": "password", "minLength": 1, "maxLength": 4096, "description": "A hosted calendar's private (secret) address in iCal format, from its sharing or integration settings: it ends in .ics or starts with webcal://. Or a CalDAV account's address (Nextcloud, Radicale and other CalDAV servers). Kept like a password and not shown again after saving."},
+          "address": {"type": "string", "title": "Address", "format": "password", "minLength": 1, "maxLength": 4096, "description": "A hosted calendar's private (secret) address in iCal format, from its sharing or integration settings: it ends in .ics or starts with webcal://. A public Google calendar's share link works too. Or a CalDAV account's address (Nextcloud, Radicale and other CalDAV servers). Kept like a password and not shown again after saving."},
           "username": {"type": "string", "title": "CalDAV username (optional)", "maxLength": 512, "description": "Only for a CalDAV account. Leave empty for an iCal address."},
           "password": {"type": "string", "title": "CalDAV app password (optional)", "format": "password", "maxLength": 2048, "description": "Use an app password when your provider requires one."},
           "color": {"type": "string", "title": "Color (optional)", "pattern": "^(#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6})?$", "description": "A hex color such as #3366cc."}
@@ -37,7 +37,7 @@
     }
   },
   "setup": {
-    "instructions": "Add an entry for each calendar: a name, and a hosted calendar's private iCal address (it ends in .ics or starts with webcal://) or a CalDAV account's address. A CalDAV account also needs its own username and app password. Save, allow the internet permission, then check the connection: each feed becomes a calendar, and each account shows all of its calendars. Calendars here are read-only: change events in the calendar app itself.",
+    "instructions": "Add an entry for each calendar: a name, and a hosted calendar's private iCal address (it ends in .ics or starts with webcal://), a public Google calendar's share link, or a CalDAV account's address. For a private Google calendar, copy its Secret address in iCal format from the calendar's settings in Google Calendar, under Integrate calendar. A CalDAV account also needs its own username and app password. Save, allow the internet permission, then check the connection: each feed becomes a calendar, and each account shows all of its calendars. Calendars here are read-only: change events in the calendar app itself.",
     "status_entity": {"domain": "sensor", "unique_id": "connection"},
     "test_service": "calendars.test_connection"
   },
