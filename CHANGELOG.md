@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.90 (2026-12-18)
+
+- Calendars: a Google Calendar share link works as a calendar's address. A public calendar, such as holidays, is read from it. For a private calendar, the error says where Google Calendar shows its secret iCal address.
+
 ## v0.9.89 (2026-12-16)
 
 - New Roborock plugin: robots controlled on your network over the local protocol (1.0 and L01), with keys read from your Roborock account after an emailed code or entered by hand: start, pause, stop, send home, locate, suction, room cleaning, status, errors and brush and filter wear.
