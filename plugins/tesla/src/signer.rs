@@ -18,7 +18,7 @@ use crate::pb::{self, Msg, Val};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes128Gcm, Nonce};
 use hmac::{Hmac, Mac};
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::{PublicKey, SecretKey};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
@@ -72,7 +72,7 @@ impl Key {
     }
     /// The public key as an uncompressed point (`04 || X || Y`, 65 bytes).
     pub fn public(&self) -> Vec<u8> {
-        self.0.public_key().to_encoded_point(false).as_bytes().to_vec()
+        self.0.public_key().to_sec1_point(false).as_bytes().to_vec()
     }
     /// The session key `K` shared with a car's public key.
     pub fn session_key(&self, peer: &[u8]) -> Option<[u8; 16]> {

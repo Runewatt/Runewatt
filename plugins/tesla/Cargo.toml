@@ -16,5 +16,5 @@ sha2.workspace = true
 sha1.workspace = true
 hmac.workspace = true
 aes-gcm.workspace = true
-p256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdh"] }
+p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
 url = "2"

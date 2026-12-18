@@ -793,6 +793,14 @@ fn signed_in(t: &Tesla) -> Harness {
     h
 }
 
+/// Signed in to a car that already has Runewatt's key.
+fn signed_in_with_key(t: &Tesla) -> Harness {
+    let mut h = start(t);
+    pair(&h, t);
+    sign_in(&mut h, t);
+    h
+}
+
 /// The owner adds Runewatt's key to the car (in the Tesla app, then at the car).
 fn pair(h: &Harness, t: &Tesla) {
     let key = public_point(h);
@@ -857,7 +865,7 @@ fn settle(h: &mut Harness) -> String {
 fn signs_in_finds_the_region_and_reads_an_awake_car() {
     let t = Tesla::new();
     t.with(|s| s.region = EU);
-    let h = signed_in(&t);
+    let h = signed_in_with_key(&t);
     let log = t.log();
     assert_eq!(log[0], "GET na /api/1/users/region", "{log:?}");
     assert!(log[1..].iter().all(|l| l.contains(" eu ")), "everything else goes to the account's region: {log:?}");
@@ -938,7 +946,7 @@ fn a_sleeping_car_is_read_from_the_cache_and_never_woken_by_polling() {
 #[test]
 fn refreshes_the_single_use_token_and_retries_once_after_a_401() {
     let t = Tesla::new();
-    let mut h = signed_in(&t);
+    let mut h = signed_in_with_key(&t);
     let conn = h.find("sensor", "connection");
     t.with(|s| s.expire_access = true);
     h.advance(Duration::from_secs(60)).unwrap();

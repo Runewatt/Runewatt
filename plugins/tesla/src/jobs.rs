@@ -385,6 +385,10 @@ impl Tesla {
                 if let Some(car) = self.cars.get_mut(&vin) {
                     car.signing = Some(true);
                     car.status_at = now();
+                    // "No key" was read while the car took plain commands: the handshake tells now.
+                    if car.paired == Some(false) {
+                        car.paired = None;
+                    }
                 }
                 Ok(Next::Again(1000))
             }
