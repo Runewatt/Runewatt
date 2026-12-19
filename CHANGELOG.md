@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.94 (2026-12-18)
+
+- Updates: Update now. Whenever a newer Runewatt is out, or one is downloaded and waiting for its hour, an Update now button in Settings › Server › Updates and on About installs it right away and restarts into it. The "Right away" choice is gone: Runewatt updates itself nightly at the hour you pick (4:00 unless changed), or not at all. A server set to "As soon as one is out" now updates nightly. With updates off, a release you installed with Update now is kept.
+
 ## v0.9.93 (2026-12-18)
 
 - Plugin sign-in: a plugin can have Runewatt catch the sign-in page's redirect, so signing in to a cloud account is one click. Sign in takes you to the service and back to the plugin's settings, signed in, with nothing to paste and no redirect address to register. Plugin authors: `setup.oauth` in the manifest (format 1.8) and `setup::redirect` in the SDK, in docs/plugin-setup.md.
