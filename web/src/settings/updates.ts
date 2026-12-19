@@ -1,19 +1,19 @@
 // What Runewatt's updates are doing, for Settings › Server › Updates and the line on About.
 // Runewatt fetches the catalog once a day; Check now fetches it right away, updates official plugins as their setting
-// says and downloads a newer Runewatt as the Updates setting says.
-import { computed, ref } from 'vue'
+// says and downloads a newer Runewatt as the Updates setting says. Update now installs a newer Runewatt at once.
+import { computed, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { markSeen } from '@/news'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { relativeTime } from '@/utils/entity'
 
-/** `runewatt/updates/status` and `runewatt/updates/check`. */
+/** `runewatt/updates/status`, `runewatt/updates/check` and `runewatt/updates/install`. */
 export interface UpdatesView {
   running: string
   /** Runewatt can update itself on this machine (Linux). */
   supported: boolean
-  mode: 'off' | 'nightly' | 'now'
+  mode: 'off' | 'nightly'
   hour: number
   /** The newest release the catalog names. */
   newest: string | null
@@ -26,6 +26,8 @@ export interface UpdatesView {
   problem: string | null
   /** What the last check did with each installed plugin that has a newer release (servers from v0.8.126). */
   plugins?: { at: number; plugins: PluginOutcome[] } | null
+  /** `runewatt/updates/install` only: the release Runewatt is restarting into. */
+  installing?: string
 }
 
 /** One plugin in the last check. */
@@ -46,6 +48,11 @@ export function useUpdates() {
   const toasts = useToasts()
   const view = ref<UpdatesView | null>(null)
   const busy = ref(false)
+  /** Update now was pressed and the server is downloading. */
+  const installBusy = ref(false)
+  /** The release Update now restarts into, until the server is back. */
+  const installing = ref<string | null>(null)
+  let wentAway = false
 
   async function load() {
     try {
@@ -67,15 +74,50 @@ export function useUpdates() {
     }
   }
 
+  /** Update now: download the newest release if it isn't already, and restart into it. */
+  async function install() {
+    if (installBusy.value || installing.value) return
+    installBusy.value = true
+    try {
+      const v = await hass.conn?.sendMessagePromise<UpdatesView>({ type: 'runewatt/updates/install' })
+      if (v) {
+        view.value = v
+        installing.value = v.installing ?? v.newest
+        wentAway = false
+      }
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e), 'error')
+    } finally {
+      installBusy.value = false
+    }
+  }
+
+  // The app reconnects by itself: the connection drops as the server restarts, then comes back on the new release.
+  watch(() => hass.status, (s) => {
+    if (!installing.value) return
+    if (s !== 'connected') wentAway = true
+    else if (wentAway) {
+      installing.value = null
+      void load()
+    }
+  })
+
+  /** A newer Runewatt is out or downloaded, and this server can put it in place. */
+  const canInstall = computed(() => {
+    const v = view.value
+    return !!v && v.supported && !installing.value && (!!v.downloaded || (v.newer && !!v.newest))
+  })
+
   /** Whether a newer Runewatt is out, downloaded or failed: worth more attention than "up to date". */
   const pending = computed(() => !!view.value && (!!view.value.downloaded || (view.value.newer && !!view.value.newest)))
 
   const state = computed(() => {
     const v = view.value
     if (!v) return ''
-    if (v.downloaded) return v.mode === 'now' ? t('upd.restarting', { version: v.downloaded }) : t('upd.waiting', { version: v.downloaded, hour: hourText(v.hour) })
+    if (installing.value) return t('upd.restarting', { version: installing.value })
+    if (v.downloaded) return v.mode === 'nightly' ? t('upd.waiting', { version: v.downloaded, hour: hourText(v.hour) }) : t('upd.available', { version: v.downloaded })
     if (!v.newer || !v.newest) return t('upd.current')
-    if (!v.supported || v.mode === 'off') return t('upd.out_manual', { version: v.newest })
+    if (!v.supported || v.mode === 'off') return t('upd.available', { version: v.newest })
     if (v.download_failed === v.newest) return t('upd.download_failed', { version: v.newest })
     return t('upd.out', { version: v.newest })
   })
@@ -85,5 +127,5 @@ export function useUpdates() {
     return at ? t('upd.checked', { when: relativeTime(new Date(at * 1000).toISOString()) }) : t('upd.never_checked')
   })
 
-  return { view, busy, load, check, pending, state, checked }
+  return { view, busy, load, check, install, installBusy, installing, canInstall, pending, state, checked }
 }

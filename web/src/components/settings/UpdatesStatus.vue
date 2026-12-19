@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Settings › Server › Updates in one compact panel: what's running and what's out, Check now, when Runewatt updates
-// itself, whether official plugins do, and what the last check did with each plugin. It stands in for the
+// Settings › Server › Updates in one compact panel: what's running and what's out, Check now, Update now when a newer
+// release is out, whether and when Runewatt updates itself, whether official plugins do, and what the last check did
+// with each plugin. It stands in for the
 // server_updates and server_update_hour fields, and also sets plugin_auto_update (kept on Plugins › Catalog too).
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -17,7 +18,7 @@ import { vBusy } from '@/composables/busy'
 const store = useServerSettings()
 const plugins = usePlugins()
 const toasts = useToasts()
-const { view, busy, load, check, state, checked } = useUpdates()
+const { view, busy, load, check, install, installBusy, installing, canInstall, state, checked } = useUpdates()
 
 onMounted(async () => {
   await load()
@@ -30,10 +31,10 @@ const hour = computed(() => Number(setting('server_update_hour')?.value ?? view.
 const autoPlugins = computed(() => setting('plugin_auto_update'))
 const saving = computed(() => ['server_updates', 'server_update_hour', 'plugin_auto_update'].some((k) => store.saving.has(k)))
 
+// No "right away": a release that's out has Update now beside it.
 const MODES = [
   { v: 'off', label: 'upd.off' },
   { v: 'nightly', label: 'upd.nightly' },
-  { v: 'now', label: 'upd.now' },
 ] as const
 
 /** The mode button last pressed, until the server has answered. */
@@ -74,7 +75,8 @@ const reviewLink = (o: PluginOutcome) => ({ path: '/plugins', query: { update: o
       </div>
       <span class="check">
         <NewPip id="check-updates" />
-        <button v-busy="busy" class="btn btn-small" type="button" data-testid="check-updates" @click="check">{{ t('upd.check') }}</button>
+        <button v-busy="busy" class="btn btn-small" type="button" :disabled="!!installing || installBusy" data-testid="check-updates" @click="check">{{ t('upd.check') }}</button>
+        <button v-if="canInstall || installBusy" v-busy="installBusy" class="btn btn-small btn-primary" type="button" data-testid="install-update" @click="install">{{ t('upd.install') }}</button>
       </span>
     </div>
     <p v-if="view?.problem" class="problem" role="alert">{{ t('upd.problem', { problem: view.problem }) }}</p>

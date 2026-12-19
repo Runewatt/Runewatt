@@ -1223,7 +1223,7 @@
       "page": "server",
       "section": "Updates",
       "label": "Update Runewatt by itself",
-      "help": "Runewatt looks for a newer release in the catalog, downloads it into the config folder, checks it's Runewatt's own, and restarts into it, right away or nightly at the hour you pick. A release that doesn't stay up goes back to this one by itself, and the audit log notes each step. Off goes back to the version you installed (the image, in Docker) at the next start. On Linux.",
+      "help": "Runewatt looks for a newer release in the catalog, downloads it into the config folder, checks it's Runewatt's own, and restarts into it nightly at the hour you pick. When a release is out, Update now installs it right away, whatever this says. A release that doesn't stay up goes back to this one by itself, and the audit log notes each step. Off goes back to the version you installed (the image, in Docker) at the next start, unless you chose Update now. On Linux.",
       "unit": null,
       "kind": {
         "type": "choice",
@@ -1235,10 +1235,6 @@
           {
             "value": "nightly",
             "label": "At the hour below"
-          },
-          {
-            "value": "now",
-            "label": "As soon as one is out"
           }
         ]
       },

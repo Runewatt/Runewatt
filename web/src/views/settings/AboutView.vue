@@ -12,7 +12,7 @@ import { vBusy } from '@/composables/busy'
 const hass = useHass()
 const appVersion = import.meta.env.VITE_RUNEWATT_VERSION
 const replay = ref(0)
-// Admins see how updates stand, with Check now; the rest is under Settings › Server › Updates.
+// Admins see how updates stand, with Check now, and Update now when a newer release is out; the rest is under Settings › Server › Updates.
 const updates = useUpdates()
 onMounted(() => void updates.load())
 </script>
@@ -43,6 +43,7 @@ onMounted(() => void updates.load())
         <strong :class="{ pending: updates.pending.value }" data-testid="about-updates-state">{{ updates.state.value }}</strong>
         <span class="muted">{{ updates.checked.value }}</span>
         <button v-busy="updates.busy.value" class="linkish" type="button" data-testid="about-check" @click="updates.check()">{{ t('upd.check') }}</button>
+        <button v-if="updates.canInstall.value || updates.installBusy.value" v-busy="updates.installBusy.value" class="linkish" type="button" data-testid="about-install" @click="updates.install()">{{ t('upd.install') }}</button>
         <RouterLink to="/settings/server">{{ t('upd.settings') }}</RouterLink>
       </span>
     </div>

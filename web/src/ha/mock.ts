@@ -1131,6 +1131,8 @@ class MockServer {
         case 'runewatt/updates/check':
           this.updatesChecked = Math.floor(Date.now() / 1000)
           return ok({ ...this.settings.updates(this.config.runewatt_version ?? '0.0.0', this.updatesChecked), plugins: this.pluginCheck() })
+        // The demo always runs the newest release, so there's nothing to install.
+        case 'runewatt/updates/install': return fail('unknown_error', `Runewatt ${this.config.runewatt_version ?? '0.0.0'} is the newest release`)
         case 'runewatt/updates/status': return ok({ ...this.settings.updates(this.config.runewatt_version ?? '0.0.0', this.updatesChecked), plugins: this.pluginCheck() })
         case 'runewatt/settings/update': {
           const changes = msg.changes

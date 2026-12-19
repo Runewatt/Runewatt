@@ -36,7 +36,7 @@ those in one click.
 | Translation | 🟡 | The web app in 21 languages. Plugins translate their own text into the reader's language and share a 24-language dictionary of common phrases (docs/localization.md). HA has many more community languages. |
 | Accessibility | 🟡 | Every page is checked with axe on each build; screen-reader names, focus on navigation, charts as text and tables, arrow keys in groups, forced-colors support (docs/ui.md). Not yet tried by screen-reader users. |
 | Remote access | ✅ | Even, by design: no Runewatt-run relay or subscription (HA offers Home Assistant Link at $65 a year, or your own tunnel): an https address through Tailscale, Cloudflare Tunnel or Pangolin, with the installed web app (docs/remote-access.md). No TLS in the server itself. |
-| Install and updates | 🟡 | A container image (amd64, arm64) and release tarballs with a systemd unit (docs/docker.md, docs/systemd.md). Runewatt updates itself on Linux, right away or nightly, and goes back by itself if a release doesn't stay up. No OS image or apps; HA OS has both. |
+| Install and updates | 🟡 | A container image (amd64, arm64) and release tarballs with a systemd unit (docs/docker.md, docs/systemd.md). Runewatt updates itself on Linux, nightly or with Update now, and goes back by itself if a release doesn't stay up. No OS image or apps; HA OS has both. |
 | Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. The importer (Settings → Home Assistant in the web app) brings areas, devices, entities and helpers over from `.storage`, and automations (turned off), scripts and scenes from their YAML files, or all of it from a running HA; not history. |
 
 ## Running a whole house
@@ -197,7 +197,7 @@ What was built: see docs/cameras.md.
 |---|---|---|
 | Install | HA OS, container, supervised, core | 🟡 Container image for amd64 and arm64 (docs/docker.md), and release tarballs with a systemd unit (docs/systemd.md). No OS image. |
 | Apps, formerly add-ons (Z-Wave JS, Mosquitto, Frigate…) | ✅ Supervisor, HA OS only | 🟡 An MQTT broker is built in (docs/mqtt-broker.md), and Zigbee2MQTT and Z-Wave JS UI are run for you (docs/radios.md); run the rest yourself. |
-| Updates | ✅ One click | ✅ Automatic on Linux, right away or nightly at an hour you pick, checked as Runewatt's own and rolled back if it doesn't stay up (Settings › Server › Updates). |
+| Updates | ✅ One click | ✅ Automatic on Linux, nightly at an hour you pick or with Update now, checked as Runewatt's own and rolled back if it doesn't stay up (Settings › Server › Updates). |
 | Backups | ✅ Scheduled, encrypted; local, network, Google Drive, OneDrive, Link (5 GB) | ✅ Daily, encrypted, copied to S3-compatible storage or WebDAV, or through plugins to Dropbox, OneDrive, Google Drive or SFTP, restored from the web app or an off-site copy (docs/backups.md). |
 | Settings in the UI | ✅ Mostly | ✅ Nearly every option, searchable, saved in `.storage`. Not yet checked in a browser against a live server. |
 | Resource use | Python; a Pi 4 or better recommended | ➕ Expected to be lighter (Rust, one process). Not measured against HA. |

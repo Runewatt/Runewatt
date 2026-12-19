@@ -119,6 +119,7 @@ const CHANGE_KEY: Record<string, Key> = {
   'runewatt/scenes/save': 'audit.scene_save',
   'runewatt/settings/update': 'audit.settings_update',
   'runewatt/backups/restore': 'audit.backup_restore',
+  'runewatt/updates/install': 'audit.update_install',
   'person/create': 'audit.person_create',
   'person/update': 'audit.person_update',
   'person/delete': 'audit.person_delete',

@@ -6,6 +6,7 @@ import UpdatesStatus from './UpdatesStatus.vue'
 import type { UpdatesView } from '@/settings/updates'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
+import { useToasts } from '@/stores/toasts'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function until(cond: () => boolean, ms = 10_000) {
@@ -29,8 +30,9 @@ const base: UpdatesView = {
   downloaded: null, download_failed: null, checked_at: Math.floor(Date.now() / 1000) - 3 * 3600, problem: null,
 }
 
-/** The status in the demo house, with the server answering `status`, then `check` with what a check found. */
-async function mount(status: UpdatesView | null, checked?: UpdatesView) {
+/** The status in the demo house, with the server answering `status`, then `check` with what a check found, and
+ * `install` with `installed` (or refusing it). */
+async function mount(status: UpdatesView | null, checked?: UpdatesView, installed?: UpdatesView | Error) {
   const el = document.createElement('div')
   document.body.appendChild(el)
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)*', component: { template: '<div />' } }] })
@@ -48,6 +50,7 @@ async function mount(status: UpdatesView | null, checked?: UpdatesView) {
     if (msg.changes) changes.push(msg.changes)
     if (msg.type === 'runewatt/updates/status') return status ? Promise.resolve(status) : Promise.reject(new Error('Unknown command.'))
     if (msg.type === 'runewatt/updates/check') return Promise.resolve(checked ?? status)
+    if (msg.type === 'runewatt/updates/install') return installed instanceof Error ? Promise.reject(installed) : Promise.resolve(installed ?? status)
     return real(msg)
   }) as typeof conn.sendMessagePromise)
   app.mount(el)
@@ -74,10 +77,46 @@ describe('the Updates status', () => {
     expect(el.textContent).toContain('checked just now')
   })
 
-  it('points to the image when updates are off', async () => {
-    const { el } = await mount({ ...base, mode: 'off', newest: '0.8.124', newer: true })
+  it('offers Update now for a release that is out, and says it restarts into it', async () => {
+    const out = { ...base, mode: 'off' as const, newest: '0.8.124', newer: true }
+    const { el, sent } = await mount(out, undefined, { ...out, downloaded: '0.8.124', installing: '0.8.124' })
+    await until(() => !!el.querySelector('[data-testid="install-update"]'))
+    expect(text()).toBe('Runewatt 0.8.124 is out.')
+    const button = el.querySelector<HTMLButtonElement>('[data-testid="install-update"]')!
+    expect(button.textContent?.trim()).toBe('Update now')
+    button.click()
+    await until(() => text().includes('restarting'))
+    expect(sent).toContain('runewatt/updates/install')
+    expect(text()).toBe('Runewatt 0.8.124 is downloaded; restarting into it now.')
+    expect(el.querySelector('[data-testid="install-update"]')).toBeNull()
+  })
+
+  it('offers Update now for a release waiting for its hour', async () => {
+    const { el } = await mount({ ...base, newest: '0.8.124', newer: true, downloaded: '0.8.124' })
+    await until(() => !!el.querySelector('[data-testid="install-update"]'))
+    expect(text()).toBe('Runewatt 0.8.124 is downloaded and starts at 04:00.')
+  })
+
+  it('has no Update now when nothing is newer, or where Runewatt cannot update itself', async () => {
+    const { el } = await mount(base)
     await until(() => !!el.querySelector('[data-testid="updates-status"]'))
-    expect(text()).toBe('Runewatt 0.8.124 is out. Turn on updates, or update the image or package.')
+    expect(el.querySelector('[data-testid="install-update"]')).toBeNull()
+    app?.unmount()
+    document.body.innerHTML = ''
+    const other = await mount({ ...base, supported: false, newest: '0.8.124', newer: true })
+    await until(() => !!other.el.querySelector('[data-testid="updates-status"]'))
+    expect(text()).toBe('Runewatt 0.8.124 is out.')
+    expect(other.el.querySelector('[data-testid="install-update"]')).toBeNull()
+  })
+
+  it('says why Update now failed and keeps the button', async () => {
+    const out = { ...base, newest: '0.8.124', newer: true }
+    const { el } = await mount(out, undefined, new Error('downloading Runewatt 0.8.124: timed out'))
+    await until(() => !!el.querySelector('[data-testid="install-update"]'))
+    el.querySelector<HTMLButtonElement>('[data-testid="install-update"]')!.click()
+    await until(() => useToasts().items.some((m) => m.message.includes('timed out')))
+    expect(el.querySelector('[data-testid="install-update"]')).not.toBeNull()
+    expect(text()).toBe('Runewatt 0.8.124 is out and downloads at the next check.')
   })
 
   it('says what the last check did with each plugin, and links a review', async () => {
@@ -103,7 +142,8 @@ describe('the Updates status', () => {
     const { el, changes } = await mount(base)
     await until(() => !!el.querySelector('[data-testid="update-mode"]'))
     const radios = [...el.querySelectorAll<HTMLButtonElement>('[data-testid="update-mode"] [role="radio"]')]
-    expect(radios.map((r) => r.textContent?.trim())).toEqual(['Off', 'Nightly', 'Right away'])
+    // No "Right away": Update now does that.
+    expect(radios.map((r) => r.textContent?.trim())).toEqual(['Off', 'Nightly'])
     const checkedMode = () => radios.find((r) => r.getAttribute('aria-checked') === 'true')?.textContent?.trim()
     expect(checkedMode()).toBe('Off')
     expect(el.querySelector('[data-testid="update-hour"]')).toBeNull()
@@ -111,10 +151,6 @@ describe('the Updates status', () => {
     await until(() => checkedMode() === 'Nightly')
     expect(changes).toContainEqual({ server_updates: 'nightly' })
     expect(el.querySelector('[data-testid="update-hour"]')).not.toBeNull()
-    radios[2]!.click()
-    await until(() => checkedMode() === 'Right away')
-    expect(changes).toContainEqual({ server_updates: 'now' })
-    expect(el.querySelector('[data-testid="update-hour"]')).toBeNull()
     const plugins = el.querySelector<HTMLInputElement>('[data-testid="update-plugins"]')!
     const was = plugins.checked
     plugins.click()

@@ -795,10 +795,10 @@ fn build_specs() -> Vec<Spec> {
             .at("limits", "Internet requests").unit("MiB").applies(Plugins),
 
         // -------------------------------------------------------------- server
-        Spec::server("server_updates", "Update Runewatt by itself", Kind::Choice(&[("off", "Off"), ("nightly", "At the hour below"), ("now", "As soon as one is out")]),
+        Spec::server("server_updates", "Update Runewatt by itself", Kind::Choice(&[("off", "Off"), ("nightly", "At the hour below")]),
             |o| json!(o.updates.mode), |o, v| o.updates.mode = text(v))
             .at("server", "Updates").applies(Now)
-            .help("Runewatt looks for a newer release in the catalog, downloads it into the config folder, checks it's Runewatt's own, and restarts into it, right away or nightly at the hour you pick. A release that doesn't stay up goes back to this one by itself, and the audit log notes each step. Off goes back to the version you installed (the image, in Docker) at the next start. On Linux."),
+            .help("Runewatt looks for a newer release in the catalog, downloads it into the config folder, checks it's Runewatt's own, and restarts into it nightly at the hour you pick. When a release is out, Update now installs it right away, whatever this says. A release that doesn't stay up goes back to this one by itself, and the audit log notes each step. Off goes back to the version you installed (the image, in Docker) at the next start, unless you chose Update now. On Linux."),
         Spec::server("server_update_hour", "At", int_k(0, 23),
             |o| json!(o.updates.hour), |o, v| o.updates.hour = uint(v) as u32)
             .at("server", "Updates").unit(":00").applies(Now)
@@ -1012,7 +1012,11 @@ impl Settings {
         // A setting this build doesn't know (saved by a newer one) or that no longer passes its
         // checks is dropped rather than refusing to start.
         let mut saved = Map::new();
-        for (k, v) in raw {
+        for (k, mut v) in raw {
+            if k == "server_updates" && v == "now" {
+                // "As soon as one is out" was a choice before the Update now button; updates stay on.
+                v = json!("nightly");
+            }
             match spec(&k).filter(|s| matches!(s.target, Target::Server(..))).map(|s| s.check(&v)) {
                 Some(Ok(v)) => {
                     saved.insert(k, v);
@@ -1562,6 +1566,22 @@ mod tests {
         assert_eq!(boot.plugins.policy.max_timers, 64);
         assert!(boot.plugins.policy.experimental_async, "retired toggle must not disable automatic async support");
         assert!(spec("plugin_experimental_async").is_none());
+    }
+
+    /// "As soon as one is out" is gone: Update now does that. A server saved with it keeps
+    /// updating by itself, nightly at the hour set, and the choice is refused from now on.
+    #[test]
+    fn updates_saved_as_soon_as_one_is_out_go_nightly() {
+        let dir = tmp();
+        let store = runewatt_core::storage::Store::new(Some(dir.path()), STORE_KEY, 1, 1).unwrap();
+        store.save(&json!({"server_updates": "now", "server_update_hour": 3})).unwrap();
+        let (s, boot) =
+            Settings::load(dir.path(), ServerOptions { config_dir: dir.path().into(), ..Default::default() });
+        assert_eq!(boot.updates.mode, "nightly");
+        assert_eq!(boot.updates.hour, 3);
+        let mut core = CoreConfig::default();
+        assert!(s.update(json!({"server_updates": "now"}).as_object().unwrap(), &mut core).is_err());
+        assert_eq!(s.effective().updates.mode, "nightly");
     }
 
     /// Saved settings that can't be read (here a folder where the file should be: a disk or

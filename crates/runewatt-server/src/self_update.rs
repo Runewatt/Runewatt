@@ -3,14 +3,15 @@
 //! The network catalog, signed by Runewatt's own index key, names the newest release and an
 //! update archive for each platform, with its sha256. When updates are on, the server downloads
 //! the one for this machine, checks it against the catalog, and unpacks the server, the web app
-//! and the bundled plugins into `updates/<version>` in the config folder. Then it restarts, right
-//! away or at the hour set.
+//! and the bundled plugins into `updates/<version>` in the config folder. Then it restarts at
+//! the hour set. Update now ([`Updater::install_now`]) does the same at once, whatever the setting.
 //!
 //! At every start, the program that was started (the image's, in Docker) looks there first, once
 //! it is no longer root, and runs the newer server it finds in its place with the same
 //! arguments. A release that hasn't stayed up for [`STAYS_UP`] after [`MAX_TRIES`] starts is set
 //! aside, and the program that was started runs as itself, as it does when it is the newer one (a
-//! new image). Turning updates off goes back to it at the next start.
+//! new image). Turning updates off goes back to it at the next start, unless the release waiting
+//! was installed with Update now.
 
 use crate::settings::Settings;
 use futures::FutureExt as _;
@@ -43,7 +44,8 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// The Updates settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateOptions {
-    /// `off`, `nightly` (restart into a new release at `hour`) or `now`.
+    /// `off` or `nightly` (restart into a new release at `hour`). Update now installs one at once
+    /// in either; `now`, which an older Runewatt saved for that, is read as `nightly`.
     pub mode: String,
     /// Hour of the day, in the home's time zone.
     pub hour: u32,
@@ -70,6 +72,9 @@ struct State {
     /// It has stayed up once.
     #[serde(default)]
     good: bool,
+    /// Installed with Update now: turning updates off keeps it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    by_hand: bool,
     /// Releases that didn't stay up. Never downloaded again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     bad: Vec<Version>,
@@ -84,6 +89,7 @@ impl State {
         self.sha256.clear();
         self.tries = 0;
         self.good = false;
+        self.by_hand = false;
     }
 
     fn put_aside(&mut self, v: Version) {
@@ -379,8 +385,8 @@ impl Updater {
     }
 
     /// Check now, for the Check now button: fetch the catalog, update official plugins as their
-    /// setting says, then download a newer Runewatt and restart into it as the Updates setting
-    /// says. A download that failed lately is tried again.
+    /// setting says, then download a newer Runewatt as the Updates setting says. A download that
+    /// failed lately is tried again.
     pub async fn check_now(&self) -> Value {
         if let Some(p) = &self.plugins {
             p.check_catalog().await;
@@ -420,8 +426,9 @@ impl Updater {
         let own = own_version();
         let mut st = load(&self.config);
         if opts.mode == "off" {
-            // The program that was started runs at the next start; its folder goes then.
-            if st.version.is_some() {
+            // The program that was started runs at the next start; its folder goes then. A
+            // release installed with Update now stays.
+            if st.version.is_some() && !st.by_hand {
                 st.forget();
                 if let Err(e) = save(&self.config, &st) {
                     tracing::warn!("updates: saving: {e}");
@@ -449,6 +456,7 @@ impl Updater {
                         st.sha256 = sha256;
                         st.tries = 0;
                         st.good = false;
+                        st.by_hand = false;
                         if let Err(e) = save(&self.config, &st) {
                             tracing::warn!("updates: saving: {e}");
                             return;
@@ -467,13 +475,79 @@ impl Updater {
             }
         }
         let waiting = st.version.as_ref().is_some_and(|v| *v > own);
-        if waiting && (opts.mode == "now" || (opts.mode == "nightly" && self.local_hour() == opts.hour)) {
+        if waiting && opts.mode == "nightly" && self.local_hour() == opts.hour {
             tracing::info!(
                 "restarting into Runewatt {}",
                 st.version.as_ref().map(Version::to_string).unwrap_or_default()
             );
             self.restart.notify_one();
         }
+    }
+
+    /// Update now: download the newest release the catalog names, if it isn't waiting already,
+    /// and restart into it, whatever the Updates setting says. Returns the status, with the
+    /// release it restarts into as `installing`; the restart follows a moment later, so the
+    /// answer gets out first.
+    pub async fn install_now(self: &Arc<Self>) -> anyhow::Result<Value> {
+        use anyhow::{Context as _, bail};
+        let Some(platform) = platform() else { bail!("Runewatt can only update itself on Linux") };
+        let version = {
+            let _one = self.checking.lock().await;
+            let own = own_version();
+            let mut st = load(&self.config);
+            let waiting = st.version.clone().filter(|v| *v > own);
+            let offered = self.plugins.as_ref().and_then(|p| p.server_release()).filter(|r| {
+                r.version > own && takes(&own, &r.version) && waiting.as_ref().is_none_or(|w| r.version > *w)
+            });
+            let version = match offered {
+                Some(release) if st.bad.contains(&release.version) => match waiting {
+                    Some(v) => v,
+                    None => {
+                        bail!("Runewatt {} didn't stay up here before, so it isn't installed again", release.version)
+                    }
+                },
+                Some(release) => {
+                    let Some(archive) = release.archives.get(platform) else {
+                        bail!("the catalog has no Runewatt {} for {platform}", release.version)
+                    };
+                    let sha256 = match self.download(&release.version, archive).await {
+                        Ok(d) => d,
+                        Err(e) => {
+                            *self.failed.lock() = Some((release.version.clone(), Instant::now()));
+                            return Err(e.context(format!("downloading Runewatt {}", release.version)));
+                        }
+                    };
+                    *self.failed.lock() = None;
+                    st = load(&self.config);
+                    st.version = Some(release.version.clone());
+                    st.sha256 = sha256;
+                    st.tries = 0;
+                    st.good = false;
+                    tracing::info!("downloaded Runewatt {}", release.version);
+                    self.activity.system(
+                        "update_downloaded",
+                        json!({"version": release.version.to_string(), "previous": own.to_string()}),
+                    );
+                    release.version
+                }
+                None => match waiting {
+                    Some(v) => v,
+                    None => bail!("Runewatt {own} is the newest release"),
+                },
+            };
+            st.by_hand = true;
+            save(&self.config, &st).with_context(|| format!("saving {}", updates_dir(&self.config).display()))?;
+            version
+        };
+        tracing::info!("restarting into Runewatt {version}, as asked");
+        let me = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            me.restart.notify_one();
+        });
+        let mut status = self.status();
+        status["installing"] = json!(version.to_string());
+        Ok(status)
     }
 
     fn local_hour(&self) -> u32 {
@@ -516,6 +590,11 @@ impl WsExtension for UpdatesExt {
                 Need::Admin,
                 "Check for updates now: fetch the catalog, update official plugins, and download a newer Runewatt as the Updates setting says",
             ),
+            WsCommandSpec::new(
+                "runewatt/updates/install",
+                Need::Admin,
+                "Update now: download the newest Runewatt release if it isn't already, and restart into it",
+            ),
         ]
     }
 
@@ -524,6 +603,10 @@ impl WsExtension for UpdatesExt {
         Some(match ty {
             "runewatt/updates/status" => async move { Ok(u.status()) }.boxed(),
             "runewatt/updates/check" => async move { Ok(u.check_now().await) }.boxed(),
+            "runewatt/updates/install" => async move {
+                u.install_now().await.map_err(|e| runewatt_api::ext::WsError::new("unknown_error", format!("{e:#}")))
+            }
+            .boxed(),
             _ => return None,
         })
     }
