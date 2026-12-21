@@ -95,7 +95,7 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "plugin" => &["plugin_id", "page_id"],
         "slideshow" => SLIDESHOW_OPTIONS,
         "floorplan" => crate::dashboard_floorplan::OPTIONS,
-        "device" => &["art"],
+        "device" => &["art", "asset", "fit"],
         "power-flow" => POWER_FLOW_OPTIONS,
         _ => crate::dashboard_calendar::option_keys(ty),
     }
@@ -103,12 +103,31 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
 
 /// Runewatt's built-in device drawings a device card can show (web/src/art/art.ts `ART_KINDS`).
 pub const ART_KINDS: &[&str] = &[
-    "vacuum", "mower", "speaker", "tv", "thermostat", "camera", "lock", "garage", "blinds", "fan", "lamp", "washer", "car",
-    "bin", "battery", "charger", "plug", "sensor",
+    "vacuum",
+    "mower",
+    "speaker",
+    "tv",
+    "thermostat",
+    "camera",
+    "lock",
+    "garage",
+    "blinds",
+    "fan",
+    "lamp",
+    "washer",
+    "car",
+    "bin",
+    "battery",
+    "charger",
+    "plug",
+    "sensor",
 ];
 /// The power flow card's sensors, the battery's charge and which meters count the other way.
 pub const POWER_FLOW_SENSORS: &[&str] = &["solar", "grid", "battery", "battery_level", "home"];
-const POWER_FLOW_OPTIONS: &[&str] = &["solar", "grid", "battery", "battery_level", "home", "invert_grid", "invert_battery"];
+const POWER_FLOW_OPTIONS: &[&str] =
+    &["solar", "grid", "battery", "battery_level", "home", "invert_grid", "invert_battery", "asset", "spots"];
+/// Places on a power flow card's own picture: where each reading sits, and the hub its line runs to.
+pub const POWER_FLOW_SPOTS: &[&str] = &["solar", "grid", "battery", "home", "hub"];
 
 /// A slideshow card's options (`picture_sources.rs` on the server feeds it).
 const SLIDESHOW_OPTIONS: &[&str] = &["source", "interval", "order", "fit", "crossfade", "caption", "clock"];
@@ -326,6 +345,51 @@ pub fn parse_source(s: &str) -> Result<Source, String> {
         return Err("attr(): bad entity id or attribute name".into());
     }
     Err(format!("unknown source {:?} (use state(), attr() or name())", truncate(s, 40)))
+}
+
+/// A picture card's own picture from the library (`asset:<id>`), in place of Runewatt's drawing.
+fn own_picture(v: &mut V, om: &mut Map<String, Value>, op: &str, opts: &Map<String, Value>) {
+    if let Some(a) = opts.get("asset") {
+        match a.as_str() {
+            Some(s) if valid_asset_ref(s) => {
+                om.insert("asset".into(), s.into());
+            }
+            _ => v.err(
+                &format!("{op}.asset"),
+                "must be a picture from the library (asset:<id>), or in a pack's template a PNG, WebP or JPEG inside the pack (assets/…); URLs are never allowed",
+            ),
+        }
+    }
+}
+
+/// Where a power flow card's readings sit on its own picture, as [x, y] fractions of it.
+fn flow_spots(v: &mut V, om: &mut Map<String, Value>, op: &str, opts: &Map<String, Value>) {
+    let Some(s) = opts.get("spots") else { return };
+    let Some(sm) = s.as_object() else {
+        v.err(&format!("{op}.spots"), "must be an object of places like {\"solar\": [0.3, 0.2]}");
+        return;
+    };
+    let mut out = Map::new();
+    for (k, p) in sm {
+        let path = format!("{op}.spots.{k}");
+        if !POWER_FLOW_SPOTS.contains(&k.as_str()) {
+            v.err(&path, "is not one of solar, grid, battery, home, hub");
+            continue;
+        }
+        match p.as_array().filter(|a| a.len() == 2) {
+            Some(a) => {
+                let x = v.num(&format!("{path}[0]"), &a[0], 0.0, 1.0);
+                let y = v.num(&format!("{path}[1]"), &a[1], 0.0, 1.0);
+                if let (Some(x), Some(y)) = (x, y) {
+                    out.insert(k.clone(), Value::Array(vec![x.into(), y.into()]));
+                }
+            }
+            None => v.err(&path, "must be [x, y], fractions of the picture from 0 to 1"),
+        }
+    }
+    if !out.is_empty() {
+        om.insert("spots".into(), Value::Object(out));
+    }
 }
 
 pub(crate) fn entity(v: &mut V, path: &str, val: Option<&Value>, required: bool) -> Option<String> {
@@ -1018,8 +1082,14 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
         "mood" => home::mood_options(v, &op, opts, &mut om),
         "button-row" => choice(v, &mut om, "layout", ACTION_LAYOUTS),
         "floorplan" => crate::dashboard_floorplan::check_options(v, &op, opts, &mut om),
-        "device" => choice(v, &mut om, "art", ART_KINDS),
+        "device" => {
+            choice(v, &mut om, "art", ART_KINDS);
+            own_picture(v, &mut om, &op, opts);
+            choice(v, &mut om, "fit", &["cover", "contain"]);
+        }
         "power-flow" => {
+            own_picture(v, &mut om, &op, opts);
+            flow_spots(v, &mut om, &op, opts);
             for k in POWER_FLOW_SENSORS {
                 let path = format!("{op}.{k}");
                 if let Some(e) = entity(v, &path, opts.get(*k), false) {

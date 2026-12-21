@@ -3,7 +3,8 @@
 // big type, its battery or what's playing under that, and the few everyday controls for its
 // kind (art/device.ts). A tap on the picture or the name opens its details, where everything
 // else is. The drawing follows the theme and shows the state: a lamp glows, a vacuum's light
-// comes on while it cleans.
+// comes on while it cleans. A card can show its own picture of the device instead (`asset`,
+// from the picture library), filling the stage (`fit: cover`) or whole within it.
 import { computed } from 'vue'
 import Icon from '@/components/Icon.vue'
 import DeviceArt from '@/art/DeviceArt.vue'
@@ -11,6 +12,7 @@ import { artFor, isArtKind } from '@/art/art'
 import { artState, batteryOf, deviceActions, deviceDetail, type DeviceAction } from '@/art/device'
 import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
+import { useDashboards } from '../store'
 import { useUi } from '@/stores/ui'
 import { useBusy, vBusy } from '@/composables/busy'
 import { entityName, iconFor, stateLabel } from '@/utils/entity'
@@ -20,6 +22,14 @@ const props = defineProps<{ card: Card }>()
 const hass = useHass()
 const ui = useUi()
 const busy = useBusy()
+const dashboards = useDashboards()
+
+// Only the blob: URL Runewatt made from the bytes the server re-encoded; never a URL from the dashboard.
+const photo = computed(() => {
+  const a = props.card.options?.asset
+  const url = a ? dashboards.resolveAsset(a) : null
+  return url && url.startsWith('blob:') ? url : null
+})
 
 const e = computed(() => (props.card.entity ? hass.entities[props.card.entity] : undefined))
 const kind = computed(() => {
@@ -51,8 +61,9 @@ const open = () => props.card.entity && ui.openEntity(props.card.entity)
   <div class="dcard device" :class="{ off: !look.on }">
     <div class="body">
     <button type="button" class="stage-btn" :aria-label="t('devc.open', { name })" @click="open">
-      <span class="dcard-stage stage">
-        <DeviceArt v-if="kind" :kind="kind" :state="look" />
+      <span class="dcard-stage stage" :class="{ photo, cover: photo && card.options?.fit === 'cover' }">
+        <img v-if="photo" class="own" :src="photo" alt="" draggable="false" />
+        <DeviceArt v-else-if="kind" :kind="kind" :state="look" />
         <Icon v-else-if="e" :name="iconFor(e)" :size="40" />
       </span>
     </button>
@@ -118,6 +129,30 @@ const open = () => props.card.entity && ui.openEntity(props.card.entity)
 }
 .stage :deep(.rw-art) {
   max-height: 140px;
+}
+/* The device's own picture: whole within the stage, or filling it edge to edge. An "off" device's
+   picture dims a little, as the drawing does. */
+.own {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 160px;
+  object-fit: contain;
+  user-select: none;
+  transition: filter 0.3s, opacity 0.3s;
+}
+.stage.cover {
+  padding: 0;
+}
+.stage.cover .own {
+  position: absolute;
+  inset: 0;
+  max-height: none;
+  object-fit: cover;
+}
+.off .own {
+  filter: saturate(0.7);
+  opacity: 0.85;
 }
 .info {
   flex: 1;

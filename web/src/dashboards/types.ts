@@ -224,6 +224,8 @@ export interface CardOptions {
   home?: string
   invert_grid?: boolean
   invert_battery?: boolean
+  /** A power flow card's places on its own picture (art/powerflow.ts). */
+  spots?: Partial<Record<'solar' | 'grid' | 'battery' | 'home' | 'hub', [number, number]>>
   /** climate, from sensors: their average (default) or the first one's reading. */
   combine?: 'average' | 'first'
   /** climate: the comfortable range, in the sensors' unit (unset: 68–76 °F or 20–24.5 °C). */

@@ -350,3 +350,30 @@ fn screen_mode_shows_a_card_of_the_dashboard() {
         assert!(validate_dashboard(&bad).is_err(), "screen {screen} should be rejected");
     }
 }
+
+#[test]
+fn picture_cards_take_their_own_pictures() {
+    let with = |card: Value| {
+        validate_dashboard(&json!({"format": 1, "id": "d", "title": "D", "sections": [{"id": "s", "cards": [card]}]}))
+    };
+    let id = "a".repeat(64);
+    let d = with(json!({"id": "v", "type": "device", "entity": "vacuum.x", "options": {"art": "vacuum", "asset": format!("asset:{id}"), "fit": "cover"}})).unwrap();
+    assert_eq!(d["sections"][0]["cards"][0]["options"]["fit"], "cover");
+    assert_eq!(card_assets(&d), vec![format!("asset:{id}")]);
+    let f = with(json!({"id": "f", "type": "power-flow", "options": {
+        "asset": format!("asset:{id}"),
+        "spots": {"solar": [0.3, 0.2], "hub": [0.5, 0.55]}
+    }}))
+    .unwrap();
+    assert_eq!(f["sections"][0]["cards"][0]["options"]["spots"]["hub"], json!([0.5, 0.55]));
+    for bad in [
+        json!({"id": "v", "type": "device", "entity": "vacuum.x", "options": {"asset": "https://example.com/v.png"}}),
+        json!({"id": "v", "type": "device", "entity": "vacuum.x", "options": {"fit": "stretch"}}),
+        json!({"id": "f", "type": "power-flow", "options": {"spots": {"roof": [0.1, 0.1]}}}),
+        json!({"id": "f", "type": "power-flow", "options": {"spots": {"solar": [1.2, 0.1]}}}),
+        json!({"id": "f", "type": "power-flow", "options": {"spots": {"solar": [0.1]}}}),
+        json!({"id": "f", "type": "power-flow", "options": {"spots": [0.1, 0.1]}}),
+    ] {
+        assert!(with(bad.clone()).is_err(), "{bad} should be rejected");
+    }
+}

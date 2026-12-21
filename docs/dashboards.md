@@ -138,8 +138,8 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 | `mood` | a tile per home mode or scene, the one in use marked ([Home cards](#home-cards)) | a `select.*`/`input_select.*` `entity`, or `scene.*`/`script.*` `entities` (≤12) | `show`, `labels`, `icons` |
 | `slideshow` | pictures from a [picture source](#picture-sources), one after another | `options.source`: a source's id | `interval` 5–3600 s (30), `order` shuffle/name/newest, `fit` cover/contain, `crossfade` (on), `caption` name/date/both, `clock` time/date/both |
 | `floorplan` | a picture of the home with live devices on it and rooms tinted by their state ([Floor plan](#floor-plan)) | nothing (with rooms and no picture, the rooms are drawn as the plan; with neither, a list) | `asset`, `floor`, `image` photo/drawing, `items` (≤48), `rooms` (≤16) |
-| `device` | a drawing of the device on a stage, what it's doing, its battery or what's playing, and its everyday controls ([Device and power flow](#device-and-power-flow)) | an `entity` | `art`: a drawing's name, picked from the device when unset |
-| `power-flow` | the home's power, live, on a drawing of the house: solar, grid, battery and home, with moving lines ([Device and power flow](#device-and-power-flow)) | nothing (it finds power sensors) | `solar`, `grid`, `battery`, `home` power `sensor.*`, `battery_level`, `invert_grid`, `invert_battery` |
+| `device` | a drawing of the device on a stage, what it's doing, its battery or what's playing, and its everyday controls ([Device and power flow](#device-and-power-flow)) | an `entity` | `art`: a drawing's name, picked from the device when unset; `asset`: your own picture in its place, `fit` `contain` or `cover` |
+| `power-flow` | the home's power, live, on a drawing of the house: solar, grid, battery and home, with moving lines ([Device and power flow](#device-and-power-flow)) | nothing (it finds power sensors) | `solar`, `grid`, `battery`, `home` power `sensor.*`, `battery_level`, `invert_grid`, `invert_battery`; `asset`: your own picture of the home, `spots`: where each reading sits on it |
 | `code` | a card written in JavaScript, sandboxed ([code cards](code-cards.md)) | `options.card`: a code card's id | `config`: an object (≤4 KiB as JSON) handed to the card |
 
 The older cards got options too:
@@ -428,6 +428,23 @@ plug and sensor, and one of the house.
   line's dash runs toward the home or back out, faster with more power, and rests under 10 W;
   it is still with reduced motion. Each reading is a button that opens its sensor, and the title
   says how much of the home's power comes from the sun and the battery.
+- Either card can show your own picture instead of Runewatt's drawing: `asset` names a picture
+  from the library (`asset:<id>`, or `assets/…` in a pack's own template), never a URL, and the
+  card editor's picture picker sets it.
+  - A device card shows it whole on the stage (`fit: contain`, the default) or filling the stage
+    edge to edge (`fit: cover`).
+  - A power flow card draws over it: `spots` places `solar`, `grid`, `battery`, `home` and the
+    `hub` (the meter the lines meet at) as `[x, y]` fractions of the picture, 0–1 from the top
+    left. A straight line runs from each reading to the hub, and from the hub out to the home.
+    A place left out stays where Runewatt first put it. In the card editor you drag each one
+    onto the picture, or move the one in focus with the arrow keys (Shift for bigger steps), and
+    Put them back clears `spots`.
+
+```json
+{ "id": "flow", "type": "power-flow", "w": 4, "h": 3,
+  "options": { "asset": "asset:9d00…e78d", "spots": { "solar": [0.2, 0.15], "hub": [0.55, 0.5] } } }
+```
+
 - A share link or kiosk token reads the power flow card's sensors like any card's entities.
 - Templates and theme card styles that use `device` or `power-flow` need manifest format 1.9.
 

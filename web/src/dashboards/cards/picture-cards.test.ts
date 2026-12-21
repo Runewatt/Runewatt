@@ -7,11 +7,18 @@ import type { HassEntity } from '@/ha/types'
 // The device and power flow cards read entities from the store and call services through it.
 const hass = vi.hoisted(() => ({
   entities: {} as Record<string, HassEntity>,
+  get entityList(): HassEntity[] {
+    return Object.values(this.entities)
+  },
   stale: false,
   callService: vi.fn((..._args: unknown[]) => Promise.resolve()),
 }))
 vi.mock('@/stores/hass', () => ({ useHass: () => hass }))
 vi.mock('@/components/Icon.vue', () => ({ default: { render: () => null } }))
+// Library pictures come from the dashboards store as blob: URLs; the picker is the editor's own.
+const dash = vi.hoisted(() => ({ resolveAsset: vi.fn((_ref: string): string | null => 'blob:own') }))
+vi.mock('../store', () => ({ useDashboards: () => dash }))
+vi.mock('../PicturePicker.vue', () => ({ default: { render: () => null } }))
 import { useUi } from '@/stores/ui'
 import { validateDashboard } from '../model'
 import { layoutRooms } from '../floorplan'
@@ -21,6 +28,7 @@ import { drawHouse } from '@/art/house'
 import { findSensors, flowFigures, speedFor, watts } from '@/art/powerflow'
 import DeviceCard from './DeviceCard.vue'
 import PowerFlowCard from './PowerFlowCard.vue'
+import PictureCardFields from '../PictureCardFields.vue'
 
 const ent = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity => ({
   entity_id,
@@ -48,6 +56,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   hass.stale = false
   hass.entities = {}
+  dash.resolveAsset.mockReset().mockImplementation(() => 'blob:own')
 })
 afterEach(() => {
   app?.unmount()
@@ -202,5 +211,64 @@ describe('picture card options', () => {
     expect(validateDashboard(dash([{ id: 'a', type: 'device', w: 2, h: 1 }])).ok).toBe(false)
     expect(validateDashboard(dash([{ id: 'f', type: 'power-flow', w: 2, h: 2, options: { solar: 'sensor.sun', invert_grid: true } }])).ok).toBe(true)
     expect(validateDashboard(dash([{ id: 'f', type: 'power-flow', w: 2, h: 2, options: { solar: 'light.sun' } }])).ok).toBe(false)
+  })
+})
+
+const OWN = `asset:${'b'.repeat(64)}`
+
+describe('your own pictures', () => {
+  it('shows the device card\'s own picture in place of the drawing, never a URL from elsewhere', async () => {
+    hass.entities = byId([ent('vacuum.downstairs', 'docked', { friendly_name: 'Robot vacuum' })])
+    const el = await mount(DeviceCard, { id: 'v', type: 'device', entity: 'vacuum.downstairs', w: 2, h: 1, options: { asset: OWN, fit: 'cover' } })
+    expect(dash.resolveAsset).toHaveBeenCalledWith(OWN)
+    expect(el.querySelector('img.own')!.getAttribute('src')).toBe('blob:own')
+    expect(el.querySelector('svg.rw-art')).toBeNull()
+    expect(el.querySelector('.stage.cover')).not.toBeNull()
+    app!.unmount()
+    dash.resolveAsset.mockImplementation(() => 'https://elsewhere.example/v.png')
+    const again = await mount(DeviceCard, { id: 'v', type: 'device', entity: 'vacuum.downstairs', w: 2, h: 1, options: { asset: OWN } })
+    expect(again.querySelector('img')).toBeNull()
+    expect(again.querySelector('svg.rw-art')).not.toBeNull()
+  })
+
+  it('draws the power flow over the home\'s own picture, each reading where it was put', async () => {
+    hass.entities = byId(HOME)
+    const el = await mount(PowerFlowCard, { id: 'f', type: 'power-flow', w: 2, h: 2, options: { asset: OWN, spots: { solar: [0.1, 0.2], hub: [0.5, 0.5] } } })
+    expect(el.querySelector('img.own')!.getAttribute('src')).toBe('blob:own')
+    expect(el.querySelector('svg.house')).toBeNull()
+    // A track and a moving dash for each of solar, grid, battery and home, and the hub they meet at.
+    expect(el.querySelectorAll('svg.lines polyline')).toHaveLength(8)
+    expect(el.querySelector('svg.lines circle.hub')).not.toBeNull()
+    const solar = el.querySelector<HTMLElement>('.chip.solar')!
+    expect([solar.style.left, solar.style.top]).toEqual(['10%', '20%'])
+    // The solar line runs from its place to the hub; the home's from the hub out.
+    const lines = [...el.querySelectorAll('svg.lines polyline.dash')].map((l) => l.getAttribute('points'))
+    expect(lines[0]).toBe('133,200 667,500')
+    expect(lines[3]!.startsWith('667,500 ')).toBe(true)
+  })
+
+  it('checks the picture, its fit and the places', () => {
+    const dashOf = (cards: Card[]): Dashboard => ({ format: 1, id: 'd', title: 'D', sections: [{ id: 's', cards }] }) as Dashboard
+    const ok = (c: Card) => validateDashboard(dashOf([c])).ok
+    expect(ok({ id: 'v', type: 'device', entity: 'vacuum.x', w: 2, h: 1, options: { asset: OWN, fit: 'cover' } })).toBe(true)
+    expect(ok({ id: 'v', type: 'device', entity: 'vacuum.x', w: 2, h: 1, options: { asset: 'https://x.example/a.png' } })).toBe(false)
+    expect(ok({ id: 'f', type: 'power-flow', w: 2, h: 2, options: { asset: OWN, spots: { solar: [0.3, 0.2], hub: [0.5, 0.5] } } })).toBe(true)
+    expect(ok({ id: 'f', type: 'power-flow', w: 2, h: 2, options: { spots: { roof: [0.3, 0.2] } as never } })).toBe(false)
+    expect(ok({ id: 'f', type: 'power-flow', w: 2, h: 2, options: { spots: { solar: [1.3, 0.2] } } })).toBe(false)
+  })
+
+  it('moves a reading on the picture with the arrow keys, and puts them all back', async () => {
+    const card = reactive<Card>({ id: 'f', type: 'power-flow', w: 2, h: 2, options: { asset: OWN } })
+    const el = await mount(PictureCardFields, card)
+    const solar = el.querySelector<HTMLButtonElement>('[data-testid="spot-solar"]')!
+    expect(solar.getAttribute('aria-label')).toBe('Move Solar')
+    solar.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    solar.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true }))
+    await nextTick()
+    expect(card.options!.spots).toEqual({ solar: [0.31, 0.23] })
+    expect(el.querySelector('[role="status"]')!.textContent).toBe('Solar: 31% across, 23% down')
+    el.querySelector<HTMLButtonElement>('[data-testid="spots-reset"]')!.click()
+    await nextTick()
+    expect(card.options!.spots).toBeUndefined()
   })
 })

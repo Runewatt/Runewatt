@@ -4,20 +4,51 @@
 // color, toward the home or back out, faster with more power; idle lines rest. Each reading sits
 // beside what it reads, and a tap on one opens that sensor. The drawing takes the theme's colors.
 // Sensors come from the card's options, or are found by their power device class (powerflow.ts).
-import { computed, h, type VNode } from 'vue'
+// A card can show its own picture of the home instead (`asset`, from the picture library): each
+// reading then sits where `spots` puts it, and its line runs straight to the hub.
+import { computed, h, ref, type VNode } from 'vue'
 import '@/art/art.css'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
+import { useDashboards } from '../store'
 import { locale, t } from '@/i18n'
 import type { Card } from '../types'
 import { ANCHORS, FLOWS, HOUSE_VIEWBOX, drawHouse, type FlowPart } from '@/art/house'
-import { findSensors, flowFigures, formatPower, type FlowSensors } from '@/art/powerflow'
+import { findSensors, flowFigures, formatPower, spotOf, type FlowSensors, type SpotKey } from '@/art/powerflow'
 import type { Shape } from '@/art/iso'
 
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
 const ui = useUi()
 const opt = computed(() => props.card.options ?? {})
+const dashboards = useDashboards()
+
+// Only the blob: URL Runewatt made from the bytes the server re-encoded; never a URL from the dashboard.
+const photo = computed(() => {
+  const a = opt.value.asset
+  const url = a ? dashboards.resolveAsset(a) : null
+  return url && url.startsWith('blob:') ? url : null
+})
+/** The picture's shape once it has loaded: the lines are drawn over it, so they must match. */
+const ratio = ref(4 / 3)
+function loaded(ev: Event) {
+  const img = ev.target as HTMLImageElement
+  if (img.naturalWidth && img.naturalHeight) ratio.value = img.naturalWidth / img.naturalHeight
+}
+/** Over a picture the lines are drawn 1000 units tall, as wide as the picture's shape. */
+const PH = 1000
+const pw = computed(() => Math.round(PH * ratio.value))
+const spot = (k: SpotKey) => spotOf(opt.value.spots, k)
+/** A reading's line over the picture: from its place to the hub (the home's: from the hub out). */
+function photoLine(p: FlowPart): string {
+  const [x, y] = spot(p)
+  const [hx, hy] = spot('hub')
+  const a = `${Math.round(x * pw.value)},${Math.round(y * PH)}`
+  const b = `${Math.round(hx * pw.value)},${Math.round(hy * PH)}`
+  return p === 'home' ? `${b} ${a}` : `${a} ${b}`
+}
+/** Where a reading sits: beside its part of the drawing, or where the card puts it on its picture. */
+const at = (p: FlowPart): readonly [number, number] => (photo.value ? spot(p) : ANCHORS[p])
 
 const sensors = computed<FlowSensors>(() =>
   findSensors({ solar: opt.value.solar, grid: opt.value.grid, battery: opt.value.battery, battery_level: opt.value.battery_level, home: opt.value.home }, Object.values(hass.entities)),
@@ -61,8 +92,18 @@ const open = (p: FlowPart) => {
       <span v-if="summary" class="dcard-meta">{{ summary }}</span>
     </div>
     <div class="dcard-stage stage">
-      <div class="scene" :style="{ '--ar': vb.w / vb.h }">
-        <svg class="rw-art house" :viewBox="`${vb.x} ${vb.y} ${vb.w} ${vb.h}`" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <div class="scene" :class="{ photo }" :style="{ '--ar': photo ? ratio : vb.w / vb.h }">
+        <template v-if="photo">
+          <img class="own" :src="photo" alt="" draggable="false" @load="loaded" />
+          <svg class="lines" :viewBox="`0 0 ${pw} ${PH}`" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <template v-for="p in parts" :key="p">
+              <polyline class="track" :points="photoLine(p)" />
+              <polyline class="dash" :class="[p, fig.flows[p].dir]" :points="photoLine(p)" :style="{ animationDuration: `${fig.flows[p].speed}s` }" />
+            </template>
+            <circle class="hub" :cx="spot('hub')[0] * pw" :cy="spot('hub')[1] * PH" r="13" />
+          </svg>
+        </template>
+        <svg v-else class="rw-art house" :viewBox="`${vb.x} ${vb.y} ${vb.w} ${vb.h}`" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
           <House />
           <g class="flows">
             <template v-for="p in parts" :key="p">
@@ -82,7 +123,7 @@ const open = (p: FlowPart) => {
           type="button"
           class="chip"
           :class="[p, fig.flows[p].dir]"
-          :style="{ left: `${ANCHORS[p][0] * 100}%`, top: `${ANCHORS[p][1] * 100}%` }"
+          :style="{ left: `${at(p)[0] * 100}%`, top: `${at(p)[1] * 100}%` }"
           :disabled="!sensorOf(p)"
           @click="open(p)"
         >
@@ -119,9 +160,46 @@ const open = (p: FlowPart) => {
   aspect-ratio: var(--ar);
   width: min(100cqw, 100cqh * var(--ar));
 }
-.house {
+.house,
+.lines {
   position: absolute;
   inset: 0;
+}
+.lines {
+  width: 100%;
+  height: 100%;
+}
+/* The home's own picture, with the lines over it: each on a halo of the card's surface so it
+   reads on any photo, its dash bigger to suit the picture's scale. */
+.own {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--radius-m) - 6px);
+  user-select: none;
+}
+.photo .track {
+  stroke: var(--surface);
+  stroke-opacity: 0.75;
+  stroke-width: 16;
+}
+.photo .dash {
+  stroke-width: 8;
+  stroke-dasharray: 10 26;
+  animation-name: flow-photo;
+}
+.photo .dash.idle {
+  stroke-dasharray: 4 22;
+}
+.hub {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 5;
+}
+@keyframes flow-photo {
+  to {
+    stroke-dashoffset: -36;
+  }
 }
 .track {
   fill: none;
@@ -152,7 +230,8 @@ const open = (p: FlowPart) => {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dash {
+  .dash,
+  .photo .dash {
     animation: none;
   }
 }

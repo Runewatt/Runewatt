@@ -13,7 +13,7 @@ import { MAP_DOMAINS } from './map'
 import { MAX_TITLE_MARK_LEN, METER_STYLES } from '@/themes/schema'
 import { isPlainText } from '@/themes/text'
 import { ART_KINDS, isArtKind } from '@/art/art'
-import { FLOW_OPTIONS } from '@/art/powerflow'
+import { FLOW_OPTIONS, SPOT_KEYS } from '@/art/powerflow'
 import { IMAGE_KINDS, ITEM_SHOWS, MAX_ITEM_LABEL_LEN, MAX_PLAN_ITEMS, MAX_PLAN_ROOMS, MAX_ROOM_POINTS, ROOM_TINTS } from './floorplan'
 
 export const MAX_SECTIONS = 20
@@ -88,7 +88,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   todo: [],
   people: [],
   floorplan: ['asset', 'floor', 'image', 'items', 'rooms'],
-  device: ['art'],
+  device: ['art', 'asset', 'fit'],
   'power-flow': [...FLOW_OPTIONS],
 }
 
@@ -720,12 +720,26 @@ function checkOptions(v: V, path: string, o: Card) {
       break
     case 'device':
       if (op.art !== undefined && !isArtKind(op.art)) v.bad(`${path}.art`, 'vx.one_of', { list: ART_KINDS.join(', ') })
+      // The device's own picture from the library, in place of the drawing. Never a URL.
+      if (op.asset !== undefined && !validAssetRef(op.asset)) v.bad(`${path}.asset`, 'tz.asset', { dir: 'assets/…' })
+      choice('fit', ['cover', 'contain'])
       break
     case 'power-flow':
       for (const k of ['solar', 'grid', 'battery', 'battery_level', 'home'] as const)
         if (op[k] !== undefined && !(validEntityId(op[k]) && domainOf(op[k] as string) === 'sensor')) v.bad(`${path}.${k}`, 'vx.entity', { example: 'sensor.solar_power' })
       bool('invert_grid')
       bool('invert_battery')
+      // A picture of the home in place of the drawing, and where each reading sits on it.
+      if (op.asset !== undefined && !validAssetRef(op.asset)) v.bad(`${path}.asset`, 'tz.asset', { dir: 'assets/…' })
+      if (op.spots !== undefined) {
+        if (!isObj(op.spots)) v.bad(`${path}.spots`, 'vx.object')
+        else
+          for (const [k, p] of Object.entries(op.spots)) {
+            if (!(SPOT_KEYS as readonly string[]).includes(k)) v.bad(`${path}.spots.${k}`, 'vx.one_of', { list: SPOT_KEYS.join(', ') })
+            else if (!Array.isArray(p) || p.length !== 2 || !p.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1))
+              v.bad(`${path}.spots.${k}`, 'vx.number_range', { min: 0, max: 1 })
+          }
+      }
       break
   }
 }

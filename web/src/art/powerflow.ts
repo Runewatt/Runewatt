@@ -8,7 +8,21 @@ import type { HassEntity } from '@/ha/types'
 import { domainOf } from '@/utils/entity'
 import type { FlowPart } from './house'
 
-export const FLOW_OPTIONS = ['solar', 'grid', 'battery', 'battery_level', 'home', 'invert_grid', 'invert_battery'] as const
+export const FLOW_OPTIONS = ['solar', 'grid', 'battery', 'battery_level', 'home', 'invert_grid', 'invert_battery', 'asset', 'spots'] as const
+/** Places on the card's own picture: where each reading sits, and the hub every line runs to. */
+export const SPOT_KEYS = ['solar', 'grid', 'battery', 'home', 'hub'] as const
+export type SpotKey = (typeof SPOT_KEYS)[number]
+export type Spots = Partial<Record<SpotKey, [number, number]>>
+/** Where the readings start on a picture before they're moved: around the edges, the hub in the middle. */
+export const DEFAULT_SPOTS: Record<SpotKey, [number, number]> = {
+  solar: [0.3, 0.18],
+  grid: [0.84, 0.22],
+  battery: [0.78, 0.8],
+  home: [0.2, 0.74],
+  hub: [0.52, 0.56],
+}
+/** A place on the picture, the card's own or the default. */
+export const spotOf = (spots: Spots | undefined, k: SpotKey): [number, number] => spots?.[k] ?? DEFAULT_SPOTS[k]
 /** Below this many watts a line is idle. */
 export const IDLE_W = 10
 
