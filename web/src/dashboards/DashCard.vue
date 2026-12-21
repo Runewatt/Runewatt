@@ -35,6 +35,8 @@ import SlideshowCard from './cards/SlideshowCard.vue'
 import TodoCard from './cards/TodoCard.vue'
 import PeopleCard from './cards/PeopleCard.vue'
 import FloorplanCard from './cards/FloorplanCard.vue'
+import DeviceCard from './cards/DeviceCard.vue'
+import PowerFlowCard from './cards/PowerFlowCard.vue'
 import TapSurface from './TapSurface.vue'
 import { TAP_TYPES, allHold, cardTitle, describeConditions } from './model'
 import { t } from '@/i18n'
@@ -82,6 +84,8 @@ const BY_TYPE: Record<Exclude<CardType, 'tile'>, Component> = {
   todo: TodoCard,
   people: PeopleCard,
   floorplan: FloorplanCard,
+  device: DeviceCard,
+  'power-flow': PowerFlowCard,
 }
 // Area cards place their own tap surface (their light chip stays a separate control).
 const wrapsTap = computed(() => TAP_TYPES.includes(props.card.type) && props.card.type !== 'area')

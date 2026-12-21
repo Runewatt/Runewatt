@@ -1,0 +1,74 @@
+/* The tones of Runewatt's illustrations (iso.ts), from the card's theme: a light theme's art is
+   pale with its ink for dark parts, a dark theme's is dark, and both take its accent and state
+   colors. A card may set any --art-* itself. */
+.rw-art {
+  --art-hi: color-mix(in oklab, var(--surface, #fff) 88%, white);
+  --art-mid: color-mix(in oklab, var(--surface-3, #dde) 55%, var(--surface, #fff));
+  --art-lo: color-mix(in oklab, var(--surface-3, #dde) 75%, var(--ink, #223) 18%);
+  --art-dk: color-mix(in oklab, var(--ink, #223) 82%, var(--surface, #fff));
+  --art-ac: var(--accent, #2747d6);
+  --art-gl: color-mix(in oklab, var(--ink, #223) 70%, var(--state-cool, #7cc4ff) 30%);
+  --art-glow: var(--state-light, #ffc874);
+  --art-sh: color-mix(in oklab, var(--shadow, #000) 16%, transparent);
+  --art-grass: color-mix(in oklab, var(--state-locked, #4caf72) 55%, var(--surface, #fff));
+  --art-earth: color-mix(in oklab, var(--state-heat, #c2410c) 30%, var(--surface-3, #ccc));
+  --art-roof: color-mix(in oklab, var(--state-heat, #c2410c) 60%, var(--surface-3, #ccc));
+  --art-panel: color-mix(in oklab, var(--ink, #223) 80%, var(--state-cool, #1d6fd8) 35%);
+  --art-line: color-mix(in oklab, var(--ink, #223) 28%, transparent);
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+[data-scheme='dark'] .rw-art,
+.rw-art.dark {
+  --art-hi: color-mix(in oklab, var(--surface-3, #3a4066) 70%, var(--ink, #fff) 14%);
+  --art-mid: color-mix(in oklab, var(--surface-3, #3a4066) 80%, var(--surface, #252944));
+  --art-lo: color-mix(in oklab, var(--surface, #252944) 70%, var(--bg, #1c1f33));
+  --art-dk: color-mix(in oklab, var(--bg, #111) 62%, var(--surface-3, #3a4066));
+  --art-sh: color-mix(in oklab, black 40%, transparent);
+  --art-line: color-mix(in oklab, var(--ink, #fff) 22%, transparent);
+  --art-gl: color-mix(in oklab, var(--bg, #111) 70%, var(--state-cool, #7cc4ff) 30%);
+}
+.rw-art .hi { fill: var(--art-hi); }
+.rw-art .mid { fill: var(--art-mid); }
+.rw-art .lo { fill: var(--art-lo); }
+.rw-art .dk { fill: var(--art-dk); }
+.rw-art .ac { fill: var(--art-ac); }
+.rw-art .gl { fill: var(--art-gl); }
+.rw-art .glow { fill: var(--art-glow); }
+.rw-art .sh { fill: var(--art-sh); }
+.rw-art .grass { fill: var(--art-grass); }
+.rw-art .earth { fill: var(--art-earth); }
+.rw-art .roof { fill: var(--art-roof); }
+.rw-art .panel { fill: var(--art-panel); stroke: color-mix(in oklab, var(--art-panel) 60%, white); stroke-width: 0.4; }
+.rw-art .none { fill: none; }
+/* Faces meet with a hairline of their own darker tone, the way a render's edges catch light. */
+.rw-art polygon { stroke: color-mix(in oklab, var(--art-dk) 14%, transparent); stroke-width: 0.35; stroke-linejoin: round; }
+.rw-art .shade { fill: color-mix(in oklab, var(--art-dk) 16%, transparent); }
+.rw-art .line,
+.rw-art .grille,
+.rw-art .wire,
+.rw-art .cable { fill: none; stroke: var(--art-line); stroke-width: 0.6; stroke-linecap: round; }
+.rw-art .line.soft { stroke-opacity: 0.5; }
+.rw-art .wire { stroke: var(--art-dk); stroke-opacity: 0.55; stroke-width: 0.5; }
+.rw-art .cable { stroke: var(--art-dk); stroke-width: 1.6; }
+.rw-art .grille { stroke-width: 0.5; }
+.rw-art .ring { fill: none; stroke-width: 2.4; }
+.rw-art .ring.glow { stroke: var(--art-glow); }
+.rw-art .ring.lo { stroke: var(--art-lo); }
+.rw-art .arc { fill: none; stroke: var(--art-lo); stroke-width: 2; stroke-linecap: round; }
+.rw-art .arc.on { stroke: var(--art-ac); }
+.rw-art .sheen { fill: white; fill-opacity: 0.14; }
+.rw-art .halo { fill: var(--art-glow); opacity: 0.18; filter: blur(6px); }
+.rw-art .glow { filter: drop-shadow(0 0 1.5px var(--art-glow)); }
+.rw-art .spin { animation: rw-art-spin 1.2s linear infinite; }
+@keyframes rw-art-spin {
+  to { rotate: 360deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rw-art .spin { animation: none; }
+}
+@media (forced-colors: active) {
+  .rw-art * { fill: Canvas; stroke: CanvasText; }
+}

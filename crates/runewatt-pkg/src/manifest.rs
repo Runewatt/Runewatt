@@ -26,7 +26,8 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// - 1.6: `x-enum-labels` on a choice field of a list's entries, and up to 24 fields in each entry.
 /// - 1.7: the `floorplan` dashboard card, in templates and themes' card styles.
 /// - 1.8: `setup.oauth`, a browser sign-in whose redirect Runewatt catches.
-pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 8, 0);
+/// - 1.9: the `device` and `power-flow` dashboard cards, in templates and themes' card styles.
+pub const MANIFEST_FORMAT: semver::Version = semver::Version::new(1, 9, 0);
 
 /// The format of manifests that use nothing added since the first release.
 pub const MANIFEST_FORMAT_BASE: semver::Version = semver::Version::new(1, 0, 0);

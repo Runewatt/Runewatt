@@ -80,3 +80,80 @@
     );
   box-shadow: inset 0 0 50px color-mix(in oklab, var(--bg) 80%, transparent);
 }
+
+/* The shared anatomy of the picture cards (device, power flow, a drawn floor plan): a title, a
+   soft stage the picture stands on, a big figure, a muted line under it and a row of controls.
+   One look for all of them, from the theme's own tokens. */
+.dcard-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  border-radius: calc(var(--radius-m) - 4px);
+  background:
+    radial-gradient(120% 90% at 30% 20%, color-mix(in oklab, var(--surface) 70%, white 30%), transparent 70%),
+    color-mix(in oklab, var(--surface-2, var(--surface)) 80%, var(--bg, var(--surface)));
+  box-shadow: inset 0 1px 0 color-mix(in oklab, white 40%, transparent), inset 0 0 0 1px color-mix(in oklab, var(--line, var(--ink)) 40%, transparent);
+  overflow: hidden;
+}
+[data-scheme='dark'] .dcard-stage {
+  background:
+    radial-gradient(120% 90% at 30% 20%, color-mix(in oklab, var(--surface-3, var(--surface)) 60%, transparent), transparent 70%),
+    color-mix(in oklab, var(--surface-2, var(--surface)) 70%, var(--bg, var(--surface)));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--line, var(--ink)) 50%, transparent);
+}
+.dcard-figure {
+  font-family: var(--font-numbers, var(--font-display));
+  font-weight: var(--display-weight, 650);
+  font-size: var(--t-l, 1.35rem);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dcard-meta {
+  color: var(--ink-muted);
+  font-size: var(--t-xs, 0.78rem);
+  line-height: 1.3;
+}
+.dcard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dcard-act {
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: color-mix(in oklab, var(--surface-2, var(--surface)) 85%, var(--ink) 4%);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-s);
+  font-weight: var(--weight-label, 600);
+  cursor: pointer;
+}
+.dcard-act:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--surface-2, var(--surface)) 70%, var(--ink) 10%);
+}
+.dcard-act.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.dcard-act:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.dcard-act:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .dcard-act { border: 1px solid ButtonText; }
+  .dcard-act.primary { background: Highlight; color: HighlightText; }
+}

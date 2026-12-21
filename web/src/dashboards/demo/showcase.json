@@ -371,6 +371,204 @@
   },
   {
    "format": 1,
+   "id": "showcase-pictures",
+   "title": "Pictures",
+   "icon": "image",
+   "columns": 2,
+   "sections": [
+    {
+     "id": "energy",
+     "title": "Energy",
+     "icon": "bolt",
+     "columns": 4,
+     "cards": [
+      {
+       "id": "flow",
+       "type": "power-flow",
+       "w": 4,
+       "h": 3,
+       "title": "Home energy"
+      }
+     ]
+    },
+    {
+     "id": "plan",
+     "title": "Lighting",
+     "icon": "floorplan",
+     "columns": 4,
+     "cards": [
+      {
+       "id": "drawn-plan",
+       "type": "floorplan",
+       "w": 4,
+       "h": 3,
+       "title": "Ground floor",
+       "options": {
+        "rooms": [
+         {
+          "area": "living_room",
+          "points": [
+           [
+            0.04,
+            0.04
+           ],
+           [
+            0.5,
+            0.04
+           ],
+           [
+            0.5,
+            0.55
+           ],
+           [
+            0.04,
+            0.55
+           ]
+          ]
+         },
+         {
+          "area": "kitchen",
+          "points": [
+           [
+            0.5,
+            0.04
+           ],
+           [
+            0.96,
+            0.04
+           ],
+           [
+            0.96,
+            0.45
+           ],
+           [
+            0.5,
+            0.45
+           ]
+          ]
+         },
+         {
+          "area": "office",
+          "points": [
+           [
+            0.5,
+            0.45
+           ],
+           [
+            0.96,
+            0.45
+           ],
+           [
+            0.96,
+            0.96
+           ],
+           [
+            0.5,
+            0.96
+           ]
+          ]
+         },
+         {
+          "area": "bedroom",
+          "points": [
+           [
+            0.04,
+            0.55
+           ],
+           [
+            0.5,
+            0.55
+           ],
+           [
+            0.5,
+            0.96
+           ],
+           [
+            0.04,
+            0.96
+           ]
+          ]
+         }
+        ],
+        "items": [
+         {
+          "entity": "light.living_room_ceiling",
+          "x": 0.27,
+          "y": 0.2
+         },
+         {
+          "entity": "light.kitchen_pendants",
+          "x": 0.86,
+          "y": 0.36
+         },
+         {
+          "entity": "sensor.living_room_temperature",
+          "x": 0.27,
+          "y": 0.42,
+          "label": "Living room"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "devices",
+     "title": "Around the house",
+     "icon": "home",
+     "columns": 6,
+     "cards": [
+      {
+       "id": "vac",
+       "type": "device",
+       "entity": "vacuum.downstairs",
+       "w": 2,
+       "h": 1,
+       "title": "Vacuum"
+      },
+      {
+       "id": "mow",
+       "type": "device",
+       "entity": "lawn_mower.garden",
+       "w": 2,
+       "h": 1
+      },
+      {
+       "id": "spk",
+       "type": "device",
+       "entity": "media_player.living_room_speaker",
+       "w": 2,
+       "h": 1,
+       "title": "Now playing"
+      },
+      {
+       "id": "tv",
+       "type": "device",
+       "entity": "media_player.living_room_tv",
+       "w": 2,
+       "h": 1
+      },
+      {
+       "id": "lamp",
+       "type": "device",
+       "entity": "light.living_room_lamp",
+       "w": 2,
+       "h": 1
+      },
+      {
+       "id": "door",
+       "type": "device",
+       "entity": "lock.front_door",
+       "w": 2,
+       "h": 1
+      }
+     ],
+     "span": 2
+    }
+   ]
+  },
+  {
+   "format": 1,
    "id": "showcase-rooms",
    "title": "Rooms",
    "icon": "grid",

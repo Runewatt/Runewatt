@@ -210,7 +210,9 @@ pub(crate) fn required_format(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -
         .any(|t| t["backdrop"]["pattern"] == "skyscape");
     let boards: Vec<Value> = m.themes.iter().chain(&m.templates).filter_map(|p| json_file(files, p).ok()).collect();
     let uses = |ty: &str| boards.iter().any(|d| crate::dashboard::uses_card(d, ty));
-    if uses("floorplan") {
+    if uses("device") || uses("power-flow") {
+        semver::Version::new(1, 9, 0)
+    } else if uses("floorplan") {
         semver::Version::new(1, 7, 0)
     } else if uses("people") {
         semver::Version::new(1, 4, 0)

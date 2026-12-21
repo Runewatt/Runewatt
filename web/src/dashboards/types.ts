@@ -32,7 +32,7 @@ import type { PackFace } from '@/themes/packFonts'
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
   'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'calendar', 'coming-up', 'code', 'plugin',
-  'climate', 'mood', 'slideshow', 'todo', 'people', 'floorplan',
+  'climate', 'mood', 'slideshow', 'todo', 'people', 'floorplan', 'device', 'power-flow',
 ] as const
 export type CardType = (typeof CARD_TYPES)[number]
 
@@ -212,6 +212,18 @@ export interface CardOptions {
   /** image, as a poster: a frosted chip in its corner (plain text) and its icon. */
   chip?: string
   chip_icon?: string
+  /** device: which of Runewatt's drawings it shows (art/art.ts ART_KINDS; unset, the one for the device). */
+  art?: string
+  /** power-flow: the power sensors for the sun, the grid, a battery and the home, and the battery's
+   *  charge (unset, found by their device class and names); a grid or battery meter that counts the
+   *  other way round (exporting or charging as positive). */
+  solar?: string
+  grid?: string
+  battery?: string
+  battery_level?: string
+  home?: string
+  invert_grid?: boolean
+  invert_battery?: boolean
   /** climate, from sensors: their average (default) or the first one's reading. */
   combine?: 'average' | 'first'
   /** climate: the comfortable range, in the sensors' unit (unset: 68–76 °F or 20–24.5 °C). */

@@ -114,7 +114,8 @@ describe('scenes page', () => {
     const want = was === 'on' ? 'off' : 'on'
     fill(el, '[data-entity="switch.office_monitor"] [data-state]', want, 'change')
     await until(() => !el.querySelector<HTMLButtonElement>('[data-testid="scene-save"]')!.disabled)
-    expect(el.textContent).toContain('Run light.turn_on')
+    // The check runs again after each change, so wait for it to catch up with the last one.
+    await until(() => el.textContent!.includes('Run light.turn_on'))
     el.querySelector<HTMLButtonElement>('[data-testid="scene-save"]')!.click()
     await until(() => router.currentRoute.value.path === '/scenes/desk_time')
     await until(() => hass.entities['scene.desk_time']?.attributes.friendly_name === 'Desk time')

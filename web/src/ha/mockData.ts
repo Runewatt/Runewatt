@@ -128,6 +128,15 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'sensor.garden_soil_battery', state: 'unavailable', area: 'outside', attributes: { friendly_name: 'Soil sensor battery', device_class: 'battery', unit_of_measurement: '%', state_class: 'measurement' } },
   // Whole home
   { entity_id: 'sensor.home_power', state: '642', attributes: { friendly_name: 'Home power draw', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' } },
+  // Solar, the grid and a home battery, live (the power flow card): the sun covers the home, charges the battery and sends the rest out.
+  { entity_id: 'sensor.solar_power', state: '3.1', area: 'outside', attributes: { friendly_name: 'Solar power', device_class: 'power', unit_of_measurement: 'kW', state_class: 'measurement' } },
+  { entity_id: 'sensor.grid_power', state: '-1158', attributes: { friendly_name: 'Grid power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' } },
+  { entity_id: 'sensor.home_battery_power', state: '-1300', attributes: { friendly_name: 'Home battery power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' } },
+  { entity_id: 'sensor.home_battery_level', state: '82', attributes: { friendly_name: 'Home battery', device_class: 'battery', unit_of_measurement: '%', state_class: 'measurement' } },
+  // A robot vacuum resting in its dock and a mower put away (the device card).
+  { entity_id: 'vacuum.downstairs', state: 'docked', area: 'living_room', attributes: { friendly_name: 'Robot vacuum', battery_level: 100, fan_speed: 'standard', fan_speed_list: ['quiet', 'standard', 'max'], supported_features: 14204 } },
+  { entity_id: 'lawn_mower.garden', state: 'docked', area: 'outside', attributes: { friendly_name: 'Mower', supported_features: 7 } },
+  { entity_id: 'sensor.garden_battery', state: '64', area: 'outside', attributes: { friendly_name: 'Mower battery', device_class: 'battery', unit_of_measurement: '%', state_class: 'measurement' } },
   // Meters, for the energy page (src/energy/mock.ts makes up their statistics).
   { entity_id: 'sensor.grid_energy_in', state: '4821.6', attributes: { friendly_name: 'Grid energy in', device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' } },
   { entity_id: 'sensor.grid_energy_out', state: '1290.2', attributes: { friendly_name: 'Grid energy out', device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' } },

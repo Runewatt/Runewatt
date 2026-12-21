@@ -1204,6 +1204,14 @@ fn card_entities(c: &Value) -> Vec<String> {
     for i in runewatt_pkg::dashboard_floorplan::items(c) {
         out.extend(runewatt_pkg::dashboard_floorplan::item_entities(i));
     }
+    // A power flow card's sensors (one that finds its own reads only what the reader can see).
+    if c["type"] == "power-flow" {
+        for k in runewatt_pkg::dashboard::POWER_FLOW_SENSORS {
+            if let Some(e) = c.pointer(&format!("/options/{k}")).and_then(Value::as_str) {
+                out.push(e.into());
+            }
+        }
+    }
     out
 }
 

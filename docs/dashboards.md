@@ -137,7 +137,9 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 | `climate` | a big room temperature with a comfort word; a thermostat's target and modes, or indoor sensors together ([Home cards](#home-cards)) | a `climate.*` `entity`, or temperature and humidity `sensor.*` `entities` (≤6) | `combine` average/first, `comfort_low`, `comfort_high` |
 | `mood` | a tile per home mode or scene, the one in use marked ([Home cards](#home-cards)) | a `select.*`/`input_select.*` `entity`, or `scene.*`/`script.*` `entities` (≤12) | `show`, `labels`, `icons` |
 | `slideshow` | pictures from a [picture source](#picture-sources), one after another | `options.source`: a source's id | `interval` 5–3600 s (30), `order` shuffle/name/newest, `fit` cover/contain, `crossfade` (on), `caption` name/date/both, `clock` time/date/both |
-| `floorplan` | a picture of the home with live devices on it and rooms tinted by their state ([Floor plan](#floor-plan)) | nothing (a plan with no picture is a list) | `asset`, `floor`, `image` photo/drawing, `items` (≤48), `rooms` (≤16) |
+| `floorplan` | a picture of the home with live devices on it and rooms tinted by their state ([Floor plan](#floor-plan)) | nothing (with rooms and no picture, the rooms are drawn as the plan; with neither, a list) | `asset`, `floor`, `image` photo/drawing, `items` (≤48), `rooms` (≤16) |
+| `device` | a drawing of the device on a stage, what it's doing, its battery or what's playing, and its everyday controls ([Device and power flow](#device-and-power-flow)) | an `entity` | `art`: a drawing's name, picked from the device when unset |
+| `power-flow` | the home's power, live, on a drawing of the house: solar, grid, battery and home, with moving lines ([Device and power flow](#device-and-power-flow)) | nothing (it finds power sensors) | `solar`, `grid`, `battery`, `home` power `sensor.*`, `battery_level`, `invert_grid`, `invert_battery` |
 | `code` | a card written in JavaScript, sandboxed ([code cards](code-cards.md)) | `options.card`: a code card's id | `config`: an object (≤4 KiB as JSON) handed to the card |
 
 The older cards got options too:
@@ -391,9 +393,43 @@ kept to four places, so a plan fits any card size and any shrunk copy of its pic
   also be dragged onto the plan), then dragged or moved with the arrow keys (Shift for bigger
   steps). Delete takes it off. Add room starts a square for the next area; Edit shape shows its
   corners, which move the same way, and Add corner splits the edge after the chosen one.
+- With no picture, the rooms are the plan: each is drawn as a floor with walls, named, and lit
+  by its tint, and the devices sit on it as usual. The editor's **Lay out my rooms** gives every
+  area on the card's floor a room in a grid that shares its walls, as a start to drag into shape.
 - Templates and theme card styles that use `floorplan` need manifest format 1.7.
 - `web/src/dashboards/floorplan.ts` holds the geometry and tints, and
   `crates/runewatt-pkg/src/dashboard_floorplan.rs` the server's checks.
+
+### Device and power flow
+
+Runewatt ships its own set of drawings, so a dashboard looks finished with no pictures uploaded.
+They are isometric line art built from shapes in `web/src/art/` (one projection and one light, so
+they match), filled from the theme's colors, and they show state: a lamp glows, a vacuum's light
+comes on while it cleans, a battery fills. There are drawings for a vacuum, mower, speaker, TV,
+thermostat, camera, lock, garage door, blinds, fan, lamp, washer, car, bin, battery, charger,
+plug and sensor, and one of the house.
+
+```json
+{ "id": "vac", "type": "device", "entity": "vacuum.downstairs", "w": 2, "h": 1 }
+{ "id": "flow", "type": "power-flow", "w": 4, "h": 3,
+  "options": { "solar": "sensor.solar_power", "grid": "sensor.grid_power", "invert_grid": true } }
+```
+
+- `device` picks its drawing from the entity's domain, device class and name; `art` names one
+  instead. Its buttons are the few everyday ones: start, pause and dock for a vacuum or mower;
+  previous, play or pause and next for a player (as its features allow); on or off for a light,
+  switch or fan. Locks, alarms, covers and the like get no buttons on the card; the picture opens
+  their details. The battery comes from a `battery_level` attribute or a
+  `sensor.<name>_battery` sensor.
+- `power-flow` reads watts (W, kW or MW). With no sensors set it finds them by their power device
+  class and names. Signs follow Home Assistant's energy settings: the grid is positive while
+  importing and a battery while discharging; `invert_grid` and `invert_battery` turn a meter that
+  counts the other way around. With no `home` sensor, the home is what the others add up to. Each
+  line's dash runs toward the home or back out, faster with more power, and rests under 10 W;
+  it is still with reduced motion. Each reading is a button that opens its sensor, and the title
+  says how much of the home's power comes from the sun and the battery.
+- A share link or kiosk token reads the power flow card's sensors like any card's entities.
+- Templates and theme card styles that use `device` or `power-flow` need manifest format 1.9.
 
 ### Map
 
@@ -582,7 +618,7 @@ Left out on purpose:
 - **double-tap:** it slows down every single tap and does little that hold doesn't.
 - **user conditions:** visibility isn't access control, and token scopes already decide what each
   person can see.
-- **to-do, energy, plant:** there are no cards for them yet.
+- **to-do, plant:** there are no cards for them yet. Energy's power flow is the `power-flow` card.
 
 ## Storage and commands
 

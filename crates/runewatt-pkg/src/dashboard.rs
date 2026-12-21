@@ -67,7 +67,7 @@ const TAP_TYPES: &[&str] =
     &["button", "area", "statistic", "gauge", "image", "weather", "value-text", "markdown", "clock"];
 const ALARM_MODES: &[&str] = &["home", "away", "night", "vacation", "custom_bypass"];
 const NEEDS_ENTITY: &[&str] =
-    &["tile", "toggle", "slider", "gauge", "image", "weather", "statistic", "alarm-panel", "todo"];
+    &["tile", "toggle", "slider", "gauge", "image", "weather", "statistic", "alarm-panel", "todo", "device"];
 const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map", "calendar", "coming-up", "people"];
 
 /// Option keys each card type accepts (the UI has the same table in model.ts).
@@ -95,9 +95,20 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "plugin" => &["plugin_id", "page_id"],
         "slideshow" => SLIDESHOW_OPTIONS,
         "floorplan" => crate::dashboard_floorplan::OPTIONS,
+        "device" => &["art"],
+        "power-flow" => POWER_FLOW_OPTIONS,
         _ => crate::dashboard_calendar::option_keys(ty),
     }
 }
+
+/// Runewatt's built-in device drawings a device card can show (web/src/art/art.ts `ART_KINDS`).
+pub const ART_KINDS: &[&str] = &[
+    "vacuum", "mower", "speaker", "tv", "thermostat", "camera", "lock", "garage", "blinds", "fan", "lamp", "washer", "car",
+    "bin", "battery", "charger", "plug", "sensor",
+];
+/// The power flow card's sensors, the battery's charge and which meters count the other way.
+pub const POWER_FLOW_SENSORS: &[&str] = &["solar", "grid", "battery", "battery_level", "home"];
+const POWER_FLOW_OPTIONS: &[&str] = &["solar", "grid", "battery", "battery_level", "home", "invert_grid", "invert_battery"];
 
 /// A slideshow card's options (`picture_sources.rs` on the server feeds it).
 const SLIDESHOW_OPTIONS: &[&str] = &["source", "interval", "order", "fit", "crossfade", "caption", "clock"];
@@ -1007,6 +1018,21 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
         "mood" => home::mood_options(v, &op, opts, &mut om),
         "button-row" => choice(v, &mut om, "layout", ACTION_LAYOUTS),
         "floorplan" => crate::dashboard_floorplan::check_options(v, &op, opts, &mut om),
+        "device" => choice(v, &mut om, "art", ART_KINDS),
+        "power-flow" => {
+            for k in POWER_FLOW_SENSORS {
+                let path = format!("{op}.{k}");
+                if let Some(e) = entity(v, &path, opts.get(*k), false) {
+                    if e.starts_with("sensor.") {
+                        om.insert((*k).into(), e.into());
+                    } else {
+                        v.err(&path, "must be a sensor like sensor.solar_power");
+                    }
+                }
+            }
+            flag(v, &mut om, "invert_grid");
+            flag(v, &mut om, "invert_battery");
+        }
         _ => {}
     }
     if !om.is_empty() {
@@ -1305,7 +1331,8 @@ pub const TODO_SERVICES: &[&str] =
     &["todo.add_item", "todo.update_item", "todo.remove_item", "todo.remove_completed_items", "todo.move_item"];
 
 /// Whether a dashboard (or a template or theme) has a card of type `ty`, or styles one: how a
-/// package's required format is worked out (1.3 added `todo`, 1.4 `people`, 1.7 `floorplan`).
+/// package's required format is worked out (1.3 added `todo`, 1.4 `people`, 1.7 `floorplan`, 1.9
+/// `device` and `power-flow`).
 pub fn uses_card(v: &Value, ty: &str) -> bool {
     match v {
         Value::Object(m) => {

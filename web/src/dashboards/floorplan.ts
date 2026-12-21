@@ -166,3 +166,23 @@ export function placeable(list: HassEntity[], areaOf: (id: string) => string | u
   const on = (e: HassEntity) => floorAreas.has(areaOf(e.entity_id) ?? '')
   return [...ok.filter(on), ...ok.filter((e) => !on(e))]
 }
+
+/** A starting plan: a room for each area, laid side by side in rows that fill the picture and
+ *  share their walls, the way a plan is drawn. Each is a rectangle to drag into shape. */
+export function layoutRooms(areas: string[]): PlanRoom[] {
+  const list = areas.slice(0, MAX_PLAN_ROOMS)
+  if (!list.length) return []
+  const cols = Math.ceil(Math.sqrt(list.length * (4 / 3)))
+  const rows = Math.ceil(list.length / cols)
+  const [m, h] = [0.04, (1 - 0.08) / rows]
+  const out: PlanRoom[] = []
+  for (let r = 0; r < rows; r++) {
+    const inRow = list.slice(r * cols, (r + 1) * cols)
+    const w = (1 - 2 * m) / inRow.length
+    inRow.forEach((area, i) => {
+      const [x0, y0] = [m + i * w, m + r * h]
+      out.push({ area, points: [[frac(x0), frac(y0)], [frac(x0 + w), frac(y0)], [frac(x0 + w), frac(y0 + h)], [frac(x0), frac(y0 + h)]] })
+    })
+  }
+  return out
+}

@@ -71,16 +71,19 @@ function roomNote(r: (typeof rooms.value)[number]): string {
   return ''
 }
 
-// The list instead of the plan: chosen, or the only way to show a plan without a picture.
+// With no picture, the rooms themselves are the plan: drawn as floors with walls in the theme's
+// colors, each named, lighting up the same way.
+const drawn = computed(() => !src.value && rooms.value.length > 0)
+// The list instead of the plan: chosen, or the only way to show a plan with neither a picture nor rooms.
 const asList = ref(false)
-const listOnly = computed(() => !src.value)
+const listOnly = computed(() => !src.value && !drawn.value)
 const showList = computed(() => asList.value || listOnly.value)
 const zoom = ref(0)
 watch(src, () => (zoom.value = 0))
 </script>
 
 <template>
-  <div class="dcard floorplan" :class="{ drawing }">
+  <div class="dcard floorplan" :class="{ drawing, drawn }">
     <div class="head">
       <span v-if="title" class="dcard-title">{{ title }}</span>
       <span class="grow"></span>
@@ -93,13 +96,20 @@ watch(src, () => (zoom.value = 0))
       </button>
     </div>
 
-    <div v-if="!showList" class="viewport" :class="{ zoomed: zoom > 0 }" :style="{ '--ar': ratio }">
+    <div v-if="!showList" class="viewport" :class="{ zoomed: zoom > 0, 'dcard-stage': drawn }" :style="{ '--ar': ratio }">
       <div class="stage" :style="{ '--zoom': ZOOMS[zoom] }">
-        <img class="picture" :src="src!" alt="" draggable="false" @load="loaded" />
+        <img v-if="src" class="picture" :src="src" alt="" draggable="false" @load="loaded" />
+        <svg v-else class="plan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polygon v-for="r in rooms" :key="`f-${r.key}`" :points="r.points" class="floor" />
+        </svg>
         <svg class="rooms" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <polygon v-for="r in rooms" :key="r.key" :points="r.points" class="room" :class="r.tint.kind" :style="{ '--k': r.tint.strength }" />
         </svg>
-        <span v-for="r in rooms.filter((x) => x.tint.temperature !== undefined)" :key="`t-${r.key}`" class="temp" :style="{ left: `${r.cx * 100}%`, top: `${r.cy * 100}%` }" aria-hidden="true">
+        <span v-for="r in drawn ? rooms : []" :key="`n-${r.key}`" class="rname" :class="r.tint.kind" :style="{ left: `${r.cx * 100}%`, top: `${r.cy * 100}%` }" aria-hidden="true">
+          <span>{{ r.name }}</span>
+          <span v-if="r.tint.temperature !== undefined" class="rtemp">{{ roomNote(r) }}</span>
+        </span>
+        <span v-for="r in drawn ? [] : rooms.filter((x) => x.tint.temperature !== undefined)" :key="`t-${r.key}`" class="temp" :style="{ left: `${r.cx * 100}%`, top: `${r.cy * 100}%` }" aria-hidden="true">
           {{ roomNote(r) }}
         </span>
         <ul class="pins" :aria-label="t('fp.devices')">
@@ -216,6 +226,58 @@ watch(src, () => (zoom.value = 0))
   mix-blend-mode: multiply;
 }
 
+/* A plan drawn from its rooms: floors in the stage's paper, thick walls in the ink, the
+   rooms' names on them, and the same tints lighting them up. */
+.plan {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.floor {
+  fill: color-mix(in oklab, var(--surface) 80%, var(--surface-2, var(--surface)));
+  stroke: color-mix(in oklab, var(--ink) 70%, transparent);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.drawn .room {
+  stroke: none;
+}
+.drawn .room.lights {
+  fill: color-mix(in oklab, var(--state-light) calc(var(--k) * 55% * var(--glow-k, 1)), transparent);
+}
+.drawn .stage {
+  margin: 10px;
+  width: calc(min(100cqw, 100cqh * var(--ar)) * var(--zoom, 1) - 20px);
+}
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .drawn .stage {
+    width: calc(100cqw * var(--zoom, 1) - 20px);
+  }
+}
+.rname {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  max-width: 30%;
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  font-weight: var(--weight-label, 600);
+  line-height: 1.2;
+  text-align: center;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.rname.lights,
+.rname.motion {
+  color: var(--ink);
+}
+.rtemp {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
 .rooms {
   position: absolute;
   inset: 0;

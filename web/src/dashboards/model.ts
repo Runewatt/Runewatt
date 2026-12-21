@@ -12,6 +12,8 @@ import { ENTITY_COLOR, SEVERITY_ENDS } from './meter'
 import { MAP_DOMAINS } from './map'
 import { MAX_TITLE_MARK_LEN, METER_STYLES } from '@/themes/schema'
 import { isPlainText } from '@/themes/text'
+import { ART_KINDS, isArtKind } from '@/art/art'
+import { FLOW_OPTIONS } from '@/art/powerflow'
 import { IMAGE_KINDS, ITEM_SHOWS, MAX_ITEM_LABEL_LEN, MAX_PLAN_ITEMS, MAX_PLAN_ROOMS, MAX_ROOM_POINTS, ROOM_TINTS } from './floorplan'
 
 export const MAX_SECTIONS = 20
@@ -86,6 +88,8 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   todo: [],
   people: [],
   floorplan: ['asset', 'floor', 'image', 'items', 'rooms'],
+  device: ['art'],
+  'power-flow': [...FLOW_OPTIONS],
 }
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
@@ -117,6 +121,8 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   slideshow: { title: 'Slideshow', blurb: 'Pictures from an album, a folder or a web address, one after another.', icon: 'image', needs: 'none' },
   people: { title: "Who's home", blurb: "Everyone at a glance: who's home, who's out, and since when.", icon: 'people', needs: 'entities' },
   floorplan: { title: 'Floor plan', blurb: 'A picture of your home with live devices on it, and rooms that light up.', icon: 'floorplan', needs: 'none' },
+  device: { title: 'Device', blurb: 'A device with its picture, what it is doing and its everyday controls.', icon: 'grid', needs: 'entity' },
+  'power-flow': { title: 'Power flow', blurb: "Your home's power live on a drawing of the house: solar, grid, battery and home.", icon: 'bolt', needs: 'none' },
   todo: { title: 'To-do list', blurb: 'A shared list, like the groceries: add to it and check things off from any screen.', icon: 'list', needs: 'entity' },
 }
 
@@ -712,6 +718,15 @@ function checkOptions(v: V, path: string, o: Card) {
     case 'floorplan':
       checkPlan(v, path, op)
       break
+    case 'device':
+      if (op.art !== undefined && !isArtKind(op.art)) v.bad(`${path}.art`, 'vx.one_of', { list: ART_KINDS.join(', ') })
+      break
+    case 'power-flow':
+      for (const k of ['solar', 'grid', 'battery', 'battery_level', 'home'] as const)
+        if (op[k] !== undefined && !(validEntityId(op[k]) && domainOf(op[k] as string) === 'sensor')) v.bad(`${path}.${k}`, 'vx.entity', { example: 'sensor.solar_power' })
+      bool('invert_grid')
+      bool('invert_battery')
+      break
   }
 }
 
@@ -767,7 +782,7 @@ export const MAX_TAGLINE_LEN = 120
 export const MOOD_SELECT_DOMAINS = ['select', 'input_select']
 export const MOOD_ENTITY_DOMAINS = ['scene', 'script']
 
-const NEEDS_ENTITY: CardType[] = ['tile', 'toggle', 'slider', 'gauge', 'image', 'weather', 'statistic', 'alarm-panel', 'todo']
+const NEEDS_ENTITY: CardType[] = ['tile', 'toggle', 'slider', 'gauge', 'image', 'weather', 'statistic', 'alarm-panel', 'todo', 'device']
 const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook', 'map', 'calendar', 'coming-up', 'people']
 /** Domains a card's `entities` may be in (types not listed take any). */
 const LIST_DOMAINS: Partial<Record<CardType, string[]>> = { map: MAP_DOMAINS, calendar: ['calendar'], 'coming-up': ['calendar'], people: ['person'] }
@@ -1052,6 +1067,8 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'todo') return { w: 2, h: 3 }
   if (type === 'people') return { w: 2, h: 1 }
   if (type === 'floorplan') return { w: 4, h: 4 }
+  if (type === 'device') return { w: 2, h: 1 }
+  if (type === 'power-flow') return { w: 2, h: 2 }
   return { w: 1, h: 1 }
 }
 

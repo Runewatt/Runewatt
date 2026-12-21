@@ -41,6 +41,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
+    id: 'picture-cards', date: '2026-12-21', where: '/', crumb: ['Home', 'Edit', 'Add a card', 'Device or Power flow'],
+    title: 'Pictures on your dashboards, built in',
+    body: 'Two new cards draw your home for you, in your theme\'s colors. Power flow shows solar, grid, battery and home power live on a drawing of a house, with moving lines that show which way it runs; it finds your power sensors by itself. Device shows a vacuum, mower, speaker, TV, lamp and a dozen more with a matching picture, what it\'s doing and its everyday controls. A floor plan no longer needs a picture: lay out your rooms with one tap and they\'re drawn as a plan that lights up.',
+  },
+  {
     id: 'tesla-cars', date: '2026-12-16', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Tesla cars',
     body: 'A new Tesla plugin shows your cars\' charge, range, location, climate, doors and locks, and can lock, unlock, warm up or charge them, through your own Tesla Fleet API app. Reading never wakes a sleeping car, and today\'s billed requests are counted for you. It needs Runewatt reachable over public HTTPS (Cloudflare Tunnel or Pangolin), since Tesla checks a key Runewatt serves. Not yet tried with a real car.',

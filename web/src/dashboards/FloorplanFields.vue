@@ -25,6 +25,7 @@ import {
   centroid,
   frac,
   itemLook,
+  layoutRooms,
   placeable,
   pointAt,
   splitEdge,
@@ -212,6 +213,15 @@ function addRoom() {
   selRoom.value = rooms.value.length - 1
   sel.value = null
   status.value = t('fp.room_added', { name: roomName(rooms.value[selRoom.value]!) })
+}
+/** A room for each of the floor's areas (or the home's), in rows, to start a plan from. */
+function layOut() {
+  const pool = floorAreas.value ? hass.areas.filter((a) => floorAreas.value!.has(a.area_id)) : hass.areas
+  const made = layoutRooms(pool.map((a) => a.area_id))
+  if (!made.length) return
+  rooms.value.splice(0, rooms.value.length, ...made)
+  selRoom.value = null
+  status.value = t('fp.laid_out', { n: made.length })
 }
 function removeRoom(i: number) {
   const r = rooms.value[i]
@@ -407,6 +417,9 @@ function setIcon(item: PlanItem, v: string) {
         </button>
       </div>
       <p v-if="!rooms.length" class="hint">{{ t('fp.rooms_hint') }}</p>
+      <button v-if="!rooms.length && hass.areas.length" type="button" class="btn btn-small" data-testid="plan-lay-out" @click="layOut">
+        <Icon name="floorplan" :size="15" /> {{ t('fp.lay_out') }}
+      </button>
       <div v-for="(r, i) in rooms" :key="i" class="room-row" :class="{ on: selRoom === i }">
         <label class="field">
           <span>{{ t('ct.area') }}</span>

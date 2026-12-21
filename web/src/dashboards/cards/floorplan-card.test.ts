@@ -124,7 +124,8 @@ describe('the floor plan card', () => {
     app!.unmount()
     const again = await mount(plan())
     expect(again.querySelector('img')).toBeNull()
-    expect(again.querySelector('.listing')).not.toBeNull()
+    // Its rooms are drawn as the plan instead.
+    expect(again.querySelectorAll('svg.plan .floor')).toHaveLength(3)
   })
 
   it('makes every device a named button saying what it reads', async () => {
@@ -182,7 +183,7 @@ describe('the floor plan card', () => {
     expect(useUi().drawerEntity).toBe('sensor.living_temp')
   })
 
-  it('is a list on request, and the only view without a picture', async () => {
+  it('is a list on request, and the only view with no picture and no rooms', async () => {
     const el = await mount(plan())
     const toggle = el.querySelector<HTMLButtonElement>('.head [aria-pressed]')!
     expect(toggle.getAttribute('aria-label')).toBe('Show as a list')
@@ -196,7 +197,15 @@ describe('the floor plan card', () => {
     expect([...el.querySelectorAll('.notes li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Kitchen Lights on', 'Living room 26.5°C', 'Hall Motion'])
 
     app!.unmount()
-    const bare = await mount(plan({ asset: undefined }))
+    // With no picture, its rooms are the plan: floors with walls and the rooms' names.
+    const drawn = await mount(plan({ asset: undefined }))
+    expect(drawn.querySelector('img')).toBeNull()
+    expect(drawn.querySelectorAll('svg.plan .floor')).toHaveLength(3)
+    expect([...drawn.querySelectorAll('.rname')].map((r) => r.textContent!.trim())).toEqual(['Kitchen', 'Living room26.5°C', 'Hall'])
+    expect(drawn.querySelector('.rtemp')!.textContent).toBe('26.5°C')
+    expect(drawn.querySelectorAll('.pins [role="button"]')).toHaveLength(4)
+    app!.unmount()
+    const bare = await mount(plan({ asset: undefined, rooms: [] }))
     expect(bare.querySelector('.viewport')).toBeNull()
     expect(bare.querySelector('.head [aria-pressed]')).toBeNull()
     expect(bare.querySelectorAll('.rows [role="button"]')).toHaveLength(4)
