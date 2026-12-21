@@ -42,11 +42,11 @@ and where the prototype stands. Status as of 2026-11-29.
 | 9 | Lutron Caséta | `lutron` | withheld; release pairing credential missing (fake tests pass) | LAN TLS 8083/8081 (LEAP) | needs `runewatt:lan` (+ keystore) |
 | 10 | Philips Hue | `hue` | **functional** (6 tests) | LAN HTTPS (private CA) + mDNS | needs `runewatt:lan` |
 | 11 | Zigbee | `mqtt` (via Zigbee2MQTT) | **functional** (6 tests) | MQTT over LAN TCP | needs `runewatt:lan` |
-| 12 | MyQ garage | `esphome` (ratgdo) | **functional** (10 tests) | LAN TCP 6053 (ESPHome API, Noise) | needs `runewatt:lan` |
+| 12 | MyQ garage | `esphome` (ratgdo) | **functional** (19 tests) | LAN TCP 6053 (ESPHome API, Noise) | needs `runewatt:lan` |
 | S1 | HomeKit accessories | `homekit` | **functional** (11 tests) | LAN TCP (HAP, encrypted) + mDNS | needs `runewatt:lan` (+ keystore signing) |
 | S2 | Matter / Thread | `matter` | **functional** (5 tests) | LAN WebSocket to the Matter Server | needs `runewatt:lan` |
 | S3 | MQTT discovery | `mqtt` | **functional** (6 tests) | LAN TCP 1883/8883 | needs `runewatt:lan` |
-| S4 | ESPHome + BLE (BTHome) | `esphome` | **functional** (10 tests) | LAN TCP 6053 + mDNS | needs `runewatt:lan` |
+| S4 | ESPHome + BLE (BTHome) | `esphome` | **functional** (19 tests) | LAN TCP 6053 + mDNS | needs `runewatt:lan` |
 | S5 | Z-Wave | `zwave-js` | **functional** (6 tests) | LAN WebSocket to Z-Wave JS | needs `runewatt:lan` |
 | S6 | Runewatt in Apple Home | `homekit-bridge` | **functional** (6 tests, end to end with `homekit`) | inbound LAN TCP + mDNS announcement | needs `runewatt:lan` listener + advertise |
 | S7 | RTSP cameras | `rtsp-camera` | **functional** (3 tests, plus end to end in `plugins_e2e.rs`) | LAN RTSP (TCP 554) + HTTP snapshots; video relayed by the core | needs `runewatt:lan` |

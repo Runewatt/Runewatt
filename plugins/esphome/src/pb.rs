@@ -10,7 +10,7 @@ pub enum V {
     Bytes(Vec<u8>),
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct Msg(pub BTreeMap<u32, Vec<V>>);
 
 fn varint(b: &[u8], i: &mut usize) -> Option<u64> {
@@ -120,6 +120,18 @@ impl Msg {
         }
         out
     }
+    /// Repeated strings.
+    pub fn strs(&self, f: u32) -> Vec<String> {
+        self.0
+            .get(&f)
+            .into_iter()
+            .flatten()
+            .filter_map(|v| match v {
+                V::Bytes(b) => Some(String::from_utf8_lossy(b).to_string()),
+                _ => None,
+            })
+            .collect()
+    }
     pub fn messages(&self, f: u32) -> Vec<Msg> {
         self.0
             .get(&f)
@@ -170,6 +182,23 @@ impl Out {
             return self;
         }
         self.fixed32(f, v.to_bits())
+    }
+    /// A varint written even when zero: one element of a repeated (unpacked) field.
+    pub fn each_varint(mut self, f: u32, v: u64) -> Self {
+        put_varint(&mut self.0, (f as u64) << 3);
+        put_varint(&mut self.0, v);
+        self
+    }
+    /// A zigzag-encoded sint32/sint64.
+    pub fn sint(self, f: u32, v: i64) -> Self {
+        self.varint(f, ((v << 1) ^ (v >> 63)) as u64)
+    }
+    /// Bytes or an embedded message, written even when empty (repeated messages are positional).
+    pub fn bytes(mut self, f: u32, b: &[u8]) -> Self {
+        put_varint(&mut self.0, ((f as u64) << 3) | 2);
+        put_varint(&mut self.0, b.len() as u64);
+        self.0.extend(b);
+        self
     }
     pub fn str(mut self, f: u32, s: &str) -> Self {
         if !s.is_empty() {

@@ -5,14 +5,25 @@
 //! frame (plain)  0x00 | varint len | varint type | protobuf
 //! frame (noise)  0x01 | u16 BE len | ChaChaPoly( u16 BE type | u16 BE len | protobuf )
 //! session        Hello(1)+Authentication(3) -> HelloResponse(2); DeviceInfo(9->10);
-//!                ListEntities(11 -> 12..18/46/49/58/61..., Done 19); SubscribeStates(20);
-//!                states pushed (21..27, 47, 50, 59); commands (30..33, 48, 51, 60, 62);
+//!                ListEntities(11 -> 12..18/46/49/52/58/61/63/97/107/116, actions 41, Done 19);
+//!                SubscribeStates(20); states pushed (21..27, 47, 50, 53, 59, 64, 98, 108, 117);
+//!                commands (30..33, 48, 51, 54, 60, 62, 65, 99, 118); actions 42 -> 131;
 //!                Ping(7/8) both ways, GetTime(36->37), Disconnect(5/6)
+//! from devices   SubscribeHomeAssistantStates(38) -> wanted states (39), sent as 40 (ha.rs);
+//!                SubscribeHomeassistantServices(34) -> actions and events (35), answered 130
+//! adding         a device waiting to be added (TXT api_provisioning=zero-psk) takes
+//!                Noise with the all-zeros key and a new key (124 -> 125)
 //! bluetooth      SubscribeBluetoothLEAdvertisements(66, flags=raw) -> raw adverts (93),
 //!                decoded as BTHome v2, Xiaomi MiBeacon or Govee into sensors (bthome.rs)
 //! ```
+//!
+//! TECHO5 (open firmware for Echo Shows, Dots and Spots, the ThinkSmart View and the Skylight
+//! Calendar) speaks this API; its settings are selects, texts and numbers, its speaker a media
+//! player, its firmware an update entity, and its actions (alarm_set, ssh_keys...) user actions.
 
+mod actions;
 mod bthome;
+mod ha;
 mod noise;
 mod pb;
 
@@ -56,6 +67,12 @@ struct Cfg {
     /// Still read; the list wins for an address in both.
     #[serde(default)]
     bindkeys: Vec<String>,
+    /// Add devices that are waiting to be added (no key yet), giving each a new key of its own.
+    #[serde(default)]
+    adopt: bool,
+    /// Devices (by name or address, or "*" for all) that may call Runewatt actions.
+    #[serde(default)]
+    allow_actions: Vec<String>,
 }
 #[derive(Deserialize)]
 struct ApiKey {
@@ -350,7 +367,45 @@ const KINDS: &[Kind] = &[
     Kind { list: 49, state: 50, domain: "number", icon: 5, class: 13, category: 10, disabled: 9 },
     Kind { list: 58, state: 59, domain: "lock", icon: 5, class: 0, category: 7, disabled: 6 },
     Kind { list: 61, state: 0, domain: "button", icon: 5, class: 8, category: 7, disabled: 6 },
+    Kind { list: 52, state: 53, domain: "select", icon: 5, class: 0, category: 8, disabled: 7 },
+    Kind { list: 63, state: 64, domain: "media_player", icon: 5, class: 0, category: 7, disabled: 6 },
+    Kind { list: 97, state: 98, domain: "text", icon: 5, class: 0, category: 7, disabled: 6 },
+    Kind { list: 107, state: 108, domain: "event", icon: 5, class: 8, category: 7, disabled: 6 },
+    Kind { list: 116, state: 117, domain: "update", icon: 5, class: 8, category: 7, disabled: 6 },
 ];
+
+/// The media player features (Home Assistant's MediaPlayerEntityFeature bits, which ESPHome's
+/// feature_flags use too) this plugin carries out: pause, volume set/mute/step, on, off, play
+/// media, stop, clear playlist, play, repeat and announcements.
+const MEDIA_HANDLED: u32 = 1 | 4 | 8 | 128 | 256 | 512 | 1024 | 4096 | 8192 | 16384 | 262144 | 1048576;
+
+fn media_features(info: &Msg) -> u32 {
+    let flags = info.u32(11);
+    let flags = if flags != 0 {
+        flags
+    } else {
+        // Before feature_flags (ESPHome 2026.9): play media, stop, volume, announce; pause if said.
+        512 | 4096 | 4 | 8 | 1048576 | if info.bool(8) { 1 | 16384 } else { 0 }
+    };
+    flags & MEDIA_HANDLED
+}
+
+/// RFC 3339 in UTC, to the millisecond, for an event entity's state.
+fn rfc3339(ms: u64) -> String {
+    let secs = ms / 1000;
+    let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}+00:00", rem / 3600, rem % 3600 / 60, rem % 60, ms % 1000)
+}
 
 const CLIMATE_MODES: &[&str] = &["off", "heat_cool", "cool", "heat", "fan_only", "dry", "auto"];
 
@@ -504,6 +559,49 @@ fn render(kind: &Kind, info: &Msg, s: &Msg) -> (String, Value) {
                 a,
             )
         }
+        "select" => (if s.bool(3) { "unknown".into() } else { s.str(2) }, json!({ "options": info.strs(6) })),
+        "text" => {
+            let max = info.u32(9);
+            let mut a = json!({
+                "min": info.u32(8),
+                "max": if max == 0 { 255 } else { max },
+                "mode": if info.u64(11) == 1 { "password" } else { "text" },
+            });
+            if !info.str(10).is_empty() {
+                a["pattern"] = json!(info.str(10));
+            }
+            (if s.bool(3) { "unknown".into() } else { s.str(2) }, a)
+        }
+        "media_player" => {
+            // Announcing has no state of its own in Home Assistant: it's playing.
+            let state = match s.u64(2) {
+                1 => "idle",
+                2 | 4 => "playing",
+                3 => "paused",
+                5 => "off",
+                6 => "on",
+                _ => "unknown",
+            };
+            let volume = (s.f32(3) as f64 * 100.0).round() / 100.0;
+            (state.into(), json!({ "volume_level": volume, "is_volume_muted": s.bool(4) }))
+        }
+        "update" => {
+            if s.bool(2) {
+                return ("unknown".into(), json!({}));
+            }
+            let (installed, latest) = (s.str(6), s.str(7));
+            let mut a = json!({ "installed_version": installed, "latest_version": latest, "in_progress": s.bool(3) });
+            if s.bool(3) && s.bool(4) {
+                a["update_percentage"] = json!(s.f32(5).round().clamp(0.0, 100.0));
+            }
+            for (k, f) in [("title", 8), ("release_summary", 9), ("release_url", 10)] {
+                if !s.str(f).is_empty() {
+                    a[k] = json!(s.str(f));
+                }
+            }
+            let offered = !latest.is_empty() && latest != installed;
+            (onoff(offered), a)
+        }
         _ => ("unknown".into(), json!({})),
     }
 }
@@ -529,6 +627,17 @@ struct Dev {
     last_rx: u64,
     warned_key: bool,
     ble: bool,
+    /// It said over mDNS that it's waiting to be added (api_provisioning=zero-psk).
+    provisionable: bool,
+    /// The device's node name (kitchen-show), which its actions are named after.
+    node: String,
+    /// Its own actions, by the Runewatt service name: (key, ListEntitiesServicesResponse).
+    actions: BTreeMap<String, (u32, Msg)>,
+    /// What it asked to follow of Runewatt's states: (entity, attribute) -> once.
+    wants: BTreeMap<(String, String), bool>,
+    /// The value last sent for each of those, so only changes go out.
+    sent: BTreeMap<(String, String), String>,
+    warned_actions: bool,
 }
 
 struct EspHome {
@@ -536,6 +645,12 @@ struct EspHome {
     devs: BTreeMap<String, Dev>,
     ble: bthome::Ble,
     last_scan: u64,
+    /// Keys this plugin gave devices it added, by device name (or address).
+    adopted: BTreeMap<String, String>,
+    next_call: u32,
+    /// The entities the state_changed subscription is filtered to.
+    following: Vec<String>,
+    warned_states: bool,
 }
 
 impl EspHome {
@@ -545,6 +660,8 @@ impl EspHome {
             .as_ref()
             .and_then(|n| self.cfg.encryption_keys.get(n))
             .or_else(|| self.cfg.encryption_keys.get(&d.host))
+            .or_else(|| d.mdns_name.as_ref().and_then(|n| self.adopted.get(n)))
+            .or_else(|| self.adopted.get(&d.host))
             .or(self.cfg.encryption_key.as_ref());
         match raw {
             None => Ok(None),
@@ -566,31 +683,63 @@ impl EspHome {
             };
             let name = s.instance_name.split("._esphomelib").next().unwrap_or(&s.instance_name).to_string();
             let encrypted = s.txt.iter().any(|(k, v)| k == "api_encryption" && !v.is_empty());
-            if self.devs.values().any(|d| d.host == addr || d.mdns_name.as_deref() == Some(&name)) {
+            let provisionable = s.txt.iter().any(|(k, v)| k == "api_provisioning" && v == "zero-psk");
+            if let Some(d) = self.devs.values_mut().find(|d| d.host == addr || d.mdns_name.as_deref() == Some(&name)) {
+                // Waiting to be added comes and goes (TECHO5 opens a window for it).
+                d.provisionable = provisionable && !encrypted;
+                d.encrypted_hint = encrypted;
                 continue;
             }
             info!("found ESPHome device {name} at {addr}");
-            self.devs.insert(addr.clone(), Dev::new(addr, Some(name), encrypted));
+            let mut d = Dev::new(addr.clone(), Some(name), encrypted);
+            d.provisionable = provisionable && !encrypted;
+            self.devs.insert(addr, d);
         }
     }
 
+    /// Whether this device may call Runewatt actions (`allow_actions`).
+    fn may_act(&self, d: &Dev) -> bool {
+        self.cfg.allow_actions.iter().map(|a| a.trim()).any(|a| {
+            a == "*"
+                || a == d.host
+                || d.mdns_name.as_deref() == Some(a)
+                || (!d.node.is_empty() && a.eq_ignore_ascii_case(&d.node))
+                || (!d.name.is_empty() && a.eq_ignore_ascii_case(&d.name))
+        })
+    }
+
     fn connect(&mut self, host: &str) -> Result<()> {
-        let psk = {
+        let (psk, adopting) = {
             let d = &self.devs[host];
-            if d.encrypted_hint && self.psk_for(d)?.is_none() {
-                bail!(
-                    "needs an API encryption key (add {} and its key under API encryption keys)",
-                    d.mdns_name.as_deref().unwrap_or(host)
-                );
+            let label = d.mdns_name.as_deref().unwrap_or(host);
+            match self.psk_for(d)? {
+                Some(k) => (Some(k), false),
+                None if d.provisionable && self.cfg.adopt => (Some([0u8; 32]), true),
+                None if d.provisionable => bail!(
+                    "is waiting to be added: turn on Add devices waiting to be added, or add {label} and its key under API encryption keys"
+                ),
+                None if d.encrypted_hint => {
+                    bail!("needs an API encryption key (add {label} and its key under API encryption keys)")
+                }
+                None => (None, false),
             }
-            self.psk_for(d)?
         };
-        let mut c = Conn::open(host, psk)?;
+        let mut c = match Conn::open(host, psk) {
+            // The window to add it shut between the announcement and now.
+            Err(e) if adopting && e.to_string().contains("invalid encryption key") => {
+                self.devs.get_mut(host).unwrap().provisionable = false;
+                bail!("is no longer waiting to be added: it needs an API encryption key")
+            }
+            r => r?,
+        };
         c.send(1, &Out::default().str(1, "Runewatt").varint(2, 1).varint(3, 14).0)?;
         c.send(3, &Out::default().str(1, self.cfg.password.as_deref().unwrap_or("")).0)?;
         let hello = c.wait(2)?;
         c.send(9, &[])?;
         let info = c.wait(10)?;
+        if adopting {
+            return self.adopt(host, c, &info);
+        }
         let mac = info.str(3).to_ascii_lowercase();
         let name = Some(info.str(13)).filter(|n| !n.is_empty()).unwrap_or(info.str(2));
         let dev_info = DeviceInfo::new(format!("esphome:{mac}"), &name)
@@ -600,9 +749,11 @@ impl EspHome {
             .area(info.str(16));
         c.send(11, &[])?;
         let mut listed: Vec<(&'static Kind, Msg)> = vec![];
+        let mut actions: Vec<Msg> = vec![];
+        let listing = |t: u16| t == 19 || t == 41 || KINDS.iter().any(|k| k.list == t);
         loop {
             let got = loop {
-                if let Some(i) = c.pending.iter().position(|(t, _)| *t == 19 || KINDS.iter().any(|k| k.list == *t)) {
+                if let Some(i) = c.pending.iter().position(|(t, _)| listing(*t)) {
                     break c.pending.remove(i);
                 }
                 for (ty, p) in c.parse()? {
@@ -610,17 +761,19 @@ impl EspHome {
                         c.pending.push((ty, p));
                     }
                 }
-                if !c.pending.iter().any(|(t, _)| *t == 19 || KINDS.iter().any(|k| k.list == *t)) && !c.fill(IO)? {
+                if !c.pending.iter().any(|(t, _)| listing(*t)) && !c.fill(IO)? {
                     bail!("device stopped while listing entities");
                 }
             };
             if got.0 == 19 {
                 break;
             }
-            let kind = KINDS.iter().find(|k| k.list == got.0).unwrap();
-            if let Some(m) = Msg::parse(&got.1) {
-                listed.push((kind, m));
+            let Some(m) = Msg::parse(&got.1) else { continue };
+            if got.0 == 41 {
+                actions.push(m);
+                continue;
             }
+            listed.push((KINDS.iter().find(|k| k.list == got.0).unwrap(), m));
         }
 
         let d = self.devs.get_mut(host).unwrap();
@@ -645,18 +798,29 @@ impl EspHome {
                     if kind.domain == "sensor" && !m.str(6).is_empty() {
                         desc = desc.unit(&m.str(6));
                     }
-                    if m.u64(kind.category) != 0 || m.bool(kind.disabled) {
-                        desc = desc.diagnostic();
-                    }
+                    // ESPHome's categories: 1 config, 2 diagnostic. A device's disabled-by-default
+                    // entities stay out of the way as diagnostics, as before.
+                    desc = match m.u64(kind.category) {
+                        1 if !m.bool(kind.disabled) => desc.entity_category("config"),
+                        0 if !m.bool(kind.disabled) => desc,
+                        _ => desc.diagnostic(),
+                    };
                     desc = desc.features(match kind.domain {
                         "cover" => 1 | 2 | if m.bool(6) { 4 } else { 0 } | if m.bool(12) { 8 } else { 0 },
                         "light" if m.varints(12).iter().any(|x| x & 2 != 0) => 32 | 4,
                         "fan" => (if m.bool(6) { 1 } else { 0 }) | if m.bool(5) { 2 } else { 0 } | 16 | 32,
                         "climate" => (if m.bool(6) { 2 } else { 1 }) | 128 | 256,
                         "lock" if m.bool(9) => 1,
+                        "media_player" => media_features(&m),
+                        // install, progress
+                        "update" => 1 | 4,
                         _ => 0,
                     });
-                    Entity::register(desc, "unknown", json!({}))?
+                    let attrs = match kind.domain {
+                        "event" => json!({ "event_type": null, "event_types": m.strs(9) }),
+                        _ => json!({}),
+                    };
+                    Entity::register(desc, "unknown", attrs)?
                 }
             };
             d.ents.insert(key, Ent { kind, uid, info: m, entity });
@@ -664,7 +828,14 @@ impl EspHome {
         for (_, e) in old {
             let _ = runewatt_plugin_sdk::entity::remove(&e.entity.id);
         }
+        d.node = info.str(2);
+        d.actions = actions::register(&d.node, &name, actions);
+        // It asks again for what it follows and runs, on every connection.
+        d.wants.clear();
+        d.sent.clear();
         c.send(20, &[])?;
+        c.send(38, &[])?;
+        c.send(34, &[])?;
         let wants_ble = self.cfg.bluetooth && info.u32(15) & 1 != 0;
         if wants_ble {
             c.send(66, &Out::default().varint(1, 1).0)?;
@@ -705,14 +876,57 @@ impl EspHome {
                 }
                 continue;
             }
+            match ty {
+                35 => {
+                    ha::action(self, host, &m);
+                    continue;
+                }
+                39 => {
+                    ha::want(self, host, &m);
+                    continue;
+                }
+                _ => {}
+            }
             let d = self.devs.get_mut(host).unwrap();
             if let Some(e) = d.ents.get_mut(&m.u32(1))
                 && e.kind.state == ty
             {
+                if e.kind.domain == "event" {
+                    // An event entity's state is when it last fired.
+                    let a = json!({ "event_type": m.str(2), "event_types": e.info.strs(9) });
+                    e.entity.set(&rfc3339(timers::now_ms()), a)?;
+                    continue;
+                }
                 let (s, a) = render(e.kind, &e.info, &m);
                 e.entity.set(&s, a)?;
             }
         }
+        Ok(())
+    }
+
+    /// Gives a device waiting to be added a key of its own, over the all-zeros key it accepts until
+    /// then. The next connection uses the new key.
+    fn adopt(&mut self, host: &str, mut c: Conn, info: &Msg) -> Result<()> {
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key).map_err(|e| Error::msg(format!("random: {e}")))?;
+        let b64 = runewatt_plugin_sdk::util::base64_encode(&key);
+        // The key goes as its base64 text, as Home Assistant sends it.
+        c.send(124, &Out::default().bytes(1, b64.as_bytes()).0)?;
+        let ok = c.wait(125)?.bool(1);
+        let _ = c.send(5, &[]);
+        let d = self.devs.get_mut(host).unwrap();
+        let name = Some(info.str(13)).filter(|n| !n.is_empty()).unwrap_or(info.str(2));
+        if !ok {
+            d.provisionable = false;
+            bail!("is waiting to be added but refused the new encryption key");
+        }
+        let id = d.mdns_name.clone().unwrap_or_else(|| host.to_string());
+        d.provisionable = false;
+        d.encrypted_hint = true;
+        d.retry_at = 0;
+        self.adopted.insert(id, b64);
+        storage::set_json("adopted", &self.adopted)?;
+        info!("added {name}: it has an encryption key of its own now");
         Ok(())
     }
 
@@ -790,6 +1004,12 @@ impl Dev {
             last_rx: 0,
             warned_key: false,
             ble: false,
+            provisionable: false,
+            node: String::new(),
+            actions: BTreeMap::new(),
+            wants: BTreeMap::new(),
+            sent: BTreeMap::new(),
+            warned_actions: false,
         }
     }
 }
@@ -804,7 +1024,17 @@ impl Plugin for EspHome {
             .register()?;
         let mut ble = bthome::Ble::default();
         ble.keys = ble_formats::bindkeys(&cfg.bindkeys, &cfg.bluetooth_bindkeys, ble_formats::Keys::WithOlder)?;
-        let mut me = EspHome { devs: BTreeMap::new(), ble, last_scan: 0, cfg };
+        let adopted = storage::get_json("adopted").ok().flatten().unwrap_or_default();
+        let mut me = EspHome {
+            devs: BTreeMap::new(),
+            ble,
+            last_scan: 0,
+            cfg,
+            adopted,
+            next_call: 0,
+            following: vec![],
+            warned_states: false,
+        };
         for h in me.cfg.hosts.clone() {
             me.devs.insert(h.clone(), Dev::new(h, None, false));
         }
@@ -829,6 +1059,11 @@ impl Plugin for EspHome {
                 .map(|d| json!({ "host": d.host, "name": if d.name.is_empty() { d.mdns_name.clone().unwrap_or_default() } else { d.name.clone() }, "connected": d.conn.is_some(), "entities": d.ents.len(), "bluetooth_proxy": d.ble }))
                 .collect();
             return Ok(Some(json!({ "devices": list })));
+        }
+        if call.domain == "esphome_native" {
+            let host = self.devs.iter().find(|(_, d)| d.actions.contains_key(&call.service)).map(|(h, _)| h.clone());
+            let Some(host) = host else { return Err(call.unsupported()) };
+            return actions::execute(self, &host, &call);
         }
         let mut targets = vec![];
         for (host, d) in &self.devs {
@@ -924,6 +1159,83 @@ impl Plugin for EspHome {
                     }
                     (48, o.0)
                 }
+                ("select", "select_option" | "select_first" | "select_last" | "select_next" | "select_previous") => {
+                    let options = info.strs(6);
+                    let now = self.devs[&host].ents[&key].entity.state().unwrap_or("").to_string();
+                    let at = options.iter().position(|o| *o == now);
+                    let cycle = call.bool("cycle").unwrap_or(true);
+                    let n = options.len();
+                    let pick = match call.service.as_str() {
+                        "select_option" => {
+                            let o = call.str("option").ok_or("select_option needs option")?;
+                            options.iter().position(|x| x == o).ok_or_else(|| {
+                                Error::invalid(format!("{o:?} isn't one of the options ({})", options.join(", ")))
+                            })?
+                        }
+                        _ if n == 0 => bail!("this select has no options"),
+                        "select_first" => 0,
+                        "select_last" => n - 1,
+                        "select_next" => match at {
+                            Some(i) if i + 1 < n => i + 1,
+                            Some(i) if !cycle => i,
+                            _ => 0,
+                        },
+                        _ => match at {
+                            Some(0) if !cycle => 0,
+                            Some(0) | None => n - 1,
+                            Some(i) => i - 1,
+                        },
+                    };
+                    (54, k(Out::default()).str(2, &options[pick]).0)
+                }
+                ("text", "set_value") => {
+                    let v = call.str("value").ok_or("set_value needs value")?;
+                    let len = v.chars().count() as u32;
+                    let max = if info.u32(9) == 0 { 255 } else { info.u32(9) };
+                    if len < info.u32(8) || len > max {
+                        return Err(Error::invalid(format!("text must be {} to {max} characters", info.u32(8))));
+                    }
+                    (99, k(Out::default()).str(2, v).0)
+                }
+                ("media_player", service) => {
+                    let cmd = |c: u64| (65, k(Out::default()).bool(2, true).varint(3, c).0);
+                    match service {
+                        "media_play" => cmd(0),
+                        "media_pause" => cmd(1),
+                        "media_stop" => cmd(2),
+                        "media_play_pause" => cmd(5),
+                        "volume_up" => cmd(6),
+                        "volume_down" => cmd(7),
+                        "clear_playlist" => cmd(11),
+                        "turn_on" => cmd(12),
+                        "turn_off" => cmd(13),
+                        "volume_mute" => cmd(if call.bool("is_volume_muted").unwrap_or(true) { 3 } else { 4 }),
+                        "repeat_set" => match call.str("repeat").unwrap_or("off") {
+                            "one" => cmd(9),
+                            "off" => cmd(10),
+                            r => return Err(Error::invalid(format!("this player repeats one or off, not {r}"))),
+                        },
+                        "volume_set" => {
+                            let v = call.f64("volume_level").ok_or("volume_set needs volume_level")?.clamp(0.0, 1.0);
+                            // f32() skips 0.0, which here is a volume of its own.
+                            (65, k(Out::default()).bool(4, true).fixed32(5, (v as f32).to_bits()).0)
+                        }
+                        "play_media" => {
+                            let url = call.str("media_content_id").ok_or("play_media needs media_content_id")?;
+                            let mut o = k(Out::default()).bool(6, true).str(7, url);
+                            if call.bool("announce") == Some(true) {
+                                o = o.bool(8, true).bool(9, true);
+                            }
+                            if call.str("enqueue").is_some_and(|e| e == "add" || e == "next") {
+                                // Queue it after what's playing.
+                                o = o.bool(2, true).varint(3, 8);
+                            }
+                            (65, o.0)
+                        }
+                        _ => return Err(call.unsupported()),
+                    }
+                }
+                ("update", "install") => (118, k(Out::default()).varint(2, 1).0),
                 _ => return Err(call.unsupported()),
             };
             self.send(&host, ty, payload)?;
@@ -933,6 +1245,13 @@ impl Plugin for EspHome {
             }
         }
         Ok(None)
+    }
+
+    fn on_event(&mut self, event: Event) -> Result<()> {
+        if event.event_type == "state_changed" {
+            ha::changed(self, &event);
+        }
+        Ok(())
     }
 }
 

@@ -419,3 +419,275 @@ fn older_bindkey_lines_still_work() {
     assert!(opened(keys(WRONG, KEY)));
     assert!(!opened(keys(KEY, WRONG)));
 }
+
+// ------------------------------------------------------------------ TECHO5 ----
+
+const SHOW_IP: &str = "192.168.1.90";
+const S: &str = "AA:BB:CC:00:11:22";
+
+fn show(dev: &Device, config: Value) -> Harness {
+    show_with(dev, config, |b| b)
+}
+
+fn show_with(dev: &Device, config: Value, f: impl FnOnce(Builder) -> Builder) -> Harness {
+    let net = FakeNet::new().mdns(dev.mdns(SHOW_IP)).tcp(SHOW_IP, 6053, dev.session());
+    let mut x = f(Harness::new("esphome").config(config).net(net)).build().unwrap();
+    x.init().unwrap();
+    x
+}
+
+fn kv(k: &str, v: &str) -> fakes::esphome::Fields {
+    [(1, F::S(k.into())), (2, F::S(v.into()))].into_iter().collect()
+}
+
+#[test]
+fn techo5_settings_speaker_firmware_and_button() {
+    let dev = Device::techo5();
+    let mut x = show(&dev, json!({}));
+    assert!(x.timer_errors.is_empty(), "{:?}", x.timer_errors);
+
+    let timeout = x.find("select", &uid(S, "select", 0x5001));
+    assert_eq!(x.state(&timeout).state, "1 min");
+    assert_eq!(x.attr(&timeout, "options"), json!(["30 s", "1 min", "5 min"]));
+    x.call("select.select_option", &[&timeout], json!({ "option": "5 min" })).unwrap();
+    assert_eq!(dev.last_command(54).unwrap().s(2), "5 min");
+    assert_eq!(x.state(&timeout).state, "5 min");
+    x.call("select.select_next", &[&timeout], json!({})).unwrap();
+    assert_eq!(x.state(&timeout).state, "30 s", "wraps around");
+    x.call("select.select_previous", &[&timeout], json!({ "cycle": false })).unwrap();
+    assert_eq!(x.state(&timeout).state, "30 s", "stays at the first without cycle");
+    assert!(x.call("select.select_option", &[&timeout], json!({ "option": "forever" })).is_err());
+
+    let greeting = x.find("text", &uid(S, "text", 0x5002));
+    assert_eq!(x.state(&greeting).state, "Hello");
+    assert_eq!((x.attr(&greeting, "min"), x.attr(&greeting, "max")), (json!(1), json!(32)));
+    x.call("text.set_value", &[&greeting], json!({ "value": "Good morning" })).unwrap();
+    assert_eq!(x.state(&greeting).state, "Good morning");
+    assert!(x.call("text.set_value", &[&greeting], json!({ "value": "x".repeat(33) })).is_err());
+
+    let speaker = x.find("media_player", &uid(S, "media_player", 0x5003));
+    assert_eq!(x.state(&speaker).state, "idle");
+    assert_eq!(x.attr(&speaker, "volume_level"), json!(0.5));
+    x.call("media_player.volume_set", &[&speaker], json!({ "volume_level": 0.0 })).unwrap();
+    let c = dev.last_command(65).unwrap();
+    assert!(c.b(4) && c.0.contains_key(&5) && c.f(5) == 0.0, "a volume of zero is sent: {c:?}");
+    assert_eq!(x.attr(&speaker, "volume_level"), json!(0.0));
+    x.call("media_player.media_play", &[&speaker], json!({})).unwrap();
+    assert_eq!(x.state(&speaker).state, "playing");
+    x.call("media_player.volume_mute", &[&speaker], json!({ "is_volume_muted": true })).unwrap();
+    assert_eq!(dev.last_command(65).unwrap().u(3), 3);
+    assert_eq!(x.attr(&speaker, "is_volume_muted"), json!(true));
+    let url = "http://192.168.1.5/doorbell.mp3";
+    x.call("media_player.play_media", &[&speaker], json!({ "media_content_id": url, "announce": true })).unwrap();
+    let c = dev.last_command(65).unwrap();
+    assert_eq!((c.b(6), c.s(7), c.b(8), c.b(9)), (true, url.to_string(), true, true));
+    assert_eq!(x.state(&speaker).state, "playing", "announcing shows as playing");
+
+    let firmware = x.find("update", &uid(S, "update", 0x5004));
+    assert_eq!(x.state(&firmware).state, "on");
+    assert_eq!(
+        (x.attr(&firmware, "installed_version"), x.attr(&firmware, "latest_version")),
+        (json!("v1.6.20"), json!("v1.6.21"))
+    );
+    x.call("update.install", &[&firmware], json!({})).unwrap();
+    assert_eq!(dev.last_command(118).unwrap().u(2), 1);
+    assert_eq!(x.attr(&firmware, "in_progress"), json!(true));
+
+    let button = x.find("event", &uid(S, "event", 0x5005));
+    assert_eq!(x.state(&button).state, "unknown");
+    assert_eq!(x.attr(&button, "event_types"), json!(["press", "double_press"]));
+    dev.fire_event(0x5005, "double_press");
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(x.attr(&button, "event_type"), json!("double_press"));
+    let at = x.state(&button).state.clone();
+    assert!(at.len() == 29 && at.ends_with("+00:00") && at.as_bytes()[10] == b'T', "RFC 3339: {at}");
+}
+
+#[test]
+fn techo5_actions_are_services() {
+    let dev = Device::techo5();
+    let mut x = show(&dev, json!({}));
+    let names: Vec<String> =
+        x.host().services.iter().filter(|s| s.domain == "esphome_native").map(|s| s.service.clone()).collect();
+    for s in ["kitchen_show_alarm_set", "kitchen_show_status", "kitchen_show_chime"] {
+        assert!(names.iter().any(|n| n == s), "{s} in {names:?}");
+    }
+    let alarm = x.host().services.iter().find(|s| s.service == "kitchen_show_alarm_set").unwrap().clone();
+    let schema: Value = serde_json::from_str(alarm.fields_schema.as_deref().unwrap()).unwrap();
+    assert_eq!(schema["required"], json!(["time"]));
+    assert_eq!(schema["properties"]["days"], json!({ "type": "array", "items": { "type": "integer" } }));
+
+    let r = x
+        .call(
+            "esphome_native.kitchen_show_alarm_set",
+            &[],
+            json!({ "time": "07:30", "volume": 0.8, "days": [1, 2, -3] }),
+        )
+        .unwrap();
+    assert_eq!(r, None);
+    let c = dev.last_command(42).unwrap();
+    assert_eq!(c.u(1), 0x5006);
+    assert_ne!(c.u(3), 0, "a call id, since it answers");
+    let args = c.msgs(2);
+    assert_eq!(args.len(), 4, "one per listed argument, in order");
+    assert_eq!(args[0].s(4), "07:30");
+    assert!(!args[1].b(1), "an absent bool is false");
+    assert!((args[2].f(3) - 0.8).abs() < 1e-6);
+    let zz = |v: u64| ((v >> 1) as i64) ^ -((v & 1) as i64);
+    assert_eq!(args[3].us(7).into_iter().map(zz).collect::<Vec<_>>(), vec![1, 2, -3]);
+
+    let err = x.call("esphome_native.kitchen_show_alarm_set", &[], json!({ "volume": 1 })).unwrap_err();
+    assert!(err.contains("needs time"), "{err}");
+
+    let r = x.call("esphome_native.kitchen_show_status", &[], json!({})).unwrap();
+    assert_eq!(r, Some(json!({ "args": 0 })), "the device's answer comes back");
+
+    x.call("esphome_native.kitchen_show_chime", &[], json!({})).unwrap();
+    assert_eq!(dev.last_command(42).unwrap().u(3), 0, "an action that doesn't answer gets no call id");
+}
+
+#[test]
+fn techo5_follows_runewatt_states() {
+    let dev = Device::techo5();
+    let mut x = Harness::new("esphome")
+        .config(json!({}))
+        .net(FakeNet::new().mdns(dev.mdns(SHOW_IP)).tcp(SHOW_IP, 6053, dev.session()))
+        .build()
+        .unwrap();
+    x.set_foreign("weather.home", "sunny", json!({ "temperature": 21.5, "friendly_name": "Home" })).unwrap();
+    x.set_foreign("input_select.scene", "Day", json!({ "options": ["Day", "Night", "Kid's room"] })).unwrap();
+    x.set_foreign("sun.sun", "above_horizon", json!({})).unwrap();
+    x.init().unwrap();
+    x.advance(Duration::from_secs(1)).unwrap();
+    let sent = dev.ha_states();
+    let has = |e: &str, s: &str, a: &str| sent.iter().any(|x| (x.0.as_str(), x.1.as_str(), x.2.as_str()) == (e, s, a));
+    assert!(has("weather.home", "sunny", ""), "{sent:?}");
+    assert!(has("weather.home", "21.5", "temperature"), "{sent:?}");
+    assert!(
+        has("input_select.scene", r#"['Day', 'Night', "Kid's room"]"#, "options"),
+        "as Python writes a list: {sent:?}"
+    );
+    assert!(has("sun.sun", "above_horizon", ""), "{sent:?}");
+    let before = sent.len();
+
+    x.set_foreign("weather.home", "rainy", json!({ "temperature": 21.5, "friendly_name": "Home" })).unwrap();
+    x.set_foreign("sun.sun", "below_horizon", json!({})).unwrap();
+    x.advance(Duration::from_secs(1)).unwrap();
+    let sent = dev.ha_states();
+    assert_eq!(
+        sent[before..],
+        [("weather.home".into(), "rainy".into(), String::new())],
+        "only what changed, once means once"
+    );
+}
+
+#[test]
+fn techo5_runs_runewatt_actions_when_allowed() {
+    let dev = Device::techo5();
+    let mut x = show(&dev, json!({ "allow_actions": ["kitchen-show"] }));
+    let request = |service: &str, data: Vec<(&str, &str)>, templates: Vec<(&str, &str)>, call_id: u64| {
+        let mut f: fakes::esphome::Fields = [(1, F::S(service.into())), (6, F::U(call_id))].into();
+        f.insert(2, F::M(data.into_iter().map(|(k, v)| kv(k, v)).collect()));
+        f.insert(3, F::M(templates.into_iter().map(|(k, v)| kv(k, v)).collect()));
+        f
+    };
+    dev.ha_action(request("light.turn_on", vec![("entity_id", "light.porch")], vec![("brightness", "{{ 128 }}")], 7));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(
+        x.outbound_calls(),
+        vec![("light.turn_on".to_string(), vec!["light.porch".to_string()], json!({ "brightness": 128 }))]
+    );
+    let r = dev.ha_replies();
+    assert_eq!((r[0].u(1), r[0].b(2)), (7, true));
+
+    // A real template is refused, saying why.
+    let finder = "{% for s in states.timer_list %}{{ s.entity_id }}{% endfor %}";
+    dev.ha_action(request("timer_list.add", vec![], vec![("entity_id", finder)], 8));
+    x.advance(Duration::from_secs(1)).unwrap();
+    let r = dev.ha_replies();
+    assert_eq!((r[1].u(1), r[1].b(2)), (8, false));
+    assert!(r[1].s(3).contains("template"), "{:?}", r[1].s(3));
+    assert_eq!(x.outbound_calls().len(), 1);
+
+    // Its own speaker: carried out here, since the host won't take a call back into the plugin.
+    let speaker = x.find("media_player", &uid(S, "media_player", 0x5003));
+    dev.ha_action(request(
+        "media_player.volume_set",
+        vec![("entity_id", &speaker)],
+        vec![("volume_level", "{{ 0.3 }}")],
+        0,
+    ));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert!((dev.last_command(65).unwrap().f(5) - 0.3).abs() < 1e-6);
+    assert_eq!(x.outbound_calls().len(), 1);
+
+    // Events: only esphome.*, with the device's id.
+    let mut ev = request("esphome.techo5_gesture", vec![("gesture", "swipe_left")], vec![], 0);
+    ev.insert(5, F::B(true));
+    dev.ha_action(ev);
+    let mut other = request("call_service", vec![], vec![], 0);
+    other.insert(5, F::B(true));
+    dev.ha_action(other);
+    x.advance(Duration::from_secs(1)).unwrap();
+    let fired: Vec<_> = x.host().fired.iter().filter(|(t, _)| t.starts_with("esphome")).cloned().collect();
+    assert_eq!(
+        fired,
+        vec![(
+            "esphome.techo5_gesture".to_string(),
+            json!({ "gesture": "swipe_left", "device_id": "esphome:aa:bb:cc:00:11:22" })
+        )]
+    );
+}
+
+#[test]
+fn techo5_actions_need_allowing() {
+    let dev = Device::techo5();
+    let mut x = show(&dev, json!({}));
+    dev.ha_action([(1, F::S("script.bedtime".into())), (6, F::U(3))].into());
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert!(x.outbound_calls().is_empty());
+    let r = dev.ha_replies();
+    assert_eq!((r[0].u(1), r[0].b(2)), (3, false));
+    assert!(
+        x.host().logs.iter().any(|(_, m)| m.contains("asked to run script.bedtime") && m.contains("kitchen-show")),
+        "{:?}",
+        x.host().logs
+    );
+}
+
+#[test]
+fn techo5_waiting_to_be_added() {
+    // Left alone unless asked to add it: Home Assistant may be about to.
+    let dev = Device::techo5_waiting();
+    let x = show(&dev, json!({}));
+    assert!(x.host().logs.iter().any(|(_, m)| m.contains("waiting to be added")), "{:?}", x.host().logs);
+    assert!(dev.0.lock().unwrap().key_set.is_none());
+    assert!(!x.entity_ids().iter().any(|e| e.starts_with("select.")));
+
+    let dev = Device::techo5_waiting();
+    let mut x = show(&dev, json!({ "adopt": true }));
+    x.advance(Duration::from_secs(1)).unwrap();
+    let key = dev.0.lock().unwrap().key_set.clone().expect("it was given a key");
+    assert_eq!(key.len(), 44);
+    assert!(!dev.0.lock().unwrap().provisioning);
+    let timeout = x.find("select", &uid(S, "select", 0x5001));
+    assert_eq!(x.state(&timeout).state, "1 min", "connected again with the new key");
+    let stored: Value = serde_json::from_slice(&x.host().storage["adopted"]).unwrap();
+    assert_eq!(stored, json!({ "kitchen-show": key }));
+
+    // After a restart it still knows the key.
+    x.restart().unwrap();
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(x.state(&timeout).state, "1 min");
+    assert_eq!(dev.0.lock().unwrap().handshake_failures, 0);
+}
+
+#[test]
+fn techo5_states_without_the_grant() {
+    let dev = Device::techo5();
+    let mut x = show_with(&dev, json!({}), |b| b.revoke("entities:read:*"));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert!(dev.ha_states().is_empty());
+    assert!(x.timer_errors.is_empty(), "{:?}", x.timer_errors);
+    assert!(x.host().logs.iter().any(|(_, m)| m.contains("may not read")), "{:?}", x.host().logs);
+}

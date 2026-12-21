@@ -1,7 +1,9 @@
 //! Simulated ESPHome devices speaking the native API, plaintext or Noise
 //! (the Noise side uses the `snow` crate, independent of the plugin's own
-//! handshake code). Fixtures: a ratgdo garage controller and a Bluetooth
-//! proxy with a few sensors and actuators.
+//! handshake code). Fixtures: a ratgdo garage controller, a Bluetooth
+//! proxy with a few sensors and actuators, and a TECHO5 Echo Show (selects,
+//! text, a media player, an update, an event, actions, and the Home Assistant
+//! states and actions it asks for), also as one waiting to be added.
 
 use runewatt_lan::FakeTcpSession;
 use runewatt_lan::MdnsService;
@@ -17,6 +19,10 @@ pub enum F {
     S(String),
     Packed(Vec<u64>),
     Rep(Vec<u64>),
+    /// repeated string
+    Strs(Vec<String>),
+    /// repeated embedded message
+    M(Vec<Fields>),
 }
 
 pub type Fields = BTreeMap<u32, F>;
@@ -74,18 +80,35 @@ pub fn encode(fields: &Fields) -> Vec<u8> {
                     varint(&mut out, *v);
                 }
             }
+            F::Strs(vs) => {
+                for v in vs {
+                    tag(&mut out, 2);
+                    varint(&mut out, v.len() as u64);
+                    out.extend(v.as_bytes());
+                }
+            }
+            F::M(ms) => {
+                for m in ms {
+                    let body = encode(m);
+                    tag(&mut out, 2);
+                    varint(&mut out, body.len() as u64);
+                    out.extend(body);
+                }
+            }
         }
     }
     out
 }
 
-/// Decoded command: field -> raw value (varint as u64, fixed32 as f32 bits / u32, bytes).
+/// Decoded command: field -> raw value (varint as u64, fixed32 as f32 bits / u32, bytes), the
+/// last of each field; every value of each field, in order, in `.1`.
 #[derive(Debug, Clone, Default)]
-pub struct Cmd(pub BTreeMap<u32, (u64, Vec<u8>)>);
+pub struct Cmd(pub BTreeMap<u32, (u64, Vec<u8>)>, pub BTreeMap<u32, Vec<(u64, Vec<u8>)>>);
 
 impl Cmd {
     fn parse(b: &[u8]) -> Cmd {
         let mut m = BTreeMap::new();
+        let mut all: BTreeMap<u32, Vec<(u64, Vec<u8>)>> = BTreeMap::new();
         let mut i = 0;
         let rd = |b: &[u8], i: &mut usize| {
             let mut v = 0u64;
@@ -121,8 +144,26 @@ impl Cmd {
                 }
                 _ => break,
             }
+            all.entry(n).or_default().push(m[&n].clone());
         }
-        Cmd(m)
+        Cmd(m, all)
+    }
+    /// Every embedded message in field `n`, in order.
+    pub fn msgs(&self, n: u32) -> Vec<Cmd> {
+        self.1.get(&n).into_iter().flatten().map(|(_, b)| Cmd::parse(b)).collect()
+    }
+    /// Every value of a repeated varint field `n`.
+    pub fn us(&self, n: u32) -> Vec<u64> {
+        self.1.get(&n).into_iter().flatten().map(|(v, _)| *v).collect()
+    }
+    /// Every string of a repeated field `n`.
+    pub fn ss(&self, n: u32) -> Vec<String> {
+        self.1.get(&n).into_iter().flatten().map(|(_, b)| String::from_utf8_lossy(b).to_string()).collect()
+    }
+    /// Field `n` as a zigzag sint.
+    pub fn sint(&self, n: u32) -> i64 {
+        let v = self.u(n);
+        ((v >> 1) as i64) ^ -((v & 1) as i64)
     }
     pub fn u(&self, n: u32) -> u64 {
         self.0.get(&n).map(|x| x.0).unwrap_or(0)
@@ -143,6 +184,8 @@ struct Sess {
     subscribed: bool,
     ble: bool,
     closed: bool,
+    /// It sent SubscribeHomeassistantServices (34): it hears the device's actions and events.
+    ha_services: bool,
 }
 
 pub struct State {
@@ -161,6 +204,16 @@ pub struct State {
     pub time_received: Option<u32>,
     pub pings_from_client: u32,
     pub handshake_failures: u32,
+    /// Waiting to be added: it takes the all-zeros key and a new one (124), and says so over mDNS.
+    pub provisioning: bool,
+    /// The key text a client gave it (NoiseEncryptionSetKeyRequest).
+    pub key_set: Option<String>,
+    /// What it asks the client to follow: (entity, attribute, once), sent after 38.
+    pub wants: Vec<(String, String, bool)>,
+    /// HomeAssistantStateResponse (40) received: (entity, state, attribute).
+    pub ha_states: Vec<(String, String, String)>,
+    /// HomeassistantActionResponse (130) received.
+    pub ha_replies: Vec<Cmd>,
     sessions: BTreeMap<u64, Sess>,
     next: u64,
 }
@@ -191,6 +244,11 @@ impl Device {
             time_received: None,
             pings_from_client: 0,
             handshake_failures: 0,
+            provisioning: false,
+            key_set: None,
+            wants: vec![],
+            ha_states: vec![],
+            ha_replies: vec![],
             sessions: BTreeMap::new(),
             next: 0,
         })))
@@ -344,6 +402,130 @@ impl Device {
         d
     }
 
+    /// A TECHO5 Echo Show 5 (plaintext API): its settings as selects and text, its speaker, its
+    /// firmware, its action button, two actions, and the states it follows.
+    pub fn techo5() -> Self {
+        let d = Device::new("kitchen-show", "Kitchen Show", "AA:BB:CC:00:11:22", "TECHO5.echo-show-5", None, 0);
+        d.add(
+            52,
+            fields(&[
+                (1, s("screen_timeout")),
+                (2, F::X(0x5001)),
+                (3, s("Screen timeout")),
+                (6, F::Strs(vec!["30 s".into(), "1 min".into(), "5 min".into()])),
+                (8, F::U(1)),
+            ]),
+            53,
+            fields(&[(2, s("1 min"))]),
+        );
+        d.add(
+            97,
+            fields(&[(1, s("greeting")), (2, F::X(0x5002)), (3, s("Greeting")), (8, F::U(1)), (9, F::U(32))]),
+            98,
+            fields(&[(2, s("Hello"))]),
+        );
+        d.add(
+            63,
+            fields(&[
+                (1, s("speaker")),
+                (2, F::X(0x5003)),
+                (3, s("Speaker")),
+                (8, F::B(true)),
+                // pause, volume set/mute/step, play media, stop, play, announce
+                (11, F::U(1 | 4 | 8 | 512 | 1024 | 4096 | 16384 | 1048576)),
+            ]),
+            64,
+            fields(&[(2, F::U(1)), (3, F::F(0.5))]),
+        );
+        d.add(
+            116,
+            fields(&[(1, s("firmware")), (2, F::X(0x5004)), (3, s("Firmware")), (8, s("firmware"))]),
+            117,
+            fields(&[(6, s("v1.6.20")), (7, s("v1.6.21")), (8, s("TECHO5"))]),
+        );
+        d.add(
+            107,
+            fields(&[
+                (1, s("action_button")),
+                (2, F::X(0x5005)),
+                (3, s("Action button")),
+                (8, s("button")),
+                (9, F::Strs(vec!["press".into(), "double_press".into()])),
+            ]),
+            0,
+            Fields::new(),
+        );
+        let arg = |name: &str, ty: u64, optional: bool| fields(&[(1, s(name)), (2, F::U(ty)), (5, F::B(optional))]);
+        d.add(
+            41,
+            fields(&[
+                (1, s("alarm_set")),
+                (2, F::X(0x5006)),
+                (
+                    3,
+                    F::M(vec![
+                        arg("time", 3, false),
+                        arg("repeat", 0, true),
+                        arg("volume", 2, true),
+                        arg("days", 5, true),
+                    ]),
+                ),
+                (4, F::U(100)),
+                (5, s("Sets an alarm.")),
+            ]),
+            0,
+            Fields::new(),
+        );
+        d.add(41, fields(&[(1, s("status")), (2, F::X(0x5007)), (4, F::U(2))]), 0, Fields::new());
+        d.add(41, fields(&[(1, s("chime")), (2, F::X(0x5008))]), 0, Fields::new());
+        {
+            let mut st = d.0.lock().unwrap();
+            st.wants = vec![
+                ("weather.home".into(), String::new(), false),
+                ("weather.home".into(), "temperature".into(), false),
+                ("input_select.scene".into(), "options".into(), false),
+                ("sun.sun".into(), String::new(), true),
+            ];
+        }
+        d
+    }
+
+    /// The same, newly installed and waiting to be added (TXT api_provisioning=zero-psk).
+    pub fn techo5_waiting() -> Self {
+        let d = Device::techo5();
+        {
+            let mut st = d.0.lock().unwrap();
+            st.psk = Some([0; 32]);
+            st.provisioning = true;
+        }
+        d
+    }
+
+    /// The event entity fires.
+    pub fn fire_event(&self, key: u32, event_type: &str) {
+        let mut st = self.0.lock().unwrap();
+        let bytes = encode(&fields(&[(1, F::X(key)), (2, s(event_type))]));
+        for sess in st.sessions.values_mut().filter(|s| s.subscribed && !s.closed) {
+            sess.out.push_back((108, bytes.clone()));
+        }
+    }
+
+    /// The device asks the client to run an action (or fire an event), as it would of Home Assistant.
+    pub fn ha_action(&self, request: Fields) {
+        let mut st = self.0.lock().unwrap();
+        let bytes = encode(&request);
+        for sess in st.sessions.values_mut().filter(|s| s.ha_services && !s.closed) {
+            sess.out.push_back((35, bytes.clone()));
+        }
+    }
+
+    pub fn ha_states(&self) -> Vec<(String, String, String)> {
+        self.0.lock().unwrap().ha_states.clone()
+    }
+    pub fn ha_replies(&self) -> Vec<Cmd> {
+        self.0.lock().unwrap().ha_replies.clone()
+    }
+
     pub fn mdns(&self, host: &str) -> MdnsService {
         let st = self.0.lock().unwrap();
         let mut txt = vec![
@@ -351,7 +533,10 @@ impl Device {
             ("mac".into(), st.mac.replace(':', "").to_lowercase()),
             ("platform".into(), "ESP32".into()),
         ];
-        if st.psk.is_some() {
+        if st.provisioning {
+            txt.push(("api_encryption_supported".into(), "Noise_NNpsk0_25519_ChaChaPoly_SHA256".into()));
+            txt.push(("api_provisioning".into(), "zero-psk".into()));
+        } else if st.psk.is_some() {
             txt.push(("api_encryption".into(), "Noise_NNpsk0_25519_ChaChaPoly_SHA256".into()));
         }
         MdnsService {
@@ -418,7 +603,10 @@ impl Device {
                 let mut st = me.0.lock().unwrap();
                 st.next += 1;
                 let id = st.next;
-                st.sessions.insert(id, Sess { out: VecDeque::new(), subscribed: false, ble: false, closed: false });
+                st.sessions.insert(
+                    id,
+                    Sess { out: VecDeque::new(), subscribed: false, ble: false, closed: false, ha_services: false },
+                );
                 id
             };
             Box::new(Session { dev: me.clone(), id, buf: vec![], transport: None, hello_seen: false })
@@ -501,6 +689,64 @@ impl State {
             8 => {}
             66 => self.sessions.get_mut(&sid).unwrap().ble = c.u(1) & 1 == 1,
             5 => return Err(()),
+            34 => self.sessions.get_mut(&sid).unwrap().ha_services = true,
+            38 => {
+                for (e, a, once) in &self.wants {
+                    out.push((39, encode(&fields(&[(1, F::S(e.clone())), (2, F::S(a.clone())), (3, F::B(*once))]))));
+                }
+            }
+            40 => self.ha_states.push((c.s(1), c.s(2), c.s(3))),
+            130 => self.ha_replies.push(c.clone()),
+            124 => {
+                // The new key applies to the next connection; this one keeps its cipher.
+                let key = c.s(1);
+                let raw = base64_decode(&key);
+                let ok = self.provisioning && raw.as_ref().is_some_and(|k| k.len() == 32 && k.iter().any(|b| *b != 0));
+                if ok {
+                    self.psk = Some(raw.unwrap().try_into().unwrap());
+                    self.provisioning = false;
+                    self.key_set = Some(key);
+                }
+                out.push((125, encode(&fields(&[(1, F::B(ok))]))));
+            }
+            42 => {
+                self.commands.push((ty, c.clone()));
+                if c.u(3) != 0 {
+                    let mut reply = fields(&[(1, F::U(c.u(3))), (2, F::B(true))]);
+                    if c.b(4) {
+                        reply.insert(4, F::S(format!("{{\"args\":{}}}", c.msgs(2).len())));
+                    }
+                    out.push((131, encode(&reply)));
+                }
+            }
+            54 | 65 | 99 | 118 => {
+                self.commands.push((ty, c.clone()));
+                let key = c.u(1) as u32;
+                match ty {
+                    54 | 99 => self.set_and_push(key, &[(2, F::S(c.s(2)))]),
+                    65 => {
+                        let mut ch = vec![];
+                        if c.b(4) {
+                            ch.push((3, F::F(c.f(5))));
+                        }
+                        if c.b(2) {
+                            match c.u(3) {
+                                0 => ch.push((2, F::U(2))),
+                                1 => ch.push((2, F::U(3))),
+                                2 => ch.push((2, F::U(1))),
+                                3 => ch.push((4, F::B(true))),
+                                4 => ch.push((4, F::B(false))),
+                                _ => {}
+                            }
+                        }
+                        if c.b(6) && !c.b(2) {
+                            ch.push((2, F::U(if c.b(9) { 4 } else { 2 })));
+                        }
+                        self.set_and_push(key, &ch);
+                    }
+                    _ => self.set_and_push(key, &[(3, F::B(true)), (4, F::B(true)), (5, F::F(0.0))]),
+                }
+            }
             30..=33 | 48 | 51 | 60 | 62 => {
                 self.commands.push((ty, c.clone()));
                 let key = c.u(1) as u32;
@@ -788,4 +1034,27 @@ impl FakeTcpSession for Session {
     fn is_closed(&self) -> bool {
         self.dev.0.lock().unwrap().sessions.get(&self.id).is_none_or(|s| s.closed)
     }
+}
+
+fn base64_decode(s: &str) -> Option<Vec<u8>> {
+    let mut out = vec![];
+    let (mut acc, mut bits) = (0u32, 0);
+    for c in s.trim().bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => break,
+            _ => return None,
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Some(out)
 }

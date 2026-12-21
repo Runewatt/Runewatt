@@ -2,12 +2,12 @@
   "manifest_version": 1,
   "id": "runewatt.esphome",
   "name": "ESPHome",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "ESPHome devices over the native API (plaintext or encrypted), including ratgdo garage door controllers, and Bluetooth sensors (BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush) heard through ESPHome Bluetooth proxies.",
+  "description": "ESPHome devices over the native API (plaintext or encrypted), including ratgdo garage door controllers and TECHO5 Echo Shows, Dots and Spots, with their selects, texts, media players, firmware updates, events and actions; devices can follow Runewatt states and run Runewatt actions when you allow it. Also Bluetooth sensors (BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush) heard through ESPHome Bluetooth proxies.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -21,12 +21,17 @@
     "button",
     "climate",
     "cover",
+    "event",
     "fan",
     "light",
     "lock",
+    "media_player",
     "number",
+    "select",
     "sensor",
-    "switch"
+    "switch",
+    "text",
+    "update"
   ],
   "capabilities": [
     {
@@ -40,6 +45,26 @@
     {
       "capability": "lan:tcp:{config.hosts}:6053",
       "reason": "Talks to the ESPHome devices you list."
+    },
+    {
+      "capability": "entities:read:*",
+      "reason": "Sends devices the states they ask to follow, such as the weather or a light, as Home Assistant does.",
+      "optional": true
+    },
+    {
+      "capability": "events:subscribe:state_changed",
+      "reason": "Tells those devices when the states they follow change.",
+      "optional": true
+    },
+    {
+      "capability": "services:call:*",
+      "reason": "Runs the actions that devices you allow ask for, such as playing on a speaker or turning on a light.",
+      "optional": true
+    },
+    {
+      "capability": "events:fire:esphome.*",
+      "reason": "Passes on the events devices fire, named esphome.<something> as in Home Assistant, for your automations.",
+      "optional": true
     }
   ],
   "discovery": {
@@ -111,6 +136,23 @@
         "format": "password",
         "title": "Legacy API password"
       },
+      "adopt": {
+        "type": "boolean",
+        "default": false,
+        "title": "Add devices waiting to be added",
+        "description": "Gives a device that's waiting to be added (such as a new TECHO5 device) an encryption key of its own, so you don't have to type one. Leave it off if Home Assistant adds your devices."
+      },
+      "allow_actions": {
+        "type": "array",
+        "title": "Devices that may run Runewatt actions",
+        "description": "Devices, by the name they announce or their address, that may run Runewatt actions and scripts, as with Home Assistant's \"Allow the device to perform Home Assistant actions\". * allows every device.",
+        "maxItems": 64,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
       "discover": {
         "title": "Find devices on the network",
         "type": "boolean",
@@ -181,7 +223,12 @@
     "lock",
     "number",
     "switch",
-    "local network"
+    "local network",
+    "media player",
+    "select",
+    "update",
+    "techo5",
+    "echo show"
   ],
   "limits": {
     "memory_mb": 32,
