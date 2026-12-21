@@ -416,7 +416,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 .nothing {
   color: var(--ink-muted);
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
   .settings {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
@@ -458,7 +458,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   }
 }
 /* Phones: the app bar names the page and the menu lists every Settings page. */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .side h1,
   .nav-scroll,
   .find kbd {

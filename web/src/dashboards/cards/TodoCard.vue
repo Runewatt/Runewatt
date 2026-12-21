@@ -375,5 +375,11 @@ async function clearDone() {
   font-size: var(--t-s);
 }
 .fold .turned { transform: rotate(90deg); }
+/* A finger gets more than the drawn circle and handle: an invisible ring around each. */
+@media (pointer: coarse) {
+  .check, .grip { position: relative; }
+  .check::before, .grip::before { content: ''; position: absolute; inset: -8px; }
+  .fold, .clear { min-height: 40px; }
+}
 .clear:disabled { opacity: .5; }
 </style>

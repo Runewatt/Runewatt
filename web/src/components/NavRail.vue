@@ -414,7 +414,7 @@ onBeforeUnmount(() => {
   border-color: currentColor;
 }
 /* Phones use the app bar and its menu (PhoneNav.vue) instead. */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .rail {
     display: none;
   }

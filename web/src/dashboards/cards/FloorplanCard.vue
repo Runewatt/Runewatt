@@ -93,8 +93,8 @@ watch(src, () => (zoom.value = 0))
       </button>
     </div>
 
-    <div v-if="!showList" class="viewport" :class="{ zoomed: zoom > 0 }">
-      <div class="stage" :style="{ '--ar': ratio, '--zoom': ZOOMS[zoom] }">
+    <div v-if="!showList" class="viewport" :class="{ zoomed: zoom > 0 }" :style="{ '--ar': ratio }">
+      <div class="stage" :style="{ '--zoom': ZOOMS[zoom] }">
         <img class="picture" :src="src!" alt="" draggable="false" @load="loaded" />
         <svg class="rooms" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <polygon v-for="r in rooms" :key="r.key" :points="r.points" class="room" :class="r.tint.kind" :style="{ '--k': r.tint.strength }" />
@@ -181,6 +181,19 @@ watch(src, () => (zoom.value = 0))
   position: relative;
   aspect-ratio: var(--ar);
   width: calc(min(100cqw, 100cqh * var(--ar)) * var(--zoom, 1));
+}
+/* On a phone the card is as tall as the plan at its width (DashCard lets it be), rather than a
+   short plan in the middle of a tall card; zoomed, the plan scrolls inside that. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .viewport {
+    flex: none;
+    aspect-ratio: var(--ar);
+    max-height: 75dvh;
+    container-type: inline-size;
+  }
+  .stage {
+    width: calc(100cqw * var(--zoom, 1));
+  }
 }
 .picture {
   display: block;

@@ -128,7 +128,7 @@ function onKey(e: KeyboardEvent) {
 .sheet-leave-to .panel {
   transform: translateX(40px);
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .panel {
     top: auto;
     left: 0;

@@ -27,6 +27,8 @@ const items = computed(() => props.ids.map((id) => ({ id, e: hass.entities[id] }
 <style scoped>
 .badges {
   list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;

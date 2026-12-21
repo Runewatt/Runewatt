@@ -89,7 +89,7 @@ const toasts = useToasts()
 .toast-move {
   transition: transform 240ms var(--ease-out);
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .host {
     bottom: calc(14px + env(safe-area-inset-bottom));
   }

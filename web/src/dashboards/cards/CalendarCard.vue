@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A calendar for wall screens and phones: month, week, day or list of several calendars, each
 // in its own color, in the home's time zone (docs/dashboards.md). Reads only the visible range.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { Card } from '../types'
 import { t, type Key } from '@/i18n'
@@ -26,6 +26,20 @@ const zone = computed(() => knownZone(hass.config?.time_zone))
 
 const view = ref<View>(opts.value.view ?? 'week')
 watch(() => opts.value.view, (v) => (view.value = v ?? 'week'))
+
+// Seven columns of times don't fit a phone (each day is a sliver, every event a few letters):
+// a card narrower than this shows its week as the list of that week's days instead.
+const WEEK_GRID_MIN = 520
+const root = ref<HTMLElement | null>(null)
+const narrow = ref(false)
+let ro: ResizeObserver | null = null
+onMounted(() => {
+  if (!root.value || typeof ResizeObserver === 'undefined') return
+  ro = new ResizeObserver(([e]) => (narrow.value = e!.contentRect.width < WEEK_GRID_MIN))
+  ro.observe(root.value)
+})
+onBeforeUnmount(() => ro?.disconnect())
+const weekAsList = computed(() => view.value === 'week' && narrow.value)
 
 // The clock moves the now line and, at midnight, today.
 const now = ref(Date.now())
@@ -75,7 +89,7 @@ const busy = computed(() => feed.status.value === 'loading')
 </script>
 
 <template>
-  <div class="dcard calendar" :aria-busy="busy">
+  <div ref="root" class="dcard calendar" :aria-busy="busy">
     <div v-if="!ids.length" class="dcard-missing">
       <Icon name="calendar" :size="26" />
       <span>{{ t('cal.no_calendars') }}</span>
@@ -112,7 +126,7 @@ const busy = computed(() => feed.status.value === 'loading')
         @day="openDay"
       />
       <TimeGrid
-        v-else-if="view === 'week' || view === 'day'"
+        v-else-if="(view === 'week' && !weekAsList) || view === 'day'"
         :days="days"
         :events="shown"
         :today="today"

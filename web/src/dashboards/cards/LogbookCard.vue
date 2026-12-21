@@ -156,6 +156,15 @@ li {
   font-weight: var(--weight-strong);
   color: var(--ink);
 }
+/* The whole row opens the thing, not just its name; a finger finds it. */
+li {
+  position: relative;
+}
+.who::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
 .when {
   color: var(--ink-muted);
   font-size: var(--t-xs);

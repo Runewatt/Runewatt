@@ -162,7 +162,7 @@ function onKey(e: KeyboardEvent) {
 .shell.share {
   grid-template-columns: 1fr;
 }
-@media (min-width: 861px) {
+@media (min-width: 861px) and (min-height: 501px), (min-width: 861px) and (pointer: fine) {
   .settings-shell {
     height: 100dvh;
     min-height: 0;
@@ -204,7 +204,7 @@ function onKey(e: KeyboardEvent) {
  * then blocks in the `nav.blocks` colors with a rounded end, and a rounded inner corner where it
  * meets the rail. The page starts below it.
  */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px), (min-width: 761px) and (pointer: fine) {
   [data-nav-frame='elbow'] .shell:not(.share)::before,
   [data-nav-frame='elbow'] .shell:not(.share)::after {
     content: '';
@@ -246,7 +246,7 @@ function onKey(e: KeyboardEvent) {
 .skip:focus {
   top: 12px;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .shell {
     grid-template-columns: 1fr;
   }

@@ -115,11 +115,28 @@ ul {
   gap: 2px;
 }
 li {
+  position: relative;
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 10px;
   min-height: 40px;
+}
+/* The whole row opens the thing, not just its name's line of text; a finger finds it. */
+.name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.mini {
+  position: relative;
+  z-index: 1;
+}
+/* The switch takes taps from the row's height around it. */
+.mini::before {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
 }
 .ic {
   display: grid;

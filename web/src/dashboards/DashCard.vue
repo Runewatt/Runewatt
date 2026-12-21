@@ -50,7 +50,7 @@ const props = defineProps<{
   areaName?: string
   dragging?: boolean
 }>()
-const emit = defineEmits<{ settings: []; remove: []; resize: [dw: number, dh: number]; dragstart: [ev: DragEvent]; dragend: []; step: [step: number] }>()
+const emit = defineEmits<{ settings: []; remove: []; resize: [dw: number, dh: number]; dragstart: [ev: DragEvent]; dragend: []; step: [step: number]; finger: [ev: PointerEvent] }>()
 const hass = useHass()
 
 const BY_TYPE: Record<Exclude<CardType, 'tile'>, Component> = {
@@ -146,6 +146,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
           @keydown="gripKey"
           @dragstart="(e) => emit('dragstart', e)"
           @dragend="emit('dragend')"
+          @pointerdown="(e) => emit('finger', e)"
         >
           <Icon name="drag" :size="16" />
           <span class="what">{{ cardTitle(card.type) }}</span>
@@ -178,6 +179,12 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
 /* A one-row strip of untitled buttons is a toolbar: as tall as its buttons, not a card's row. */
 .cell:not(.editing):has(.buttons.chips.untitled) {
   min-height: 0;
+}
+/* On a phone a floor plan is as tall as its picture at the card's width (FloorplanCard.vue), not its rows. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .cell:not(.editing).t-floorplan {
+    min-height: 0;
+  }
 }
 /* Narrow cards keep just the grip; the card type is in its accessible name. */
 @container (max-width: 230px) {
@@ -279,6 +286,8 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
   color: var(--ink);
   box-shadow: var(--elev-1);
   cursor: grab;
+  /* A finger on the grip moves the card (fingerDrag.ts) instead of scrolling the page. */
+  touch-action: none;
 }
 .grip:active {
   cursor: grabbing;

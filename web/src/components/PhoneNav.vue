@@ -271,7 +271,7 @@ function onTouchEnd(e: TouchEvent) {
 .appbar {
   display: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .appbar {
     position: sticky;
     top: 0;
@@ -540,7 +540,7 @@ ul {
  * that turns into a bar along the bottom of the app bar, and the menu lists its pages as flat
  * blocks in the `nav.blocks` colors on the page background.
  */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   [data-nav-frame='elbow'] .appbar {
     padding-left: 0;
     background: var(--bg);

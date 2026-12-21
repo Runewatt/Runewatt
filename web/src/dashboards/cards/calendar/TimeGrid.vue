@@ -60,7 +60,7 @@ const single = computed(() => props.days.length === 1)
       </div>
     </div>
 
-    <div class="body">
+    <div class="body" :style="{ '--hours': hours.length }">
       <div class="gutter hours" aria-hidden="true">
         <span v-for="h in hours" :key="h" :style="{ top: pct(h * 60) }">{{ hourText(h, loc) }}</span>
       </div>
@@ -174,6 +174,13 @@ const single = computed(() => props.days.length === 1)
   min-height: 12rem;
   position: relative;
   margin-top: 6px;
+}
+/* On a phone the card grows to give each hour room for an event's name and time, instead of
+   squeezing the day into the card's height. */
+@container (max-width: 520px) {
+  .body {
+    min-height: max(12rem, calc(var(--hours) * 3em));
+  }
 }
 .hours {
   position: relative;

@@ -529,7 +529,6 @@ function setTitleMark(ev: Event) {
         </select>
         <button v-if="phone" class="icon-btn" type="button" :aria-label="t('db.theme')" @click="openTheme"><Icon name="brush" /></button>
         <button v-else class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
-        <span v-if="phone" class="grow" aria-hidden="true"></span>
         <button class="btn btn-small btn-ghost" type="button" @click="store.cancelEdit()">{{ t('gen.cancel') }}</button>
         <button class="btn btn-small btn-primary" type="button" v-busy="store.saving" @click="store.saveDraft()">{{ store.dirty ? t('gen.save') : t('gen.done') }}</button>
       </div>
@@ -876,28 +875,38 @@ function setTitleMark(ev: Event) {
   justify-content: flex-end;
   gap: 8px;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   /* The phone menu lists the dashboards; their actions are in the app bar. */
   .bar {
     display: none;
   }
-  .dock {
-    left: 50%;
-    bottom: calc(14px + env(safe-area-inset-bottom));
-    max-width: calc(100vw - 24px);
-  }
+  /* Edge to edge: the screen-mode menu takes what's left and shortens its words, so Save stays on screen. */
   .dock {
     left: 12px;
     right: 12px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
     transform: none;
-    padding-left: 8px;
+    gap: 4px;
+    padding-left: 6px;
+  }
+  .dock .icon-btn {
+    width: 40px;
+    height: 40px;
+    flex: none;
+  }
+  .dock .btn {
+    min-height: 40px;
+    flex: none;
+  }
+  .dock-select {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    text-overflow: ellipsis;
   }
   .dock-enter-from,
   .dock-leave-to {
     transform: translateY(24px);
-  }
-  .grow {
-    flex: 1;
   }
   .editing-label {
     display: none;

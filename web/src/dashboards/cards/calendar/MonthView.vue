@@ -4,7 +4,7 @@
 // opens that day.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { t } from '@/i18n'
-import { isBar, type CalEvent } from '../../calendar/events'
+import { isBar, touching, type CalEvent } from '../../calendar/events'
 import { timeText, dayText } from '../../calendar/format'
 import { barLanes, hiddenPerDay } from '../../calendar/layout'
 import { addDays, parseKey, type DayKey } from '../../calendar/time'
@@ -16,6 +16,9 @@ const emit = defineEmits<{ open: [CalEvent]; day: [DayKey] }>()
 const root = ref<HTMLElement | null>(null)
 const rowHeight = ref(90)
 const wide = ref(false)
+// A phone-narrow month has no room for names: each day shows a dot per calendar with something
+// on, and tapping it opens the day.
+const narrow = ref(false)
 let ro: ResizeObserver | null = null
 onMounted(() => {
   if (typeof ResizeObserver === 'undefined' || !root.value) return
@@ -23,6 +26,7 @@ onMounted(() => {
     const row = root.value?.querySelector<HTMLElement>('.week')
     if (row) rowHeight.value = row.clientHeight
     wide.value = (root.value?.clientWidth ?? 0) >= 900
+    narrow.value = (root.value?.clientWidth ?? 1000) < 520
   })
   ro.observe(root.value)
 })
@@ -41,11 +45,13 @@ const rows = computed(() =>
   }),
 )
 const dayNum = (k: DayKey) => parseKey(k)[2]
+/** The colors of the calendars with something on day `k`, at most four. */
+const dots = (k: DayKey) => [...new Set(touching(props.events, k, 1).map((e) => props.colorOf(e.cal)))].slice(0, 4)
 const fullDay = (k: DayKey) => dayText(k, props.loc, { weekday: 'long', month: 'long', day: 'numeric' })
 </script>
 
 <template>
-  <div ref="root" class="month" :class="{ wide }" :style="{ '--lane': `${laneH}px`, '--head': `${headH}px` }">
+  <div ref="root" class="month" :class="{ wide, narrow }" :style="{ '--lane': `${laneH}px`, '--head': `${headH}px` }">
     <div class="names" aria-hidden="true">
       <span v-for="n in names" :key="n">{{ n }}</span>
     </div>
@@ -60,7 +66,9 @@ const fullDay = (k: DayKey) => dayText(k, props.loc, { weekday: 'long', month: '
         @click="emit('day', k)"
       >
         <span class="num" :class="{ 'cal-today-mark': k === today }">{{ dayNum(k) }}</span>
+        <span v-if="narrow" class="dots" aria-hidden="true"><span v-for="c in dots(k)" :key="c" :style="{ background: c }" /></span>
       </button>
+      <template v-if="!narrow">
       <button
         v-for="b in r.bars"
         :key="b.e.key"
@@ -84,6 +92,7 @@ const fullDay = (k: DayKey) => dayText(k, props.loc, { weekday: 'long', month: '
         >
           {{ t('cal.more', { count: n }) }}
         </button>
+      </template>
       </template>
     </div>
   </div>
@@ -162,6 +171,26 @@ const fullDay = (k: DayKey) => dayText(k, props.loc, { weekday: 'long', month: '
   text-align: start;
   color: var(--ink-muted);
   font-weight: var(--weight-strong);
+}
+.narrow .week {
+  min-height: 3.4em;
+}
+.narrow .cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0;
+}
+.dots {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+}
+.dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
 }
 .more:hover,
 .cell:hover {

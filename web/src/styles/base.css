@@ -462,6 +462,8 @@ textarea.input {
 .range {
   --fill: var(--control-on);
   --pct: 50%;
+  /* A theme's thumb size (--thumb-w, --thumb-h) wins; otherwise a finger gets a bigger one. */
+  --thumb-size: 18px;
   appearance: none;
   -webkit-appearance: none;
   width: 100%;
@@ -484,9 +486,9 @@ textarea.input {
 }
 .range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: var(--thumb-w, 18px);
-  height: var(--thumb-h, 18px);
-  margin-top: calc((var(--range-track, 6px) - var(--thumb-h, 18px)) / 2);
+  width: var(--thumb-w, var(--thumb-size));
+  height: var(--thumb-h, var(--thumb-size));
+  margin-top: calc((var(--range-track, 6px) - var(--thumb-h, var(--thumb-size))) / 2);
   border-radius: var(--thumb-radius, var(--radius-dot));
   background: var(--control-knob);
   border: 3px solid var(--fill);
@@ -494,12 +496,17 @@ textarea.input {
   transition: transform 140ms var(--ease-spring);
 }
 .range::-moz-range-thumb {
-  width: calc(var(--thumb-w, 20px) - 6px);
-  height: calc(var(--thumb-h, 20px) - 6px);
+  width: calc(var(--thumb-w, calc(var(--thumb-size) + 2px)) - 6px);
+  height: calc(var(--thumb-h, calc(var(--thumb-size) + 2px)) - 6px);
   border-radius: var(--thumb-radius, var(--radius-dot));
   background: var(--control-knob);
   border: 3px solid var(--fill);
   box-shadow: var(--knob-glow);
+}
+@media (pointer: coarse) {
+  .range {
+    --thumb-size: 24px;
+  }
 }
 .range:active::-webkit-slider-thumb {
   transform: scale(1.25);

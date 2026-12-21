@@ -13,6 +13,7 @@ import { useHass } from '@/stores/hass'
 import { useDashboards } from './store'
 import { t } from '@/i18n'
 import { announce } from '@/composables/announce'
+import { fingerDrop, followFinger, indexAt } from './fingerDrag'
 
 const props = defineProps<{
   section: Section
@@ -69,22 +70,9 @@ function onDragStart(card: Card, ev: DragEvent) {
   emit('drag', { section: props.section.id, card: card.id })
 }
 function onDragOver(ev: DragEvent) {
-  if (!props.editing || !ev.dataTransfer?.types.includes('application/x-runewatt-card')) return
+  if (!props.editing || !ev.dataTransfer?.types.includes('application/x-runewatt-card') || !grid.value) return
   ev.preventDefault()
-  const cells = [...(grid.value?.querySelectorAll<HTMLElement>('[data-card-id]') ?? [])]
-  let at = cells.length
-  for (const [i, el] of cells.entries()) {
-    const r = el.getBoundingClientRect()
-    if (ev.clientY < r.top + r.height / 2 && ev.clientX < r.right) {
-      at = i
-      break
-    }
-    if (ev.clientY < r.bottom && ev.clientX < r.left + r.width / 2) {
-      at = i
-      break
-    }
-  }
-  dropAt.value = at
+  dropAt.value = indexAt(grid.value, ev.clientX, ev.clientY)
 }
 function onDrop2(ev: DragEvent) {
   const at = dropAt.value
@@ -94,6 +82,31 @@ function onDrop2(ev: DragEvent) {
   ev.preventDefault()
   const { section, card } = JSON.parse(raw) as { section: string; card: string }
   store.moveCard(section, card, props.section.id, at ?? undefined)
+}
+
+// By finger or pen (fingerDrag.ts), in any section. A mark that took a grid cell would move the
+// cards under the finger as it appeared, so it's a bar on the side of the card it lands beside.
+const fingerMark = computed(() => {
+  const d = fingerDrop.value
+  if (d?.section !== props.section.id || d.by === undefined || !d.side) return null
+  // Dropping a card just before or after itself moves nothing: no mark.
+  const own = dragId.value ? props.section.cards.findIndex((c) => c.id === dragId.value) : -1
+  return own >= 0 && (d.at === own || d.at === own + 1) ? null : { by: d.by, side: d.side }
+})
+function onFingerDown(card: Card, ev: PointerEvent) {
+  const cell = (ev.currentTarget as HTMLElement).closest<HTMLElement>('[data-card-id]')
+  if (!props.editing || ev.pointerType === 'mouse' || !cell) return
+  followFinger(ev, cell, {
+    start: () => {
+      dragId.value = card.id
+      emit('drag', { section: props.section.id, card: card.id })
+    },
+    end: () => {
+      dragId.value = null
+      emit('drag', null)
+    },
+    drop: ({ section, at }) => store.moveCard(props.section.id, card.id, section, at),
+  })
 }
 
 // From the keyboard: move, say where it went, and keep the grip focused (it may be in another section now).
@@ -150,6 +163,7 @@ function rename(ev: Event) {
     <div
       ref="grid"
       class="grid"
+      :data-section-grid="section.id"
       :class="{ short: section.cards.length > 0 && section.cards.every((c) => c.type === 'mood') }"
       :style="{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }"
       @dragover="onDragOver"
@@ -166,12 +180,14 @@ function rename(ev: Event) {
           :editing="editing"
           :area-name="areaName"
           :dragging="dragId === c.id"
+          :class="fingerMark?.by === i ? `drop-${fingerMark.side}` : undefined"
           @settings="emit('editCard', c)"
           @remove="store.removeCard(section.id, c.id)"
           @resize="(dw, dh) => store.resizeCard(section.id, c.id, dw, dh)"
           @dragstart="(e) => onDragStart(c, e)"
           @dragend="(dragId = null), emit('drag', null)"
           @step="(by) => step(c, by)"
+          @finger="(e) => onFingerDown(c, e)"
         />
       </template>
       <div v-if="editing && dropAt === section.cards.length" class="drop-mark" aria-hidden="true"></div>
@@ -201,6 +217,12 @@ function rename(ev: Event) {
   margin: -6px 0 12px;
   color: var(--ink-muted);
   font-size: var(--t-xs);
+}
+/* An untitled section keeps a heading's room beside titled ones; one above another on a phone, it doesn't need it. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .head:empty {
+    display: none;
+  }
 }
 .head h2 {
   display: inline-flex;
@@ -328,6 +350,32 @@ function rename(ev: Event) {
   border-radius: var(--radius-l);
   background-image: radial-gradient(color-mix(in oklab, var(--ink) 16%, transparent) 1px, transparent 1.2px);
   background-size: 18px 18px;
+}
+.drop-before::after,
+.drop-after::after,
+.drop-above::after,
+.drop-below::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  inset: 0 auto 0 -8px;
+  width: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  pointer-events: none;
+}
+.drop-after::after {
+  inset: 0 -8px 0 auto;
+}
+.drop-above::after,
+.drop-below::after {
+  inset: -8px 0 auto;
+  width: auto;
+  height: 4px;
+}
+.drop-below::after {
+  inset: auto 0 -8px;
 }
 .drop-mark {
   grid-column: span 1;

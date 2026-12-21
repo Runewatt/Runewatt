@@ -175,6 +175,17 @@ img {
 .b.on {
   color: var(--state-light, var(--accent));
 }
+/* A finger gets an invisible ring around each button, more than its drawn 30px. */
+@media (pointer: coarse) {
+  .b {
+    position: relative;
+  }
+  .b::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+}
 .cap {
   position: relative;
   display: grid;

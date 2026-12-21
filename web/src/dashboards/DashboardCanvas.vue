@@ -186,7 +186,7 @@ defineExpose({ compiled })
     --dash-cols: 1;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .bg {
     inset: 0;
   }

@@ -97,7 +97,7 @@ function moveTo() {
   padding-block: 0;
   width: auto;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .actions {
     flex-wrap: nowrap;
     overflow-x: auto;
