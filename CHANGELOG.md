@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.95 (2026-12-21)
+
+- ESPHome 0.4.0 works with TECHO5, the open firmware for Echo Shows, Dots and Spots, the ThinkSmart View and the Skylight Calendar. Each device's settings show up as selects, texts, switches and numbers, its speaker as a media player, its firmware as an update you can install, and its action button as an event. Its actions, such as alarm_set, become services. This works for any ESPHome device that has these.
+- ESPHome: a device can follow Runewatt states, such as the weather, scenes and players a TECHO5 shows, once you grant the plugin read access. It can also run Runewatt actions once you list it under Devices that may run Runewatt actions, as with Home Assistant's allow setting.
+- ESPHome: Add devices waiting to be added gives a newly installed TECHO5 device a key of its own, so you don't have to type one. It's off by default, so that Home Assistant can add your devices instead.
+
 ## v0.9.94 (2026-12-18)
 
 - Updates: Update now. Whenever a newer Runewatt is out, or one is downloaded and waiting for its hour, an Update now button in Settings › Server › Updates and on About installs it right away and restarts into it. The "Right away" choice is gone: Runewatt updates itself nightly at the hour you pick (4:00 unless changed), or not at all. A server set to "As soon as one is out" now updates nightly. With updates off, a release you installed with Update now is kept.
