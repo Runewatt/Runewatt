@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.9.96 (2026-12-21)
+
+- Phones: a phone turned sideways gets the phone layout, with the menu button and drawer, instead of the desktop rail squeezed into a short window. Settings show one column there too.
+- Dashboards: on a phone, cards can be moved while editing by holding the grip and dragging with a finger. A bar beside the card you are over shows where it will land, and the page scrolls when you drag near the top or bottom. With a mouse, dropping on a crowded grid now lands next to the card under the pointer.
+- Dashboards: the editing bar on a phone fits on one line, so Save and Done are no longer cut off.
+- Calendars: on a narrow card, such as on a phone, the week shows as a list of days, the day view's hours are tall enough to read, and the month shows a colored dot for each calendar with something that day instead of cramped event bars.
+- Floor plans: on a phone the floor plan card is as tall as the plan, without the empty space under it.
+- Phones: bigger touch targets for list and logbook names, switches, to-do checkboxes, photo buttons and slider handles. An untitled dashboard section no longer leaves a gap at the top, and dashboard badges are no longer indented.
+
 ## v0.9.95 (2026-12-21)
 
 - ESPHome 0.4.0 works with TECHO5, the open firmware for Echo Shows, Dots and Spots, the ThinkSmart View and the Skylight Calendar. Each device's settings show up as selects, texts, switches and numbers, its speaker as a media player, its firmware as an update you can install, and its action button as an event. Its actions, such as alarm_set, become services. This works for any ESPHome device that has these.
