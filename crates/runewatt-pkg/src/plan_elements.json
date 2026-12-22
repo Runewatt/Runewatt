@@ -1,0 +1,163 @@
+{
+  "opening": {
+    "door": {
+      "params": {
+        "width": { "min": 0.3, "max": 12, "default": 0.9 },
+        "way": { "of": ["hinged", "double", "sliding", "folding", "garage"], "default": "hinged" },
+        "panels": { "min": 1, "max": 12, "whole": true, "default": 1 },
+        "look": { "of": ["plain", "panel", "glass", "grid"], "default": "panel" },
+        "side": { "of": ["left", "right", "both"], "default": "left" },
+        "swing": { "of": ["in", "out"], "default": "in" },
+        "color": { "color": true, "default": "#e7dfd2" },
+        "frame": { "color": true, "default": "#f4f1ea" }
+      },
+      "styles": {
+        "interior": {},
+        "front": { "width": 1, "color": "#a34c36" },
+        "glass": { "look": "glass", "color": "#33383d", "frame": "#33383d" },
+        "french": { "way": "double", "look": "grid", "width": 1.6, "color": "#f4f1ea" },
+        "sliding-glass": { "way": "sliding", "look": "glass", "panels": 2, "width": 2.4, "color": "#33383d", "frame": "#33383d" },
+        "folding-glass": { "way": "folding", "look": "glass", "panels": 4, "width": 3.2, "color": "#33383d", "frame": "#33383d" },
+        "barn": { "way": "sliding", "look": "panel", "panels": 1, "width": 1, "color": "#96714c" },
+        "closet": { "way": "sliding", "look": "plain", "panels": 2, "width": 1.6 },
+        "garage": { "way": "garage", "look": "panel", "width": 2.6, "color": "#e4e2dc" }
+      }
+    },
+    "window": {
+      "params": {
+        "width": { "min": 0.3, "max": 12, "default": 1.5 },
+        "panels": { "min": 1, "max": 12, "whole": true, "default": 1 },
+        "look": { "of": ["glass", "grid"], "default": "glass" },
+        "sill": { "min": 0, "max": 1.2, "default": 0.5 },
+        "frame": { "color": true, "default": "#ffffff" },
+        "shade": { "of": ["none", "roller", "blinds", "curtains"], "default": "none" },
+        "color": { "color": true, "default": "#f1e8d8" }
+      },
+      "styles": {
+        "picture": {},
+        "casement": { "panels": 2 },
+        "grid": { "look": "grid", "panels": 2 },
+        "small": { "width": 0.7, "sill": 0.9 },
+        "full-height": { "sill": 0, "panels": 3, "width": 3, "frame": "#33383d", "shade": "curtains" }
+      }
+    },
+    "gap": {
+      "params": { "width": { "min": 0.3, "max": 12, "default": 1.8 } },
+      "styles": {}
+    }
+  },
+  "body": {
+    "lamp": {
+      "params": {
+        "fixture": { "of": ["ceiling", "pendant", "floor", "table", "wall", "strip"], "default": "ceiling" },
+        "shape": { "of": ["disc", "drum", "cone", "globe", "bare"], "default": "disc" },
+        "count": { "min": 1, "max": 12, "whole": true, "default": 1 },
+        "size": { "min": 0.4, "max": 3, "default": 1 },
+        "length": { "min": 0.2, "max": 8, "default": 1.2 },
+        "turn": { "min": 0, "max": 359, "whole": true, "default": 0 },
+        "color": { "color": true, "default": "#efe6d6" },
+        "frame": { "color": true, "default": "#3a3632" }
+      },
+      "styles": {
+        "ceiling": {},
+        "downlights": { "count": 4, "size": 0.5, "length": 2.4 },
+        "pendant": { "fixture": "pendant", "shape": "cone", "color": "#d8b26a" },
+        "pendant-row": { "fixture": "pendant", "shape": "cone", "count": 3, "length": 1.2, "size": 0.8, "color": "#d8b26a" },
+        "globe": { "fixture": "pendant", "shape": "globe" },
+        "floor": { "fixture": "floor", "shape": "drum" },
+        "table": { "fixture": "table", "shape": "drum" },
+        "sconce": { "fixture": "wall", "shape": "drum" },
+        "strip": { "fixture": "strip" }
+      }
+    },
+    "tv": {
+      "params": {
+        "inches": { "min": 15, "max": 150, "whole": true, "default": 60 },
+        "mount": { "of": ["wall", "stand", "legs"], "default": "wall" },
+        "screen": { "of": ["auto", "app", "art"], "default": "auto" },
+        "turn": { "min": 0, "max": 359, "whole": true },
+        "frame": { "color": true, "default": "#15181d" }
+      },
+      "styles": {
+        "wall": {},
+        "stand": { "mount": "stand" },
+        "legs": { "mount": "legs" },
+        "picture-frame": { "inches": 55, "frame": "#96714c" },
+        "projector": { "inches": 110, "frame": "#e8e8e6" },
+        "monitor": { "inches": 27, "mount": "stand" }
+      }
+    },
+    "speaker": {
+      "params": {
+        "look": { "of": ["round", "box", "bar", "tower"], "default": "round" },
+        "size": { "min": 0.4, "max": 3, "default": 1 },
+        "turn": { "min": 0, "max": 359, "whole": true, "default": 0 },
+        "color": { "color": true, "default": "#3b4046" }
+      },
+      "styles": {
+        "smart": {},
+        "bookshelf": { "look": "box" },
+        "soundbar": { "look": "bar" },
+        "tower": { "look": "tower" }
+      }
+    },
+    "robot": {
+      "params": {
+        "size": { "min": 0.4, "max": 3, "default": 1 },
+        "color": { "color": true, "default": "#2f353c" }
+      },
+      "styles": {}
+    }
+  },
+  "furniture": {
+    "params": {
+      "turn": { "min": 0, "max": 359, "whole": true, "default": 0 },
+      "width": { "min": 0.05, "max": 12 },
+      "depth": { "min": 0.05, "max": 12 },
+      "height": { "min": 0.02, "max": 4 },
+      "lift": { "min": 0, "max": 3, "default": 0 },
+      "color": { "color": true },
+      "color2": { "color": true },
+      "color3": { "color": true }
+    },
+    "kinds": {
+      "sofa": { "classic": {}, "modern": {}, "large": {}, "corner": {} },
+      "armchair": { "modern": {}, "cube": {} },
+      "coffee-table": { "rectangle": {}, "round": {} },
+      "tv-stand": { "long": {}, "short": {}, "open": {} },
+      "rug": { "bordered": {}, "round": {}, "plain": {} },
+      "dining-table": { "rectangle": {}, "oval": {}, "round": {} },
+      "chair": { "slats": {}, "ladder": {} },
+      "stool": {},
+      "counter": {},
+      "sink": {},
+      "stove": {},
+      "fridge": {},
+      "island": {},
+      "bed": {},
+      "single-bed": { "single": {}, "bunk": {} },
+      "nightstand": { "drawer": {}, "two-drawers": {}, "shelf": {} },
+      "wardrobe": { "doors": {}, "open": {} },
+      "dresser": { "four": {}, "three": {}, "wide": {} },
+      "bookcase": {},
+      "wall-shelf": { "wide": { "lift": 0.95 }, "small": { "lift": 0.95 } },
+      "desk": {},
+      "office-chair": {},
+      "bath": {},
+      "shower": {},
+      "toilet": {},
+      "basin": { "cabinet": {}, "wall": { "lift": 0.28 } },
+      "washer": {},
+      "fireplace": {},
+      "stairs": {},
+      "column": {},
+      "plant": { "palm": {}, "monstera": {}, "tall-monstera": {}, "snake": {}, "fern": {}, "cactus": {}, "small-cactus": {}, "dry": {} },
+      "trash-can": { "open": {}, "lid": {}, "small": {}, "square": {}, "wheels": {} },
+      "towel-rack": { "plain": { "lift": 0.75 } },
+      "toilet-roll": { "holder": { "lift": 0.6 }, "stack": {} },
+      "plate": { "plain": { "lift": 0.76 } },
+      "tree": {},
+      "car": {}
+    }
+  }
+}

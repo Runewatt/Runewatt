@@ -401,57 +401,66 @@
        "id": "drawn-plan",
        "type": "floorplan",
        "w": 4,
-       "h": 3,
+       "h": 4,
        "title": "Ground floor",
        "options": {
+        "in_3d": true,
+        "width_m": 14,
         "rooms": [
          {
           "area": "living_room",
           "points": [
            [
-            0.04,
-            0.04
+            0.12,
+            0.05
            ],
            [
-            0.5,
-            0.04
+            0.52,
+            0.05
            ],
            [
-            0.5,
+            0.52,
             0.55
            ],
            [
-            0.04,
+            0.12,
             0.55
            ]
+          ],
+          "curves": [
+           0,
+           0,
+           0,
+           0.38
           ]
          },
          {
           "area": "kitchen",
           "points": [
            [
-            0.5,
-            0.04
+            0.52,
+            0.05
            ],
            [
             0.96,
-            0.04
+            0.05
            ],
            [
             0.96,
             0.45
            ],
            [
-            0.5,
+            0.52,
             0.45
            ]
-          ]
+          ],
+          "material": "tile"
          },
          {
           "area": "office",
           "points": [
            [
-            0.5,
+            0.52,
             0.45
            ],
            [
@@ -463,49 +472,350 @@
             0.96
            ],
            [
-            0.5,
+            0.52,
             0.96
            ]
-          ]
+          ],
+          "material": "carpet"
          },
          {
           "area": "bedroom",
           "points": [
            [
-            0.04,
+            0.12,
             0.55
            ],
            [
-            0.5,
+            0.52,
             0.55
            ],
            [
-            0.5,
+            0.52,
             0.96
            ],
            [
-            0.04,
+            0.12,
             0.96
            ]
-          ]
+          ],
+          "wall_color": "#b9c6c9"
+         }
+        ],
+        "openings": [
+         {
+          "kind": "door",
+          "style": "sliding-glass",
+          "x": 0.235,
+          "y": 0.05,
+          "panels": 4,
+          "width": 2.9,
+          "side": "both"
+         },
+         {
+          "kind": "window",
+          "x": 0.055,
+          "y": 0.3,
+          "width": 2.6,
+          "panels": 4,
+          "sill": 0.3
+         },
+         {
+          "kind": "window",
+          "style": "grid",
+          "x": 0.8,
+          "y": 0.05,
+          "width": 1.8
+         },
+         {
+          "kind": "gap",
+          "x": 0.52,
+          "y": 0.32,
+          "width": 2.2
+         },
+         {
+          "kind": "door",
+          "style": "front",
+          "x": 0.96,
+          "y": 0.36,
+          "side": "right"
+         },
+         {
+          "kind": "door",
+          "x": 0.44,
+          "y": 0.55
+         },
+         {
+          "kind": "door",
+          "style": "french",
+          "x": 0.6,
+          "y": 0.45
+         },
+         {
+          "kind": "window",
+          "style": "full-height",
+          "x": 0.96,
+          "y": 0.7,
+          "width": 3.4
+         },
+         {
+          "kind": "window",
+          "style": "casement",
+          "x": 0.3,
+          "y": 0.96,
+          "width": 2,
+          "shade": "roller"
+         },
+         {
+          "kind": "window",
+          "style": "small",
+          "x": 0.74,
+          "y": 0.96
+         }
+        ],
+        "furniture": [
+         {
+          "kind": "rug",
+          "x": 0.27,
+          "y": 0.33,
+          "width": 3,
+          "depth": 2.1,
+          "color": "#cdbfae",
+          "color2": "#8d9aa0"
+         },
+         {
+          "kind": "sofa",
+          "style": "corner",
+          "x": 0.275,
+          "y": 0.42,
+          "turn": 180
+         },
+         {
+          "kind": "armchair",
+          "x": 0.15,
+          "y": 0.3,
+          "turn": 290,
+          "color": "#b3704a"
+         },
+         {
+          "kind": "coffee-table",
+          "style": "round",
+          "x": 0.27,
+          "y": 0.31
+         },
+         {
+          "kind": "plant",
+          "x": 0.352,
+          "y": 0.085
+         },
+         {
+          "kind": "plant",
+          "style": "monstera",
+          "x": 0.175,
+          "y": 0.12
+         },
+         {
+          "kind": "bookcase",
+          "x": 0.49,
+          "y": 0.47,
+          "turn": 90
+         },
+         {
+          "kind": "counter",
+          "x": 0.6,
+          "y": 0.082,
+          "width": 1.7
+         },
+         {
+          "kind": "sink",
+          "x": 0.7,
+          "y": 0.082
+         },
+         {
+          "kind": "counter",
+          "x": 0.79,
+          "y": 0.082,
+          "width": 1.5
+         },
+         {
+          "kind": "stove",
+          "x": 0.87,
+          "y": 0.082
+         },
+         {
+          "kind": "fridge",
+          "x": 0.932,
+          "y": 0.09
+         },
+         {
+          "kind": "island",
+          "x": 0.75,
+          "y": 0.25,
+          "width": 2.2
+         },
+         {
+          "kind": "stool",
+          "x": 0.71,
+          "y": 0.325
+         },
+         {
+          "kind": "stool",
+          "x": 0.79,
+          "y": 0.325
+         },
+         {
+          "kind": "trash-can",
+          "style": "lid",
+          "x": 0.935,
+          "y": 0.185
+         },
+         {
+          "kind": "bed",
+          "x": 0.21,
+          "y": 0.76,
+          "turn": 270,
+          "color2": "#56758a"
+         },
+         {
+          "kind": "nightstand",
+          "x": 0.142,
+          "y": 0.63,
+          "turn": 270
+         },
+         {
+          "kind": "nightstand",
+          "x": 0.142,
+          "y": 0.89,
+          "turn": 270
+         },
+         {
+          "kind": "dresser",
+          "x": 0.4,
+          "y": 0.93,
+          "turn": 180
+         },
+         {
+          "kind": "wardrobe",
+          "x": 0.27,
+          "y": 0.578
+         },
+         {
+          "kind": "desk",
+          "x": 0.86,
+          "y": 0.6,
+          "turn": 90
+         },
+         {
+          "kind": "office-chair",
+          "x": 0.8,
+          "y": 0.6,
+          "turn": 270
+         },
+         {
+          "kind": "bookcase",
+          "x": 0.57,
+          "y": 0.94,
+          "turn": 180
+         },
+         {
+          "kind": "sofa",
+          "x": 0.72,
+          "y": 0.86,
+          "turn": 180,
+          "width": 1.8,
+          "color": "#5b6b4d"
+         },
+         {
+          "kind": "plant",
+          "style": "tall-monstera",
+          "x": 0.93,
+          "y": 0.92
          }
         ],
         "items": [
          {
           "entity": "light.living_room_ceiling",
-          "x": 0.27,
-          "y": 0.2
+          "x": 0.3,
+          "y": 0.27,
+          "body": {
+           "kind": "lamp",
+           "style": "downlights"
+          }
+         },
+         {
+          "entity": "light.living_room_lamp",
+          "x": 0.15,
+          "y": 0.49,
+          "body": {
+           "kind": "lamp",
+           "style": "floor"
+          }
+         },
+         {
+          "entity": "media_player.living_room_tv",
+          "x": 0.43,
+          "y": 0.07
+         },
+         {
+          "entity": "media_player.living_room_speaker",
+          "x": 0.29,
+          "y": 0.33
          },
          {
           "entity": "light.kitchen_pendants",
-          "x": 0.86,
-          "y": 0.36
+          "x": 0.75,
+          "y": 0.25,
+          "body": {
+           "kind": "lamp",
+           "style": "pendant-row"
+          }
+         },
+         {
+          "entity": "light.kitchen_counter",
+          "x": 0.69,
+          "y": 0.07,
+          "body": {
+           "kind": "lamp",
+           "style": "strip",
+           "length": 4
+          }
+         },
+         {
+          "entity": "light.bedroom_ceiling",
+          "x": 0.32,
+          "y": 0.76
+         },
+         {
+          "entity": "light.bedroom_bedside",
+          "x": 0.142,
+          "y": 0.63,
+          "body": {
+           "kind": "lamp",
+           "style": "table"
+          }
+         },
+         {
+          "entity": "cover.bedroom_blinds",
+          "x": 0.3,
+          "y": 0.95
+         },
+         {
+          "entity": "light.office_desk",
+          "x": 0.875,
+          "y": 0.545,
+          "body": {
+           "kind": "lamp",
+           "style": "table"
+          }
+         },
+         {
+          "entity": "vacuum.downstairs",
+          "x": 0.4,
+          "y": 0.4
          },
          {
           "entity": "sensor.living_room_temperature",
-          "x": 0.27,
-          "y": 0.42,
-          "label": "Living room"
+          "x": 0.19,
+          "y": 0.12
          }
         ]
        }

@@ -163,6 +163,8 @@ export interface PlanItem {
   /** Next to the icon: nothing (`icon`, the default), its name, or its state. */
   show?: 'icon' | 'name' | 'state'
   icon?: string
+  /** In 3D: what it looks like there (unset: the usual lamp, TV and so on for the device). */
+  body?: PlanBody
   tap_action?: TapAction
   hold_action?: TapAction
 }
@@ -173,6 +175,28 @@ export interface PlanRoom {
   area: string
   points: [number, number][]
   tint?: 'lights' | 'motion' | 'temperature' | 'none'
+  /** How each wall bulges, from the one after the first corner on: out of the room, or into it (below 0);
+   *  1 is a half circle. */
+  curves?: number[]
+  /** In 3D: what its floor is made of (unset: wood), its colors, and whether it has no walls (a patio,
+   *  part of a bigger room). */
+  material?: 'wood' | 'tile' | 'carpet' | 'stone' | 'grass'
+  floor_color?: string
+  wall_color?: string
+  open?: boolean
+}
+
+/** What a thing on a plan looks like in 3D: its kind, a ready-made style, and any settings of its own over
+ *  that style's (plan3d/elements.json has every kind's). */
+export interface PlanBody {
+  kind: string
+  style?: string
+  [setting: string]: string | number | undefined
+}
+/** A door, a window, a gap or a piece of furniture on a plan, and where its middle is. */
+export interface PlanElement extends PlanBody {
+  x: number
+  y: number
 }
 
 export interface CardOptions {
@@ -202,6 +226,11 @@ export interface CardOptions {
   image?: 'photo' | 'drawing'
   items?: PlanItem[]
   rooms?: PlanRoom[]
+  /** floorplan: whether it opens in 3D, how wide the whole plan really is in meters, and what's in and between its rooms. */
+  in_3d?: boolean
+  width_m?: number
+  openings?: PlanElement[]
+  furniture?: PlanElement[]
   /**
    * image: `photo` fills the card; `hero` frames the picture over its title and subtitle.
    * button-row: `chips` in a row or big `tiles` in a grid; unset, the theme picks.

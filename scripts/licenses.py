@@ -98,6 +98,9 @@ def main():
     text = "Natural Earth map data is in the public domain. No permission is needed to use Natural Earth.\nSource and terms: https://www.naturalearthdata.com/about/terms-of-use/"
     texts.append(text)
     add("data", "Natural Earth", "5.1.2", "Public domain", "https://www.naturalearthdata.com/about/terms-of-use/", [len(texts)-1])
+    text = "The furniture of the 3D floor plan is made from Quaternius' Ultimate House Interior Pack, released under CC0 1.0.\nSource: https://poly.pizza/bundle/Ultimate-House-Interior-Pack-2SXnFbwFzm\nTerms: https://creativecommons.org/publicdomain/zero/1.0/"
+    texts.append(text)
+    add("data", "Quaternius Ultimate House Interior Pack", "2022-07-11", "CC0-1.0", "https://quaternius.com/", [len(texts)-1])
     tts = ROOT / "packaging/tts"
     dependencies = json.loads((tts / "dependencies.json").read_text())
     for package in dependencies["packages"]:

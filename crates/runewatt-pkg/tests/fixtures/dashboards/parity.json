@@ -519,6 +519,112 @@
   {
    "id": "plan-empty",
    "type": "floorplan"
+  },
+  {
+   "id": "plan-3d",
+   "type": "floorplan",
+   "options": {
+    "in_3d": true,
+    "width_m": 12.5,
+    "openings": [
+     {
+      "kind": "door",
+      "style": "sliding-glass",
+      "x": 0.5,
+      "y": 0.25,
+      "panels": 5,
+      "width": 4.5,
+      "side": "both",
+      "color": "#33383d"
+     },
+     {
+      "kind": "window",
+      "x": 0,
+      "y": 1,
+      "sill": 0,
+      "shade": "blinds"
+     },
+     {
+      "kind": "gap",
+      "x": 0.2,
+      "y": 0.2,
+      "width": 2
+     }
+    ],
+    "furniture": [
+     {
+      "kind": "sofa",
+      "x": 0.3,
+      "y": 0.4,
+      "turn": 270,
+      "width": 2.8,
+      "color": "#335577"
+     },
+     {
+      "kind": "plant",
+      "style": "tall-monstera",
+      "x": 0.1,
+      "y": 0.1,
+      "lift": 0.75
+     },
+     {
+      "kind": "office-chair",
+      "x": 0,
+      "y": 0
+     }
+    ],
+    "items": [
+     {
+      "entity": "light.kitchen",
+      "x": 0.2,
+      "y": 0.2,
+      "body": {
+       "kind": "lamp",
+       "style": "pendant-row",
+       "count": 4
+      }
+     },
+     {
+      "entity": "media_player.tv",
+      "x": 0.4,
+      "y": 0.2,
+      "body": {
+       "kind": "tv",
+       "inches": 75,
+       "screen": "app",
+       "turn": 90
+      }
+     }
+    ],
+    "rooms": [
+     {
+      "area": "patio",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        0
+       ],
+       [
+        1,
+        1
+       ]
+      ],
+      "curves": [
+       0,
+       0.4,
+       -1
+      ],
+      "material": "stone",
+      "open": true,
+      "wall_color": "#ffeedd",
+      "floor_color": "#ccbbaa"
+     }
+    ]
+   }
   }
  ],
  "reject_cards": [
@@ -2349,6 +2455,707 @@
     "type": "floorplan",
     "tap_action": {
      "action": "none"
+    }
+   }
+  },
+  {
+   "why": "floorplan in 3d not a boolean",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "in_3d": "yes"
+    }
+   }
+  },
+  {
+   "why": "floorplan width too small",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "width_m": 2
+    }
+   }
+  },
+  {
+   "why": "floorplan width a string",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "width_m": "12"
+    }
+   }
+  },
+  {
+   "why": "floorplan opening kind",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "portal",
+       "x": 0,
+       "y": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan opening without y",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "door",
+       "x": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan opening too wide",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "door",
+       "x": 0,
+       "y": 0,
+       "width": 13
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan openings not a list",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": {}
+    }
+   }
+  },
+  {
+   "why": "floorplan door style",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "door",
+       "x": 0,
+       "y": 0,
+       "style": "stargate"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan door panels",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "door",
+       "x": 0,
+       "y": 0,
+       "panels": 13
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan door half a panel",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "door",
+       "x": 0,
+       "y": 0,
+       "panels": 1.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan door way",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "door",
+       "x": 0,
+       "y": 0,
+       "way": "up"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan door color",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "door",
+       "x": 0,
+       "y": 0,
+       "color": "red"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan door with a window's setting",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "door",
+       "x": 0,
+       "y": 0,
+       "sill": 0.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan door look a number",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "door",
+       "x": 0,
+       "y": 0,
+       "look": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan gap has no styles",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "openings": [
+      {
+       "kind": "gap",
+       "x": 0,
+       "y": 0,
+       "style": "wide"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan furniture kind",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "furniture": [
+      {
+       "kind": "throne",
+       "x": 0,
+       "y": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan furniture without a kind",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "furniture": [
+      {
+       "x": 0,
+       "y": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan furniture turn",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "furniture": [
+      {
+       "kind": "bed",
+       "x": 0,
+       "y": 0,
+       "turn": 360
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan furniture half a degree",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "furniture": [
+      {
+       "kind": "bed",
+       "x": 0,
+       "y": 0,
+       "turn": 0.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan furniture too tall",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "furniture": [
+      {
+       "kind": "bed",
+       "x": 0,
+       "y": 0,
+       "height": 5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan furniture unknown key",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "furniture": [
+      {
+       "kind": "bed",
+       "x": 0,
+       "y": 0,
+       "model": "bed.glb"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan furniture style",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "furniture": [
+      {
+       "kind": "sofa",
+       "x": 0,
+       "y": 0,
+       "style": "bunk"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan furniture through the floor",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "furniture": [
+      {
+       "kind": "plate",
+       "x": 0,
+       "y": 0,
+       "lift": -0.1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan furniture has no styles",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "furniture": [
+      {
+       "kind": "bed",
+       "x": 0,
+       "y": 0,
+       "style": "oak"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan body kind",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.a",
+       "x": 0,
+       "y": 0,
+       "body": {
+        "kind": "laser"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan body without a kind",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.a",
+       "x": 0,
+       "y": 0,
+       "body": {
+        "style": "table"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan body with a spot",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.a",
+       "x": 0,
+       "y": 0,
+       "body": {
+        "kind": "lamp",
+        "x": 0
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan lamp fixture",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.a",
+       "x": 0,
+       "y": 0,
+       "body": {
+        "kind": "lamp",
+        "fixture": "laser"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan tv too big",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.a",
+       "x": 0,
+       "y": 0,
+       "body": {
+        "kind": "tv",
+        "inches": 200
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan body not an object",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "items": [
+      {
+       "entity": "light.a",
+       "x": 0,
+       "y": 0,
+       "body": "lamp"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan room material",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "a",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       "material": "lava"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan room open",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "a",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       "open": "yes"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan wall color",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "a",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       "wall_color": "#12"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan curve too far",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "a",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       "curves": [
+        1.5
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan more curves than walls",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "a",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       "curves": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan curves not a list",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "a",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       "curves": 0.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "why": "floorplan curve a string",
+   "card": {
+    "id": "r",
+    "type": "floorplan",
+    "options": {
+     "rooms": [
+      {
+       "area": "a",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       "curves": [
+        "0.5"
+       ]
+      }
+     ]
     }
    }
   }

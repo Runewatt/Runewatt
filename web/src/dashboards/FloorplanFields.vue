@@ -5,7 +5,7 @@
 // moved with the arrow keys (Shift for bigger steps); Delete takes it off. A room starts as a
 // square, and its corners move the same way; Add corner splits the edge after the chosen one.
 // Positions are kept as fractions of the picture (floorplan.ts), so the plan fits any card size.
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, useId } from 'vue'
 import Icon from '@/components/Icon.vue'
 import IconPicker from '@/components/IconPicker.vue'
 import { useHass } from '@/stores/hass'
@@ -14,6 +14,7 @@ import { entityName } from '@/utils/entity'
 import { t } from '@/i18n'
 import PicturePicker from './PicturePicker.vue'
 import TapFields from './TapFields.vue'
+import { addCorner as splitWall, dropCorner } from './plan3d/planner'
 import { useDashboards } from './store'
 import type { Card, PlanItem, PlanRoom } from './types'
 import {
@@ -26,12 +27,15 @@ import {
   frac,
   itemLook,
   layoutRooms,
+  outline,
   placeable,
   pointAt,
-  splitEdge,
   squareAround,
   svgPoints,
 } from './floorplan'
+
+// The full-screen planner brings three.js with it, so it's loaded when it's opened.
+const FloorPlanner = defineAsyncComponent(() => import('./plan3d/FloorPlanner.vue'))
 
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
@@ -65,6 +69,12 @@ function setFloor(id: string) {
 function setImage(kind: string) {
   if (kind === 'drawing') opt.value.image = 'drawing'
   else delete opt.value.image
+}
+
+const planning = ref(false)
+function set3d(on: boolean) {
+  if (on) opt.value.in_3d = true
+  else delete opt.value.in_3d
 }
 
 // ---- devices ----
@@ -242,7 +252,7 @@ async function addCorner(i: number) {
   selRoom.value = i
   sel.value = null
   const at = Math.min(corner.value, r.points.length - 1)
-  r.points = splitEdge(r.points, at)
+  splitWall(r, at)
   corner.value = at + 1
   status.value = t('fp.corners', { name: roomName(r), n: r.points.length })
   await nextTick()
@@ -255,7 +265,7 @@ function cornerKey(e: KeyboardEvent, room: number, c: number) {
   corner.value = c
   if ((e.key === 'Delete' || e.key === 'Backspace') && r.points.length > 3) {
     e.preventDefault()
-    r.points.splice(c, 1)
+    dropCorner(r, c)
     corner.value = Math.max(0, c - 1)
     status.value = t('fp.corners', { name: roomName(r), n: r.points.length })
     void nextTick(() => cornerEls.get(corner.value)?.focus())
@@ -309,6 +319,13 @@ function setIcon(item: PlanItem, v: string) {
       </label>
     </div>
 
+    <section class="box planning">
+      <button type="button" class="btn btn-primary" data-testid="plan-open" @click="planning = true"><Icon name="floorplan" :size="16" /> {{ t('fpl.open') }}</button>
+      <p class="hint">{{ t('fpl.open_hint') }}</p>
+      <label class="check"><input type="checkbox" :checked="!!opt.in_3d" data-testid="plan-3d-default" @change="set3d(($event.target as HTMLInputElement).checked)" /> <span>{{ t('fpl.starts_3d') }}</span></label>
+    </section>
+    <FloorPlanner v-if="planning" :card="card" :src="src" :ratio="ratio" @close="planning = false" />
+
     <div class="field">
       <span>{{ t('fp.plan') }}</span>
       <p :id="hintId" class="hint">{{ t('fp.edit_hint') }}</p>
@@ -326,7 +343,7 @@ function setIcon(item: PlanItem, v: string) {
       >
         <img v-if="src" class="picture" :src="src" alt="" draggable="false" @load="loaded" />
         <svg class="rooms" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <polygon v-for="(r, i) in rooms" :key="i" :points="svgPoints(r.points)" class="room" :class="{ on: selRoom === i }" />
+          <polygon v-for="(r, i) in rooms" :key="i" :points="svgPoints(outline(r, ratio).points)" class="room" :class="{ on: selRoom === i }" />
         </svg>
         <span v-for="(r, i) in rooms" :key="`n${i}`" class="room-name" :style="{ left: `${centroid(r.points)[0] * 100}%`, top: `${centroid(r.points)[1] * 100}%` }" aria-hidden="true">{{ roomName(r) }}</span>
         <template v-if="selRoom !== null && rooms[selRoom]">
@@ -455,6 +472,15 @@ function setIcon(item: PlanItem, v: string) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+.planning .btn {
+  justify-self: start;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-s);
 }
 .hint {
   margin: 0;

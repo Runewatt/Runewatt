@@ -137,7 +137,7 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 | `climate` | a big room temperature with a comfort word; a thermostat's target and modes, or indoor sensors together ([Home cards](#home-cards)) | a `climate.*` `entity`, or temperature and humidity `sensor.*` `entities` (≤6) | `combine` average/first, `comfort_low`, `comfort_high` |
 | `mood` | a tile per home mode or scene, the one in use marked ([Home cards](#home-cards)) | a `select.*`/`input_select.*` `entity`, or `scene.*`/`script.*` `entities` (≤12) | `show`, `labels`, `icons` |
 | `slideshow` | pictures from a [picture source](#picture-sources), one after another | `options.source`: a source's id | `interval` 5–3600 s (30), `order` shuffle/name/newest, `fit` cover/contain, `crossfade` (on), `caption` name/date/both, `clock` time/date/both |
-| `floorplan` | a picture of the home with live devices on it and rooms tinted by their state ([Floor plan](#floor-plan)) | nothing (with rooms and no picture, the rooms are drawn as the plan; with neither, a list) | `asset`, `floor`, `image` photo/drawing, `items` (≤48), `rooms` (≤16) |
+| `floorplan` | a picture of the home with live devices on it and rooms tinted by their state ([Floor plan](#floor-plan)) | nothing (with rooms and no picture, the rooms are drawn as the plan; with neither, a list) | `asset`, `floor`, `image` photo/drawing, `items` (≤48), `rooms` (≤16), and [in 3D](#in-3d) `in_3d`, `width_m`, `openings` (≤48), `furniture` (≤96) |
 | `device` | a drawing of the device on a stage, what it's doing, its battery or what's playing, and its everyday controls ([Device and power flow](#device-and-power-flow)) | an `entity` | `art`: a drawing's name, picked from the device when unset; `asset`: your own picture in its place, `fit` `contain` or `cover` |
 | `power-flow` | the home's power, live, on a drawing of the house: solar, grid, battery and home, with moving lines ([Device and power flow](#device-and-power-flow)) | nothing (it finds power sensors) | `solar`, `grid`, `battery`, `home` power `sensor.*`, `battery_level`, `invert_grid`, `invert_battery`; `asset`: your own picture of the home, `spots`: where each reading sits on it |
 | `code` | a card written in JavaScript, sandboxed ([code cards](code-cards.md)) | `options.card`: a code card's id | `config`: an object (≤4 KiB as JSON) handed to the card |
@@ -396,9 +396,63 @@ kept to four places, so a plan fits any card size and any shrunk copy of its pic
 - With no picture, the rooms are the plan: each is drawn as a floor with walls, named, and lit
   by its tint, and the devices sit on it as usual. The editor's **Lay out my rooms** gives every
   area on the card's floor a room in a grid that shares its walls, as a start to drag into shape.
-- Templates and theme card styles that use `floorplan` need manifest format 1.7.
+- Templates and theme card styles that use `floorplan` need manifest format 1.7, or 1.9 with anything
+  from the 3D view below.
 - `web/src/dashboards/floorplan.ts` holds the geometry and tints, and
   `crates/runewatt-pkg/src/dashboard_floorplan.rs` the server's checks.
+
+#### In 3D
+
+A plan with rooms can be shown as a house: walls, furniture, doors and windows, lit by the lamps that
+are on and by the sun where it is now. The **3D** button in the card's header switches it, and
+`in_3d: true` starts it that way. Drag to turn it, scroll or pinch to zoom, tap a floor to go in.
+
+```json
+"options": { "in_3d": true, "width_m": 14,
+  "rooms": [ { "area": "living_room", "points": [[0.05, 0.05], [0.6, 0.05], [0.6, 0.9], [0.05, 0.9]],
+               "curves": [0, 0, 0, 0.4], "material": "wood", "wall_color": "#dcd4c8" } ],
+  "openings": [ { "kind": "door", "style": "sliding-glass", "panels": 5, "width": 4.5, "x": 0.3, "y": 0.05 } ],
+  "furniture": [ { "kind": "sofa", "style": "corner", "x": 0.3, "y": 0.6, "turn": 180, "color": "#6b7f5e" } ],
+  "items": [ { "entity": "media_player.tv", "x": 0.58, "y": 0.4, "body": { "kind": "tv", "inches": 77 } } ] }
+```
+
+- `width_m` (3 to 100, 12 when unset) is how many meters the whole plan is across. Everything else is in
+  meters.
+- A room's `curves` bends its walls: one number for each, starting with the wall after the first corner,
+  from -1 (in) to 1 (out), where 1 is a half circle. `material` is `wood`, `tile`, `carpet`, `stone` or
+  `grass`; `floor_color` and `wall_color` change the colors; `open: true` leaves out the walls, for a
+  terrace or garden.
+- `openings` (≤48) are doors, windows and gaps. Each sits in the wall nearest it. `furniture` (≤96)
+  stands where it's put, `turn`ed clockwise in degrees.
+- Each kind of thing is one model with settings, and a `style` is a named set of them: `sliding-glass`
+  is a door that slides, in glass, and `panels` can still be anything from 1 to 12. A setting of the
+  element's own wins over its style's. `crates/runewatt-pkg/src/plan_elements.json` lists every kind with
+  its settings, limits and styles, and both the server and the editor read it from there. The web app
+  has a copy, `web/src/dashboards/plan3d/elements.json`, and a test keeps the two the same. A new
+  style is an entry there and its name in `en.json`.
+- Every piece of furniture takes a `width`, `depth` and `height` in meters, up to three colors (`color`,
+  `color2`, `color3`, the one there's most of first) and `lift`, its height off the floor. A wider sofa
+  keeps its arms and gets longer between them, and a second color that's a shade of the first follows
+  it. A style of furniture is a model of its own, with its usual size and colors in
+  `web/src/dashboards/plan3d/furniture.ts`. The models are Quaternius'
+  [Ultimate House Interior Pack](https://poly.pizza/bundle/Ultimate-House-Interior-Pack-2SXnFbwFzm)
+  (CC0-1.0), made into `decor.json` by `scripts/decor.py`; pieces the pack lacks are built from boxes and
+  cylinders in the same file.
+- An item's `body` says what its device looks like: a `lamp`, `tv`, `speaker` or `robot`. Lights, media
+  players, vacuums and mowers have one without asking, and anything else, such as a plug with a lamp on
+  it, can be given one. Without a body it's an icon over its spot.
+- Things show the state of the home. Lamps shine in their color and brightness, on their own room only.
+  A TV shows the picture of what's playing with its app's logo in the corner, or the logo of the app or
+  input alone (`screen`: `auto`, `app` or `art`). A door sensor, garage door or window shade within 1.3 m
+  of an opening moves that door or shade.
+- **Open the floor planner** in the card's editor has it all on one screen, with the house in 3D
+  beside the plan. Rooms are dragged out and their corners snap to others; corners two rooms share
+  move together. A wall bends by the handle in its middle, and the next room's side with it. Doors
+  and windows slide along the walls, and furniture turns its back to a wall it's put against. Typing a
+  wall's real length sets the scale of the whole plan. Holding Alt while dragging doesn't snap.
+- three.js draws it (`web/src/dashboards/plan3d/`), loaded only when a plan is shown in 3D. It draws a
+  frame only when something changes. A screen that can't keep up first gets fewer pixels and no
+  shadows, then the flat plan, with a line saying so and **Try again**; that's remembered on the device.
 
 ### Device and power flow
 

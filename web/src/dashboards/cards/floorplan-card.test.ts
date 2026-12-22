@@ -18,6 +18,21 @@ const hass = vi.hoisted(() => ({
 const dash = vi.hoisted(() => ({ resolveAsset: vi.fn((_ref: string): string | null => 'blob:plan'), list: [], current: null }))
 vi.mock('@/stores/hass', () => ({ useHass: () => hass }))
 vi.mock('../store', () => ({ useDashboards: () => dash }))
+// The house itself needs a graphics card; here it only says what it was given, and can give up.
+const house = vi.hoisted(() => ({ props: null as Record<string, unknown> | null, fail: null as ((why: string) => void) | null, zoomed: [] as number[] }))
+vi.mock('../plan3d/Plan3d.vue', () => ({
+  __esModule: true,
+  default: {
+    props: { opt: Object, ratio: Number, items: Array, rooms: Array },
+    emits: ['failed'],
+    setup(p: Record<string, unknown>, { emit, expose }: { emit: (e: string, why: string) => void; expose: (o: object) => void }) {
+      house.props = p
+      house.fail = (why) => emit('failed', why)
+      expose({ zoom: (by: number) => house.zoomed.push(by) })
+      return () => h('div', { 'data-testid': 'plan-3d' })
+    },
+  },
+}))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 import axe from 'axe-core'
 import { useUi } from '@/stores/ui'
@@ -235,5 +250,51 @@ describe('the floor plan card', () => {
     out!.click()
     await nextTick()
     expect((el.querySelector('.stage') as HTMLElement).style.getPropertyValue('--zoom')).toBe('1')
+  })
+
+  const threeD = (el: Element) => el.querySelector<HTMLButtonElement>('[data-testid="plan-in-3d"]')
+  const inHouse = (el: Element) => vi.waitFor(() => expect(el.querySelector('[data-testid="plan-3d"]')).toBeTruthy())
+
+  it('opens in 3D when it says so, and switches either way', async () => {
+    const el = await mount(plan({ in_3d: true }))
+    await inHouse(el)
+    expect(el.querySelector('.viewport')).toBeNull()
+    expect((house.props!.rooms as { name: string }[]).map((r) => r.name)).toEqual(['Kitchen', 'Living room', 'Hall'])
+    el.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click()
+    expect(house.zoomed.at(-1)).toBeGreaterThan(1)
+    threeD(el)!.click()
+    await nextTick()
+    expect(el.querySelector('.viewport')).toBeTruthy()
+    app!.unmount()
+    const flat = await mount(plan())
+    expect(threeD(flat)!.getAttribute('aria-pressed')).toBe('false')
+    threeD(flat)!.click()
+    await inHouse(flat)
+    app!.unmount()
+    // With no rooms there's nothing to raise.
+    expect(threeD(await mount(plan({ rooms: [], in_3d: true })))).toBeNull()
+  })
+
+  it('goes back to the flat plan where 3D is slow, and remembers it on this screen', async () => {
+    localStorage.clear()
+    const el = await mount(plan({ in_3d: true }))
+    await inHouse(el)
+    house.fail!('slow')
+    await nextTick()
+    expect(el.querySelector('.viewport')).toBeTruthy()
+    expect(el.querySelector('.why')!.textContent).toContain('3D ran slowly')
+    app!.unmount()
+    const again = await mount(plan({ in_3d: true }))
+    expect(again.querySelector('.viewport')).toBeTruthy()
+    // Asked to try again, it does, and forgets it was slow.
+    again.querySelector<HTMLButtonElement>('.why button')!.click()
+    await inHouse(again)
+    expect(again.querySelector('.why')).toBeNull()
+    house.fail!('none')
+    await nextTick()
+    expect(again.querySelector('.why')!.textContent).toContain("can't show the plan in 3D")
+    app!.unmount()
+    const third = await mount(plan({ in_3d: true }))
+    await inHouse(third)
   })
 })

@@ -5,17 +5,22 @@
 // by the device and what it reads) that does what its tap and hold say; a light glows in its
 // color as bright as it shines, a sensor shows its value. Rooms tint by their area's lights,
 // motion or warmth. The same devices are also a plain list, for small screens and for anyone who
-// would rather read than look; with no picture yet the list is all there is.
-import { computed, ref, watch } from 'vue'
+// would rather read than look; with no picture yet the list is all there is. A plan with rooms can
+// also be a house in 3D (plan3d/), loaded only then; a screen that can't draw it, or not smoothly,
+// keeps the flat plan and says so.
+import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { Card, PlanItem } from '../types'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
 import { useDashboards } from '../store'
 import { entityName, stateLabel } from '@/utils/entity'
+import { loadJSON, saveJSON } from '@/utils/storage'
 import { t } from '@/i18n'
 import TapSurface from '../TapSurface.vue'
-import { ZOOMS, centroid, itemCard, itemLook, roomTint, svgPoints } from '../floorplan'
+import { ZOOMS, centroid, itemCard, itemLook, outline, roomTint, svgPoints } from '../floorplan'
+
+const Plan3d = defineAsyncComponent({ loader: () => import('../plan3d/Plan3d.vue'), onError: (_e, _retry, fail) => (gaveUp('none'), fail()) })
 
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
@@ -59,7 +64,7 @@ const rooms = computed(() =>
     const area = hass.areas.find((a) => a.area_id === room.area)
     const tint = roomTint(room, hass.areaGroups.groups.get(room.area) ?? [])
     const [cx, cy] = centroid(room.points)
-    return { key: `${i}-${room.area}`, room, name: area?.name ?? room.area.replace(/_/g, ' '), tint, cx, cy, points: svgPoints(room.points) }
+    return { key: `${i}-${room.area}`, room, name: area?.name ?? room.area.replace(/_/g, ' '), tint, cx, cy, points: svgPoints(outline(room, ratio.value).points) }
   }),
 )
 /** What a room's tint says, in words, for the list. */
@@ -80,6 +85,27 @@ const listOnly = computed(() => !src.value && !drawn.value)
 const showList = computed(() => asList.value || listOnly.value)
 const zoom = ref(0)
 watch(src, () => (zoom.value = 0))
+
+// In 3D, once it has rooms to raise: as the card says until it's switched here.
+const SLOW = 'runewatt.plan3d.slow'
+const chosen = ref<boolean | null>(null)
+const slow = ref(loadJSON<boolean>(SLOW, false))
+/** Why it's flat when 3D was asked for. */
+const why = ref<'slow' | 'lost' | 'none' | null>(slow.value && opt.value.in_3d ? 'slow' : null)
+const can3d = computed(() => rooms.value.length > 0)
+const in3d = computed(() => can3d.value && !why.value && (chosen.value ?? !!opt.value.in_3d))
+const house = useTemplateRef<{ zoom(by: number): void }>('house')
+function gaveUp(reason: 'slow' | 'lost' | 'none') {
+  why.value = reason
+  // Remembered on this device, so a slow wall panel doesn't try again each time it starts.
+  if (reason === 'slow') saveJSON(SLOW, (slow.value = true))
+}
+function set3d(on: boolean) {
+  if (on && slow.value) saveJSON(SLOW, (slow.value = false))
+  why.value = null
+  chosen.value = on
+}
+const houseRooms = computed(() => rooms.value.map((r) => ({ key: r.key, name: r.name, note: roomNote(r), tint: r.tint })))
 </script>
 
 <template>
@@ -88,15 +114,26 @@ watch(src, () => (zoom.value = 0))
       <span v-if="title" class="dcard-title">{{ title }}</span>
       <span class="grow"></span>
       <template v-if="!showList">
-        <button type="button" class="icon-btn tool" :disabled="zoom === 0" :aria-label="t('fp.zoom_out')" @click="zoom--"><Icon name="minus" :size="16" /></button>
-        <button type="button" class="icon-btn tool" :disabled="zoom === ZOOMS.length - 1" :aria-label="t('fp.zoom_in')" @click="zoom++"><Icon name="plus" :size="16" /></button>
+        <button type="button" class="icon-btn tool" :disabled="!in3d && zoom === 0" :aria-label="t('fp.zoom_out')" @click="in3d ? house?.zoom(0.75) : zoom--"><Icon name="minus" :size="16" /></button>
+        <button type="button" class="icon-btn tool" :disabled="!in3d && zoom === ZOOMS.length - 1" :aria-label="t('fp.zoom_in')" @click="in3d ? house?.zoom(1.33) : zoom++"><Icon name="plus" :size="16" /></button>
       </template>
       <button v-if="!listOnly" type="button" class="icon-btn tool" :aria-pressed="asList" :aria-label="t('fp.as_list')" @click="asList = !asList">
         <Icon :name="asList ? 'floorplan' : 'list'" :size="16" />
       </button>
+      <button v-if="can3d && !showList" type="button" class="btn btn-small btn-ghost as3d" :aria-pressed="in3d" :aria-label="t('fp.in_3d')" data-testid="plan-in-3d" @click="set3d(!in3d)">3D</button>
     </div>
 
-    <div v-if="!showList" class="viewport" :class="{ zoomed: zoom > 0, 'dcard-stage': drawn }" :style="{ '--ar': ratio }">
+    <p v-if="why && !showList" class="why" role="status">
+      <span>{{ t(why === 'slow' ? 'fp.slow_3d' : 'fp.no_3d') }}</span>
+      <button type="button" class="btn btn-small btn-ghost" @click="set3d(true)">{{ t('gen.try_again') }}</button>
+    </p>
+
+    <template v-if="!showList && in3d">
+      <!-- The plan's shape comes from its picture, though the picture itself isn't shown. -->
+      <img v-if="src" class="measure" :src="src" alt="" aria-hidden="true" @load="loaded" />
+      <Plan3d ref="house" :opt="opt" :ratio="ratio" :items="items" :rooms="houseRooms" @failed="gaveUp" />
+    </template>
+    <div v-else-if="!showList" class="viewport" :class="{ zoomed: zoom > 0, 'dcard-stage': drawn }" :style="{ '--ar': ratio }">
       <div class="stage" :style="{ '--zoom': ZOOMS[zoom] }">
         <img v-if="src" class="picture" :src="src" alt="" draggable="false" @load="loaded" />
         <svg v-else class="plan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -170,6 +207,31 @@ watch(src, () => (zoom.value = 0))
 }
 .tool[aria-pressed='true'] {
   color: var(--accent);
+}
+
+.as3d {
+  min-height: 32px;
+  font-weight: var(--weight-strong);
+  color: var(--ink-muted);
+}
+.as3d[aria-pressed='true'] {
+  color: var(--accent);
+}
+.why {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+.measure {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* The picture fills what the card has left, keeping its shape; zoomed, it grows and scrolls. */

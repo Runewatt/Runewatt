@@ -14,6 +14,13 @@ export const MAX_ITEM_LABEL_LEN = 40
 export const ITEM_SHOWS = ['icon', 'name', 'state'] as const
 export const ROOM_TINTS = ['lights', 'motion', 'temperature', 'none'] as const
 export const IMAGE_KINDS = ['photo', 'drawing'] as const
+/** How wide the whole plan is in the real home, in meters: the limits, and what's drawn until it's set. */
+export const PLAN_WIDTH_M = [3, 100] as const
+export const DEFAULT_WIDTH_M = 12
+/** Doors, windows and furniture on one plan (what kinds there are: plan3d/elements.json). */
+export const MAX_OPENINGS = 48
+export const MAX_FURNITURE = 96
+export const ROOM_FLOORS = ['wood', 'tile', 'carpet', 'stone', 'grass'] as const
 /** How far the arrow keys move a device or a corner: a step, and a big step with Shift. */
 export const NUDGE = 0.01
 export const BIG_NUDGE = 0.05
@@ -73,6 +80,50 @@ export function squareAround(x: number, y: number, size = 0.2): [number, number]
     [frac(cx + h), frac(cy + h)],
     [frac(cx - h), frac(cy + h)],
   ]
+}
+
+/** How far a wall may bulge, against half its length: 1 is a half circle. */
+export const MAX_CURVE = 1
+
+/** A room's outline with its curved walls drawn as short straight ones. `ratio` is the picture's
+ *  shape (width over height): a curve is round in the home, not on a stretched picture. `from` says
+ *  which wall each point starts. */
+export function outline(room: Pick<PlanRoom, 'points' | 'curves'>, ratio = 1): { points: [number, number][]; from: number[] } {
+  const points: [number, number][] = []
+  const from: number[] = []
+  const r = ratio > 0 && Number.isFinite(ratio) ? ratio : 1
+  // Which way round the corners were drawn: a wall bulges out of the room either way.
+  const turn = room.points.reduce((a, [x, y], i) => {
+    const [nx, ny] = room.points[(i + 1) % room.points.length]!
+    return a + x * ny - nx * y
+  }, 0)
+  room.points.forEach((a, i) => {
+    points.push(a)
+    from.push(i)
+    const c = room.curves?.[i] ?? 0
+    if (Math.abs(c) < 0.01) return
+    const b = room.points[(i + 1) % room.points.length]!
+    const [ax, ay, bx, by] = [a[0] * r, a[1], b[0] * r, b[1]]
+    const half = Math.hypot(bx - ax, by - ay) / 2
+    if (!half) return
+    // The circle through both ends that stands off the straight line by `c` times half of it.
+    const h = Math.abs(c) * half
+    const R = (half * half + h * h) / (2 * h)
+    const sweep = 2 * Math.asin(Math.min(1, half / R))
+    const [ux, uy] = [(bx - ax) / (2 * half), (by - ay) / (2 * half)]
+    const out = (turn > 0 ? 1 : -1) * Math.sign(c)
+    const [nx, ny] = [uy * out, -ux * out]
+    const steps = Math.max(2, Math.ceil(sweep / 0.16))
+    for (let k = 1; k < steps; k++) {
+      const t = -sweep / 2 + (sweep * k) / steps
+      const along = R * Math.sin(t)
+      const off = R * Math.cos(t) - (R - h)
+      const [mx, my] = [(ax + bx) / 2 + ux * along + nx * off, (ay + by) / 2 + uy * along + ny * off]
+      points.push([mx / r, my])
+      from.push(i)
+    }
+  })
+  return { points, from }
 }
 
 /** A corner added halfway along the edge after corner `i`. */

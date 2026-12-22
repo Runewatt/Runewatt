@@ -101,7 +101,8 @@ than loosening that, the manifest has a format version of its own, alongside the
   styles, 1.5 `{config.<list>.<field>}` in `network.allow` (a field of each entry in a list of objects),
   1.6 `x-enum-labels` on a choice field of a list's entries, and up to 24 fields in each
   entry, 1.7 the `floorplan` card in templates and themes' card styles, 1.8 `setup.oauth`, and
-  1.9 the `device` and `power-flow` cards in templates and themes' card styles. A major
+  1.9 the `device` and `power-flow` cards in templates and themes' card styles, and a floor plan's 3D
+  view. A major
   bump would mean
   manifests older builds can't tell apart; none has happened.
 - Authors don't write it. `Package::required_format()` works out the oldest format that has

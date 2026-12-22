@@ -14,7 +14,21 @@ import { MAX_TITLE_MARK_LEN, METER_STYLES } from '@/themes/schema'
 import { isPlainText } from '@/themes/text'
 import { ART_KINDS, isArtKind } from '@/art/art'
 import { FLOW_OPTIONS, SPOT_KEYS } from '@/art/powerflow'
-import { IMAGE_KINDS, ITEM_SHOWS, MAX_ITEM_LABEL_LEN, MAX_PLAN_ITEMS, MAX_PLAN_ROOMS, MAX_ROOM_POINTS, ROOM_TINTS } from './floorplan'
+import {
+  IMAGE_KINDS,
+  ITEM_SHOWS,
+  MAX_CURVE,
+  MAX_FURNITURE,
+  MAX_ITEM_LABEL_LEN,
+  MAX_OPENINGS,
+  MAX_PLAN_ITEMS,
+  MAX_PLAN_ROOMS,
+  MAX_ROOM_POINTS,
+  PLAN_WIDTH_M,
+  ROOM_FLOORS,
+  ROOM_TINTS,
+} from './floorplan'
+import { problemsOf, type Group } from './plan3d/elements'
 
 export const MAX_SECTIONS = 20
 export const MAX_CARDS_PER_SECTION = 60
@@ -87,7 +101,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   slideshow: ['source', 'interval', 'order', 'fit', 'crossfade', 'caption', 'clock'],
   todo: [],
   people: [],
-  floorplan: ['asset', 'floor', 'image', 'items', 'rooms'],
+  floorplan: ['asset', 'floor', 'image', 'items', 'rooms', 'in_3d', 'width_m', 'openings', 'furniture'],
   device: ['art', 'asset', 'fit'],
   'power-flow': [...FLOW_OPTIONS],
 }
@@ -748,6 +762,26 @@ function checkOptions(v: V, path: string, o: Card) {
 function checkPlan(v: V, path: string, op: Record<string, unknown>) {
   const frac = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1
   const registryId = (x: unknown) => typeof x === 'string' && /^[a-z0-9_]{1,64}$/.test(x)
+  const one = (at: string, o: Record<string, unknown>, k: string, list: readonly string[]) => {
+    if (o[k] !== undefined && !list.includes(o[k] as string)) v.bad(`${at}.${k}`, 'vx.one_of', { list: list.join(', ') })
+  }
+  const within = (at: string, o: Record<string, unknown>, k: string, [min, max]: readonly [number, number]) => {
+    const n = o[k]
+    if (n !== undefined && !(typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max)) v.bad(`${at}.${k}`, 'vx.number_range', { min, max })
+  }
+  /** A door, window, piece of furniture or a device's body: its kind, style and settings. */
+  const element = (p: string, o: unknown, group: Group, spot: boolean) => {
+    if (!isObj(o)) return v.bad(p, 'vx.object')
+    if (spot) for (const k of ['x', 'y']) if (!frac(o[k])) v.bad(`${p}.${k}`, o[k] === undefined ? 'vx.required' : 'vx.number_range', { min: 0, max: 1 })
+    for (const e of problemsOf(group, o, spot ? ['x', 'y'] : [])) {
+      const at = `${p}.${e.key}`
+      if (e.why === 'unknown') v.bad(p, 'vx.unknown_key', { key: JSON.stringify(e.key) })
+      else if (e.why === 'required') v.bad(at, 'vx.required')
+      else if (e.why === 'color') v.bad(at, 'tz.hex', { example: '#1a2b3c' })
+      else if (e.why === 'of') v.bad(at, 'vx.one_of', { list: e.list.join(', ') })
+      else if (e.why === 'whole' || e.why === 'number') v.bad(at, e.why === 'whole' ? 'vx.whole' : 'vx.number_range', { min: e.min, max: e.max })
+    }
+  }
   if (op.asset !== undefined && !validAssetRef(op.asset)) v.bad(`${path}.asset`, 'tz.asset', { dir: 'assets/…' })
   if (op.floor !== undefined && !registryId(op.floor)) v.bad(`${path}.floor`, 'dz.floor', { example: 'ground_floor' })
   if (op.image !== undefined && !(IMAGE_KINDS as readonly unknown[]).includes(op.image)) v.bad(`${path}.image`, 'vx.one_of', { list: IMAGE_KINDS.join(', ') })
@@ -757,13 +791,14 @@ function checkPlan(v: V, path: string, op: Record<string, unknown>) {
       op.items.forEach((it, i) => {
         const p = `${path}.items[${i}]`
         if (!isObj(it)) return v.bad(p, 'vx.object')
-        for (const k of Object.keys(it)) if (!['entity', 'x', 'y', 'label', 'show', 'icon', 'tap_action', 'hold_action'].includes(k)) v.bad(p, 'vx.unknown_key', { key: JSON.stringify(k) })
+        for (const k of Object.keys(it)) if (!['entity', 'x', 'y', 'label', 'show', 'icon', 'body', 'tap_action', 'hold_action'].includes(k)) v.bad(p, 'vx.unknown_key', { key: JSON.stringify(k) })
         if (it.entity === undefined) v.bad(`${p}.entity`, 'vx.required')
         else if (!validEntityId(it.entity)) v.bad(`${p}.entity`, 'vx.entity', { example: 'light.kitchen' })
         for (const k of ['x', 'y']) if (!frac(it[k])) v.bad(`${p}.${k}`, it[k] === undefined ? 'vx.required' : 'vx.number_range', { min: 0, max: 1 })
         if (it.label !== undefined && !isPlainText(it.label, MAX_ITEM_LABEL_LEN)) v.bad(`${p}.label`, 'tz.plain_text', { max: MAX_ITEM_LABEL_LEN })
         if (it.show !== undefined && !(ITEM_SHOWS as readonly unknown[]).includes(it.show)) v.bad(`${p}.show`, 'vx.one_of', { list: ITEM_SHOWS.join(', ') })
         if (it.icon !== undefined && !validIconName(it.icon)) v.bad(`${p}.icon`, 'vx.icon')
+        if (it.body !== undefined) element(`${p}.body`, it.body, 'body', false)
         const entity = validEntityId(it.entity) ? it.entity : undefined
         for (const k of ['tap_action', 'hold_action'] as const) if (it[k] !== undefined) checkTap(v, `${p}.${k}`, it[k], { id: '', type: 'button', entity })
       })
@@ -774,15 +809,33 @@ function checkPlan(v: V, path: string, op: Record<string, unknown>) {
       op.rooms.forEach((r, i) => {
         const p = `${path}.rooms[${i}]`
         if (!isObj(r)) return v.bad(p, 'vx.object')
-        for (const k of Object.keys(r)) if (!['area', 'points', 'tint'].includes(k)) v.bad(p, 'vx.unknown_key', { key: JSON.stringify(k) })
+        for (const k of Object.keys(r)) if (!['area', 'points', 'curves', 'tint', 'material', 'open', 'wall_color', 'floor_color'].includes(k)) v.bad(p, 'vx.unknown_key', { key: JSON.stringify(k) })
         if (r.area === undefined) v.bad(`${p}.area`, 'vx.required')
         else if (!registryId(r.area)) v.bad(`${p}.area`, 'dz.area', { example: 'living_room' })
         const pts = r.points
         if (!Array.isArray(pts) || pts.length < 3 || pts.length > MAX_ROOM_POINTS) v.bad(`${p}.points`, 'dz.room_points', { min: 3, max: MAX_ROOM_POINTS })
         else pts.forEach((xy, j) => (Array.isArray(xy) && xy.length === 2 && frac(xy[0]) && frac(xy[1])) || v.bad(`${p}.points[${j}]`, 'dz.room_point'))
         if (r.tint !== undefined && !(ROOM_TINTS as readonly unknown[]).includes(r.tint)) v.bad(`${p}.tint`, 'vx.one_of', { list: ROOM_TINTS.join(', ') })
+        one(p, r, 'material', ROOM_FLOORS)
+        if (r.open !== undefined && typeof r.open !== 'boolean') v.bad(`${p}.open`, 'vx.bool')
+        for (const k of ['wall_color', 'floor_color']) if (r[k] !== undefined && !normalizeHex(r[k], false)) v.bad(`${p}.${k}`, 'tz.hex', { example: '#1a2b3c' })
+        if (r.curves !== undefined) {
+          if (!Array.isArray(r.curves) || r.curves.length > (Array.isArray(pts) ? pts.length : 0)) v.bad(`${p}.curves`, 'dz.room_curves')
+          else r.curves.forEach((c, j) => (typeof c === 'number' && Math.abs(c) <= MAX_CURVE) || v.bad(`${p}.curves[${j}]`, 'vx.number_range', { min: -MAX_CURVE, max: MAX_CURVE }))
+        }
       })
   }
+  // What the 3D view is made from: the plan's real width, its doors and windows, and its furniture.
+  if (op.in_3d !== undefined && typeof op.in_3d !== 'boolean') v.bad(`${path}.in_3d`, 'vx.bool')
+  within(path, op, 'width_m', PLAN_WIDTH_M)
+  const placed = (key: string, max: number, message: 'dz.plan_openings' | 'dz.plan_furniture', group: Group) => {
+    const list = op[key]
+    if (list === undefined) return
+    if (!Array.isArray(list) || list.length > max) return v.bad(`${path}.${key}`, message, { max })
+    list.forEach((o, i) => element(`${path}.${key}[${i}]`, o, group, true))
+  }
+  placed('openings', MAX_OPENINGS, 'dz.plan_openings', 'opening')
+  placed('furniture', MAX_FURNITURE, 'dz.plan_furniture', 'furniture')
 }
 
 /** The climate card's sensors; the mood card's options, labels and tiles. */

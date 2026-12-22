@@ -29,6 +29,7 @@ export const ON_FIRST_USE: RegExp[] = [
   /\/src\/icons\/(mdi|si|lucide)\.json\?raw$/,
   /\/src\/generated\/licenses\.json$/,
   /\/src\/components\/settings\/LocationPicker\.vue$/,
+  /\/src\/dashboards\/plan3d\/Plan3d\.vue$/,
 ]
 
 /** Fonts and pictures: a theme's, or a script's or language's, so most installs never draw them. */
