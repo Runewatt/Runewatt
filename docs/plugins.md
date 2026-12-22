@@ -944,6 +944,15 @@ plugin left with no devices is left out, an installed plugin's entry is kept who
 lists what it found), and devices without an address are left alone. The Network tab lists the
 same plugins for each host.
 
+**The network map.** The Network tab's Map view draws the last scan's hosts and joins them, by MAC
+address, with what plugins say. A device with a `mac` connection puts its host in the device's
+area, and devices registered `via` it that have no MAC address of their own are drawn behind it. A
+router plugin says what connects through what in its entities' attributes, as UniFi Network does:
+each switch, access point and router has an entity with `device_id`, `mac_address`, `site_id`,
+`model` and `ip_address`, and each client a tracker with `mac`, `uplink_device_id` (one of those
+`device_id`s) and `connection_type` (`WIRED` or `WIRELESS`). What nothing reports is drawn as not
+known.
+
 **Device pages and setup (v0.6.15).** A found device can carry `page`, its own web page: the
 `tasmota` probe's devices, devices announced over MQTT with an `ip`, and mDNS devices
 advertising `_http._tcp` (at its port) or `_shelly._tcp`. A Tasmota device found by the probe

@@ -11,6 +11,7 @@ export function newsDestination(n: NewThing): NewsDestination | undefined {
   if (plugin) return { path: `/plugins?plugin=${encodeURIComponent(plugin)}`, target: `feature-plugin-${plugin}` }
   const setting = Object.entries(NEW_SETTINGS).find(([, id]) => id === n.id)?.[0]
   if (setting) return { path: `${n.where}#setting-${setting}`, target: `setting-${setting}` }
+  if (n.id === 'network-map') return { path: '/plugins?network=map', target: 'network-panel' }
   if (['network-groups', 'network-device-icons', 'network-tab', 'network-consoles'].includes(n.id)) {
     return { path: '/plugins?network', target: 'network-panel' }
   }

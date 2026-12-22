@@ -20,6 +20,10 @@ export interface DeviceRegistryEntry {
   /** Ids of devices joined into this one; links and automations made with them still name it. */
   former_ids?: string[]
   labels?: string[]
+  /** `[type, value]`: `["mac", "aa:bb:cc:dd:ee:ff"]`. */
+  connections?: [string, string][]
+  /** The device this one is reached through: a bulb's bridge. */
+  via_device_id?: string | null
 }
 export const deviceName = (d: DeviceRegistryEntry) => d.name_by_user || d.name || d.model || d.id
 /** The device an id names now: its own, or the one a device with that id was joined into. */

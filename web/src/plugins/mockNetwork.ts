@@ -1,6 +1,7 @@
 // Demo mode's network: what a scan of a typical home finds, so the Network tab has something to
 // show and search. Addresses match the demo's found plugins (the Hue Bridge at .20, the NAS at .5).
 import type { Inspection, NetworkHost, NetworkView, OpenPort } from './types'
+import { noFacts, type NetworkFacts } from './networkMap'
 
 const HOSTS: NetworkHost[] = [
   {
@@ -11,6 +12,15 @@ const HOSTS: NetworkHost[] = [
   {
     address: '192.168.1.2', mac: 'dc:a6:32:5e:00:12', maker: 'Raspberry Pi', name: 'Runewatt', hostname: 'runewatt.local', kind: 'this',
     services: [{ via: 'mdns', type: '_home-assistant._tcp', name: 'Runewatt', port: 8123 }],
+  },
+  {
+    address: '192.168.1.3', mac: '74:ac:b9:12:34:03', maker: 'Ubiquiti', name: 'Office switch', model: 'USW Lite 8 PoE', kind: 'router', services: [],
+  },
+  {
+    address: '192.168.1.6', mac: '74:ac:b9:12:34:06', maker: 'Ubiquiti', name: 'Downstairs access point', model: 'U6 Pro', kind: 'router', services: [],
+  },
+  {
+    address: '192.168.1.7', mac: '74:ac:b9:12:34:07', maker: 'Ubiquiti', name: 'Upstairs access point', model: 'U6 Lite', kind: 'router', services: [],
   },
   {
     address: '192.168.1.5', mac: '00:11:32:aa:bb:05', maker: 'Synology', name: 'nas', hostname: 'nas.local', model: 'DS923+', kind: 'storage',
@@ -108,6 +118,18 @@ const HOSTS: NetworkHost[] = [
     address: '192.168.1.90', mac: '00:0c:43:28:90:0a', maker: 'Ralink', kind: 'unknown',
     services: [],
   },
+  {
+    address: '172.18.0.2', mac: '02:42:ac:12:00:02', private_mac: true, name: 'mosquitto', kind: 'unknown', network: { kind: 'container', evidence: 'interface', interface: 'br-home' }, services: [],
+  },
+  {
+    address: '172.18.0.3', mac: '02:42:ac:12:00:03', private_mac: true, name: 'jellyfin', kind: 'unknown', network: { kind: 'container', evidence: 'interface', interface: 'br-home' }, services: [],
+  },
+  {
+    address: '172.18.0.4', mac: '02:42:ac:12:00:04', private_mac: true, name: 'grafana', kind: 'unknown', network: { kind: 'container', evidence: 'interface', interface: 'br-home' }, services: [],
+  },
+  {
+    address: '172.18.0.5', mac: '02:42:ac:12:00:05', private_mac: true, name: 'paperless', kind: 'unknown', network: { kind: 'container', evidence: 'interface', interface: 'br-home' }, services: [],
+  },
 ]
 
 /** What looking closer at a host finds: a few open ports, by what kind of thing it is. */
@@ -132,4 +154,25 @@ export function mockNetwork(): NetworkView {
 export function mockInspect(address: string): Inspection | null {
   const h = HOSTS.find((x) => x.address === address)
   return h ? { host: { ...h }, ports: ports(h) } : null
+}
+
+/** What the demo's plugins know about those hosts: rooms, the lights behind the Hue Bridge, and
+ *  the access point or switch each one uses. */
+export function mockNetworkFacts(): NetworkFacts {
+  const facts = noFacts()
+  const mac = (address: string) => HOSTS.find((h) => h.address === `192.168.1.${address}`)!.mac!.replace(/:/g, '')
+  const rooms: Record<string, string[]> = {
+    'Living room': ['6', '20', '31', '32', '50', '51', '52'], Kitchen: ['33', '71', '73'], Office: ['2', '3', '5', '40', '80'], Hallway: ['60'], Upstairs: ['7'], Garage: ['72', '74'],
+  }
+  for (const [room, list] of Object.entries(rooms)) for (const a of list) facts.areas.set(mac(a), room)
+  const links: [string, boolean, string[]][] = [
+    ['1', true, ['3']],
+    ['3', true, ['2', '5', '6', '7', '20', '40', '50', '60']],
+    ['6', false, ['31', '32', '33', '51', '52', '71', '73', '81']],
+    ['7', false, ['72', '74', '80']],
+  ]
+  for (const [to, wired, list] of links) for (const a of list) facts.uplinks.set(mac(a), { to: mac(to), wired })
+  facts.children.set(mac('20'), ['Desk lamp', 'Hallway light', 'Kitchen lights', 'Living room lamp', 'Porch light', 'Reading light']
+    .map((name) => ({ id: name, name, art: 'lamp' })))
+  return facts
 }

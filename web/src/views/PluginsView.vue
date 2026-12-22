@@ -459,7 +459,7 @@ function saveChanges(changes: { grants: string[] | null; config: Record<string, 
       </div>
 
       <section v-if="tab === 'network'" id="panel-network" role="tabpanel" aria-labelledby="tab-network">
-        <NetworkPanel v-model:q="q" :opening="(id: string) => busy.is(`open:${id}`)" @review="reviewId" />
+        <NetworkPanel v-model:q="q" :map="route.query.network === 'map'" :opening="(id: string) => busy.is(`open:${id}`)" @review="reviewId" />
       </section>
 
       <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">

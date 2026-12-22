@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // Plugins › Network: every host the last network scan saw, what it is and what it offers,
 // findable by any of it. Scanning only listens and asks (runewatt/plugins/scan_network).
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import DeviceInspector from './DeviceInspector.vue'
+import NetworkMap from './NetworkMap.vue'
 import NetworkDeviceIcon from './NetworkDeviceIcon.vue'
 import { deviceIdentity } from '@/plugins/deviceIdentity'
 import { groupedNetwork, networkRows } from '@/plugins/networkGroups'
@@ -16,14 +17,24 @@ import { useNetwork } from '@/stores/network'
 import { KIND_ICON, consoleStatus, hostTitle, kindLabel, serviceLabels } from '@/plugins/network'
 import type { HostKind, NetworkHost } from '@/plugins/types'
 import { vBusy } from '@/composables/busy'
+import { loadJSON, saveJSON } from '@/utils/storage'
 
-/** `opening`: whether a plugin's review is being prepared, for its Add chip's spinner. */
-const props = defineProps<{ q: string; opening?: (pluginId: string) => boolean }>()
+/** `opening`: whether a plugin's review is being prepared, for its Add chip's spinner. `map`: a
+ *  link asked for the map. */
+const props = defineProps<{ q: string; opening?: (pluginId: string) => boolean; map?: boolean }>()
 const emit = defineEmits<{ review: [pluginId: string]; 'update:q': [query: string] }>()
 const network = useNetwork()
 const plugins = usePlugins()
 const only = ref<HostKind | null>(null)
 const inspecting = ref<NetworkHost | null>(null)
+const VIEW_KEY = 'runewatt.network_view'
+const view = ref<'list' | 'map'>(props.map || loadJSON<string>(VIEW_KEY, 'list') === 'map' ? 'map' : 'list')
+watch(() => props.map, (asked) => { if (asked) look('map') })
+function look(v: 'list' | 'map') {
+  view.value = v
+  saveJSON(VIEW_KEY, v)
+  if (v === 'map') markSeen('network-map')
+}
 function inspect(h: NetworkHost) {
   inspecting.value = h
   markSeen('device-inspector')
@@ -73,9 +84,15 @@ function about(h: NetworkHost) {
   <section id="network-panel" tabindex="-1" class="net" data-testid="network-panel" aria-labelledby="net-h">
     <div class="net-head">
       <h2 id="net-h"><Icon name="mdi:lan" :size="18" /> {{ t('net.h') }}<NewPip id="network-device-icons" /></h2>
+      <div class="net-acts">
+      <div v-if="hosts.length" class="seg" role="radiogroup" v-roving :aria-label="t('net.view')" data-testid="network-view">
+        <button type="button" role="radio" :aria-checked="view === 'list'" data-view="list" @click="look('list')"><Icon name="mdi:format-list-bulleted" :size="16" />{{ t('net.view_list') }}</button>
+        <button type="button" role="radio" :aria-checked="view === 'map'" data-view="map" @click="look('map')"><Icon name="mdi:sitemap" :size="16" />{{ t('net.view_map') }}<NewPip id="network-map" /></button>
+      </div>
       <button v-busy="network.scanning" class="btn btn-small btn-primary" type="button" data-testid="network-scan" @click="network.scan()">
         <Icon name="restart" :size="16" />{{ t('net.scan') }}
       </button>
+      </div>
     </div>
     <p class="net-hint">{{ t('net.hint') }}</p>
 
@@ -90,7 +107,8 @@ function about(h: NetworkHost) {
       </button>
     </div>
 
-    <div v-if="shown.length" data-testid="network-hosts" class="network-groups">
+    <NetworkMap v-if="view === 'map' && hosts.length" :hosts="hosts" :matching="shown" @inspect="inspect" />
+    <div v-else-if="shown.length" data-testid="network-hosts" class="network-groups">
       <section v-for="group in groups" :key="group.id" :aria-labelledby="`network-group-${group.id}`" :data-group="group.id">
       <h3 :id="`network-group-${group.id}`" class="group-title">{{ t(`net.group.${group.id}` as Key) }} <span>{{ group.hosts.length }}</span></h3>
       <ul class="hosts">
@@ -152,6 +170,11 @@ function about(h: NetworkHost) {
   margin: 0;
   font-size: var(--t-m);
 }
+.net-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-pill); border: var(--outline); background: var(--surface); }
+.seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: var(--radius-pill); font-size: var(--t-s); font-weight: var(--weight-strong); color: var(--ink-muted); }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-checked='true'] { background: var(--chosen); color: var(--chosen-ink); }
 .net-hint {
   margin: 4px 0 12px;
   color: var(--ink-muted);
