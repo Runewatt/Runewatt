@@ -210,9 +210,10 @@ describe('the energy page with rates and a forecast', () => {
 
     q<HTMLButtonElement>('[data-testid="energy-table-toggle"]')!.click()
     await until(() => !!q('[data-testid="energy-table"]'))
-    const heads = all('[data-testid="energy-table"] thead th').map((x) => x.textContent)
-    expect(heads).toContain('Forecast')
-    expect(heads).toContain('Cost')
+    const heads = () => all('[data-testid="energy-table"] thead th').map((x) => x.textContent)
+    expect(heads()).toContain('Forecast')
+    // The cost tile starts from the fixed price; the column waits for the server's hourly costs.
+    await until(() => heads().includes('Cost'))
   })
 
   it('edits the plan and saves it beside the meters', async () => {
