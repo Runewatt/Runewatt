@@ -28,6 +28,7 @@ pub const HOME_MODES: &[&str] = &["home", "away", "night", "guests", "vacation"]
 
 /// Something wrong (or worth a look) in an automation, at a JSON pointer into its document.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Problem {
     /// JSON pointer, e.g. `/actions/0/target/entity_id`.
     pub path: String,
@@ -37,6 +38,7 @@ pub struct Problem {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Severity {
     /// It can't run like this (saving it keeps it as a pending version; the live one keeps running).
     Error,

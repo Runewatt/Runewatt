@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
-import type { SceneDoc, SceneSaveResult, SceneSummary, SceneTarget, SceneValidateResult } from '@/scenes/types'
+import type { SceneCapture, SceneDoc, SceneSaveResult, SceneSummary, SceneTarget, SceneValidateResult } from '@/scenes/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 import { t } from '@/i18n'
@@ -97,7 +97,7 @@ export const useScenes = defineStore('scenes', () => {
   /** These entities as they are now, written as a scene's entities. */
   async function capture(ids: string[]): Promise<Record<string, SceneTarget> | null> {
     try {
-      return (await send<{ entities: Record<string, SceneTarget> }>({ type: 'runewatt/scenes/capture', entity_ids: ids })).entities
+      return (await send<SceneCapture>({ type: 'runewatt/scenes/capture', entity_ids: ids })).entities
     } catch (e) {
       toasts.push(message(e), 'error')
       return null

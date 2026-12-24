@@ -7,6 +7,7 @@
 //! it was. Expired entries are dropped when the server starts, whenever the trash is used, and
 //! once an hour; at most [`MAX_ITEMS`] are kept per kind, the oldest going first.
 
+use crate::automations::replies::TrashedItem;
 use crate::automations::{ApiError, Editor};
 use axum::http::StatusCode;
 use chrono::{DateTime, Duration, Utc};
@@ -185,8 +186,15 @@ pub fn purge_hourly<T: Send + Sync + 'static>(owner: Weak<T>, purge: fn(&T)) {
 }
 
 /// A trashed record as lists show it.
-pub fn summary<R>(id: &str, name: &str, t: &Trashed<R>) -> serde_json::Value {
-    serde_json::json!({"id": id, "name": name, "deleted": t.deleted, "expires": t.expires()})
+pub(crate) fn summary<R>(id: &str, name: &str, t: &Trashed<R>) -> TrashedItem {
+    TrashedItem {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        deleted: t.deleted.clone(),
+        expires: t.expires(),
+        enabled: None,
+        versions: None,
+    }
 }
 
 #[cfg(test)]

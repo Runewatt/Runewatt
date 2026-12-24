@@ -6,6 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# TypeScript types of what the engine reports, for the generator in runewatt-server's tests
+# (web_types.rs). Never on in a build that ships.
+ts = ["dep:ts-rs"]
+
 [dependencies]
 chrono = { version = "0.4.45", features = ["serde"] }
 chrono-tz = "0.10.4"
@@ -18,6 +23,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 tokio = { version = "1.54.1", features = ["sync", "rt", "macros", "time"] }
 tracing = "0.1.44"
+ts-rs = { version = "12.0.1", features = ["chrono-impl"], optional = true }
 ulid = "3.0.0"
 
 [dev-dependencies]

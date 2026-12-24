@@ -151,8 +151,14 @@ rewrites the files and fails once. Check them in. CI fails while they're out of 
 new one, add its name to the lists in `web_rules.rs`.
 
 The checks themselves are still written twice, and shared cases in
-`crates/runewatt-pkg/tests/fixtures` run on both sides (docs/dashboards.md). The shapes the server
-sends (`web/src/**/types.ts`) are written by hand.
+`crates/runewatt-pkg/tests/fixtures` run on both sides (docs/dashboards.md).
+
+What the server sends for automations, scripts and scenes is typed once too: the replies are Rust
+structs (`crates/runewatt-server/src/automations/replies.rs`, and the engine's own), and
+`cargo test -p runewatt-server web_types` writes `web/src/generated/automation-replies.ts` from
+them, the same way. After changing one, `npm run typecheck` in `web` says what no longer fits. To
+share another reply, make it a struct instead of a `json!` and add it to the list in
+`web_types.rs`. The other replies (`web/src/**/types.ts`) are still typed by hand.
 
 ### Continuous lists
 

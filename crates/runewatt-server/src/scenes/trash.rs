@@ -2,6 +2,7 @@
 //! for 30 days, and restoring puts it back as it was.
 
 use super::{Record, SceneSystem, check, not_found};
+use crate::automations::replies::{TrashedItem, reply};
 use crate::automations::{ApiError, ApiResult, Editor, OBJ, respond};
 use crate::trash::{Trash, summary};
 use axum::extract::Path;
@@ -53,14 +54,14 @@ impl SceneSystem {
     /// Recently deleted scenes this token could see, most recently deleted first.
     pub fn trash_list(&self, p: &Principal) -> Value {
         self.purge_trash();
-        let list: Vec<Value> = self
+        let list: Vec<TrashedItem> = self
             .trash
             .list()
             .iter()
             .filter(|(_, t)| self.visible(p, &t.record))
             .map(|(id, t)| summary(id, t.record.config.get("name").and_then(Value::as_str).unwrap_or_default(), t))
             .collect();
-        json!(list)
+        reply(list)
     }
 
     /// Put a deleted scene back. The token must hold everything it sets, as saving it would.

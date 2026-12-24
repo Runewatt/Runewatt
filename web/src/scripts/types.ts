@@ -1,6 +1,9 @@
-// The shapes `runewatt/scripts/*` sends back (see crates/runewatt-server/src/scripts.rs).
+// What `runewatt/scripts/*` takes and sends back. The replies are written from the server's own
+// types (`crates/runewatt-server/src/web_types.rs`); the documents are described here.
 
-import type { Block, Editor, Problem } from '@/automations/types'
+import type { Block } from '@/automations/types'
+
+export type { DocSaveResult as ScriptSaveResult, DocValidateResult as ScriptValidateResult, ScriptSummary } from '@/generated/automation-replies'
 
 /** One thing a script takes when it starts, as Home Assistant describes it. */
 export interface ScriptField {
@@ -24,28 +27,4 @@ export interface ScriptDoc {
   variables?: Record<string, unknown>
   sequence?: Block[] | Block
   [k: string]: unknown
-}
-
-export interface ScriptSummary {
-  id: string
-  entity_id: string
-  config: ScriptDoc
-  running: boolean
-  last_triggered: string | null
-  scopes: string[]
-  created: Editor
-  edited: Editor
-}
-
-export interface ScriptSaveResult {
-  id: string
-  saved: boolean
-  scopes: string[]
-  problems: Problem[]
-}
-
-export interface ScriptValidateResult {
-  valid: boolean
-  problems: Problem[]
-  scopes: string[] | null
 }

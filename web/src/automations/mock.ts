@@ -17,6 +17,7 @@ import type {
   SaveResult,
   Step,
   Trace,
+  TriggerInfo,
   TraceSummary,
   ValidateResult,
   Version,
@@ -215,6 +216,9 @@ function samples(): Stored[] {
   ]
 }
 
+/** What started a run nothing triggered. */
+const byHand = (description = 'Started by hand'): TriggerInfo => ({ index: null, id: null, kind: 'manual', description })
+
 export class AutomationsMock {
   private items: Stored[] = samples()
   /** Deleted ones, kept for Recently deleted (the server keeps them 30 days). */
@@ -275,7 +279,7 @@ export class AutomationsMock {
       case 'trigger': {
         const s = this.find(id)
         if (!s.live) throw new AutomationsError('invalid_format', 'It has no working version yet.')
-        const t = this.run(s.id, s.live, { kind: 'manual', description: 'Started by hand' }, false, true)
+        const t = this.run(s.id, s.live, byHand(), false, true)
         s.traces = [t, ...s.traces].slice(0, MAX_RUNS)
         s.last = t.started
         return { run_id: t.run_id }
@@ -322,7 +326,7 @@ export class AutomationsMock {
 
   /** Runs a script's sequence now (delays and waits aren't waited for in the demo). */
   runScript(id: string, doc: AutomationDoc, description: string): Trace {
-    return this.run(id, { ...doc, triggers: [], conditions: [], actions: blocks({ actions: doc.sequence as Block[] }, 'actions') }, { kind: 'manual', description }, false, true)
+    return this.run(id, { ...doc, triggers: [], conditions: [], actions: blocks({ actions: doc.sequence as Block[] }, 'actions') }, byHand(description), false, true)
   }
 
   /** Runs across automations by time, outcome and entity, like the server's (simpler matching). */
@@ -591,7 +595,7 @@ export class AutomationsMock {
 
   // ------------------------------------------------------------------ running (simplified)
 
-  private condition(c: Block, path: string, trigger: Record<string, unknown>, at: Date, steps: Step[], states: (e: string) => string | undefined): boolean {
+  private condition(c: Block, path: string, trigger: TriggerInfo, at: Date, steps: Step[], states: (e: string) => string | undefined): boolean {
     const k = conditionKind(c)
     let result = true
     let detail: Record<string, unknown> = { condition: k }
@@ -628,7 +632,7 @@ export class AutomationsMock {
     return result
   }
 
-  private actions(list: Block[], prefix: string, trigger: Record<string, unknown>, at: Date, dry: boolean, steps: Step[], states: (e: string) => string | undefined) {
+  private actions(list: Block[], prefix: string, trigger: TriggerInfo, at: Date, dry: boolean, steps: Step[], states: (e: string) => string | undefined) {
     list.forEach((a, i) => {
       const p = `${prefix}/${i}`
       const k = actionKind(a)
@@ -694,7 +698,7 @@ export class AutomationsMock {
   private run(
     id: string,
     doc: AutomationDoc,
-    trigger: Record<string, unknown> & { description: string; kind: string },
+    trigger: TriggerInfo,
     dry: boolean,
     skipConditions: boolean,
     at = new Date(),
@@ -726,11 +730,11 @@ export class AutomationsMock {
     const problems = this.problems(doc)
     if (problems.some((p) => p.severity === 'error')) throw new AutomationsError('invalid_format', `Fix its problems first: ${problems[0]!.message}`)
     const list = blocks(doc, 'triggers')
-    const idx = typeof t.index === 'number' ? t.index : -1
-    const b = list[idx]
-    const trigger = b
-      ? { kind: triggerKind(b), idx, id: b.id as string | undefined, description: describeTrigger(b, (e) => this.host.friendlyName(e)), entity_id: (t.entity_id as string) ?? ids(b.entity_id)[0], to: (t.to as string) ?? (b.to as string | undefined) }
-      : { kind: 'manual', description: 'Started by hand' }
+    const index = typeof t.index === 'number' ? t.index : -1
+    const b = list[index]
+    const trigger: TriggerInfo = b
+      ? { kind: triggerKind(b), index, id: String(b.id ?? index), description: describeTrigger(b, (e) => this.host.friendlyName(e)), entity_id: (t.entity_id as string) ?? ids(b.entity_id)[0], to: (t.to as string) ?? (b.to as string | undefined) }
+      : byHand()
     return { trace: this.run(String(doc.id ?? 'draft'), doc, trigger, true, t.skip_conditions === true), problems, scopes: this.scopes(doc) }
   }
 
@@ -744,12 +748,12 @@ export class AutomationsMock {
     if (problems.some((p) => p.severity === 'error')) throw new AutomationsError('invalid_format', `Fix its problems first: ${problems[0]!.message}`)
     const notes: string[] = []
     const entities = new Set<string>()
-    const fires: { at: number; trigger: Record<string, unknown> & { description: string; kind: string } }[] = []
+    const fires: { at: number; trigger: TriggerInfo }[] = []
     let changes = 0
-    blocks(doc, 'triggers').forEach((t, idx) => {
+    blocks(doc, 'triggers').forEach((t, index) => {
       const k = triggerKind(t)
       if (k !== 'state') {
-        notes.push(`Trigger ${idx + 1} (${k}) isn't replayed in the demo; the real server replays time, sun, template and numeric triggers too.`)
+        notes.push(`Trigger ${index + 1} (${k}) isn't replayed in the demo; the real server replays time, sun, template and numeric triggers too.`)
         return
       }
       for (const eid of ids(t.entity_id)) {
@@ -766,7 +770,7 @@ export class AutomationsMock {
           const forMs = typeof t.for === 'number' ? t.for * 1000 : 0
           const next = pts[i + 1]
           if (forMs && next && next.lu * 1000 - at < forMs) return
-          fires.push({ at: at + forMs, trigger: { kind: 'state', idx, id: t.id as string | undefined, entity_id: eid, from, to: p.s, description: describeTrigger(t, (x) => this.host.friendlyName(x)) } })
+          fires.push({ at: at + forMs, trigger: { kind: 'state', index, id: String(t.id ?? index), entity_id: eid, from, to: p.s, description: describeTrigger(t, (x) => this.host.friendlyName(x)) } })
         })
       }
     })

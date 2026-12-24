@@ -2,20 +2,12 @@
 // 30 days ("Recently deleted"), the toast after a delete offers Undo, and Duplicate makes an
 // editable copy under a new id. Shared by the three stores.
 import { ref } from 'vue'
-import type { Editor } from '@/automations/types'
+import type { TrashedItem } from '@/generated/automation-replies'
 import { slugify } from '@/automations/model'
 import { useToasts } from '@/stores/toasts'
 import { t } from '@/i18n'
 
-export interface TrashedItem {
-  id: string
-  name: string
-  deleted: Editor
-  /** When it's dropped for good. */
-  expires: string
-  /** Automations: whether it was on. */
-  enabled?: boolean
-}
+export type { TrashedItem }
 
 export type TrashKind = 'automations' | 'scripts' | 'scenes'
 

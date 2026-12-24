@@ -149,6 +149,7 @@ pub struct Sim {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Status {
     pub id: String,
     pub alias: String,

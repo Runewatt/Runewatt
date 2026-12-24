@@ -60,6 +60,7 @@ pub struct History {
 
 /// What a replay found.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ReplayReport"))]
 pub struct Report {
     pub start: DateTime<Utc>,
     pub end: DateTime<Utc>,

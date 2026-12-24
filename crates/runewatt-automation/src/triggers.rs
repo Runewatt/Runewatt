@@ -13,6 +13,7 @@ pub type Look<'a> = &'a dyn Fn(&str) -> Option<Arc<State>>;
 
 /// What started a run.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct TriggerInfo {
     /// Index into `triggers` (`None` when started by hand).
     pub index: Option<usize>,
@@ -22,12 +23,16 @@ pub struct TriggerInfo {
     pub kind: &'static str,
     pub description: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub entity_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub from: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub event_type: Option<String>,
     /// Context of the event that triggered, if any (the run's parent).
     #[serde(skip)]

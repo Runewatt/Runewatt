@@ -1,6 +1,7 @@
 //! Recently deleted automations ([`crate::trash`]): deleting keeps the record (versions,
 //! scopes, pending version) and its runs for 30 days, and restoring puts it back as it was.
 
+use super::replies::{TrashedItem, reply};
 use super::{ApiError, ApiResult, AutomationSystem, Editor, OBJ, Record, respond, scope_set};
 use crate::trash::{Trash, summary};
 use axum::extract::Path;
@@ -70,20 +71,21 @@ impl AutomationSystem {
     /// Recently deleted automations this token could see, most recently deleted first.
     pub fn trash_list(&self, p: &Principal) -> Value {
         self.purge_trash();
-        let list: Vec<Value> = self
+        let list: Vec<TrashedItem> = self
             .trash
             .list()
             .iter()
             .filter(|(_, t)| self.visible(p, &t.record))
             .map(|(id, t)| {
                 let alias = t.record.current_config().get("alias").and_then(Value::as_str).unwrap_or_default();
-                let mut v = summary(id, alias, t);
-                v["enabled"] = json!(t.record.shown_enabled());
-                v["versions"] = json!(t.record.versions.len());
-                v
+                TrashedItem {
+                    enabled: Some(t.record.shown_enabled()),
+                    versions: Some(t.record.versions.len()),
+                    ..summary(id, alias, t)
+                }
             })
             .collect();
-        json!(list)
+        reply(list)
     }
 
     /// Put a deleted automation back, on or off as it was. One that goes live needs a token

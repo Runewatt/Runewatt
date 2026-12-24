@@ -42,7 +42,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path as FsPath;
 use std::sync::{Arc, Weak};
 
+pub(crate) mod replies;
 mod trash;
+
+use replies::{
+    AutomationDetail, AutomationSummary, DiscardResult, DryRunResult, EnableResult, EntityUse, PendingVersion,
+    ReplayResult, RunSearch, SaveResult, TriggerResult, ValidateResult, reply,
+};
 
 const STORE_KEY: &str = "runewatt.automations";
 pub const MAX_AUTOMATIONS: usize = 500;
@@ -54,11 +60,13 @@ pub const MAX_SEARCH_DAYS: i64 = 31;
 
 /// Who saved something, and when.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Editor {
     pub user_id: String,
     pub user_name: String,
     pub token_id: String,
     pub token_name: String,
+    /// `web`, `rest`, `mcp`, `ws` …
     pub via: String,
     pub at: DateTime<Utc>,
 }
@@ -88,8 +96,11 @@ impl Editor {
     }
 }
 
+/// An earlier version, as saved.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Version {
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct Version {
+    #[cfg_attr(test, ts(type = "AutomationDoc"))]
     config: Value,
     edited: Editor,
 }
@@ -389,6 +400,11 @@ fn walk_strings<'a>(v: &'a Value, key: Option<&'a str>, f: &mut impl FnMut(Optio
     }
 }
 
+/// A document's string under `key`; one that isn't a string (a broken draft) is `default`.
+fn text(doc: &Value, key: &str, default: &str) -> String {
+    doc.get(key).and_then(Value::as_str).unwrap_or(default).to_owned()
+}
+
 pub(crate) fn scope_set(strings: &[String]) -> ScopeSet {
     ScopeSet::parse_all(strings).unwrap_or_default()
 }
@@ -620,40 +636,38 @@ impl AutomationSystem {
 
     // ------------------------------------------------------------ operations
 
-    /// What the live version names that no longer exists (null when nothing is missing).
-    fn missing(&self, id: &str, known: &runewatt_automation::Known) -> Value {
-        match self.engine.get(id).map(|a| runewatt_automation::missing(&self.runewatt, known, &a)) {
-            Some(m) if !m.is_empty() => json!(m),
-            _ => Value::Null,
-        }
+    /// What the live version names that no longer exists (`None` when nothing is missing).
+    fn missing(&self, id: &str, known: &runewatt_automation::Known) -> Option<runewatt_automation::Missing> {
+        let a = self.engine.get(id)?;
+        Some(runewatt_automation::missing(&self.runewatt, known, &a)).filter(|m| !m.is_empty())
     }
 
     pub fn list(&self, p: &Principal) -> Value {
         let known = runewatt_automation::Known::of(&self.runewatt);
         let recs = self.records.lock();
-        let list: Vec<Value> = recs
+        let list: Vec<AutomationSummary> = recs
             .iter()
             .filter(|(_, r)| self.visible(p, r))
             .map(|(id, r)| {
                 let st = self.engine.status(id);
                 let c = r.current_config();
-                json!({
-                    "id": id,
-                    "alias": c.get("alias").cloned().unwrap_or(json!("")),
-                    "description": c.get("description").cloned().unwrap_or(json!("")),
-                    "enabled": r.shown_enabled(),
-                    "proposed": r.proposed,
-                    "live": r.config.is_some(),
-                    "pending": r.pending.is_some(),
-                    "mode": c.get("mode").cloned().unwrap_or(json!("single")),
-                    "running": st.as_ref().map_or(0, |s| s.running),
-                    "last_triggered": st.and_then(|s| s.last_triggered),
-                    "edited": r.pending.as_ref().map_or(&r.edited, |x| &x.edited),
-                    "missing": self.missing(id, &known),
-                })
+                AutomationSummary {
+                    id: id.clone(),
+                    alias: text(c, "alias", ""),
+                    description: text(c, "description", ""),
+                    enabled: r.shown_enabled(),
+                    proposed: r.proposed,
+                    live: r.config.is_some(),
+                    pending: r.pending.is_some(),
+                    mode: text(c, "mode", "single"),
+                    running: st.as_ref().map_or(0, |s| s.running),
+                    last_triggered: st.and_then(|s| s.last_triggered),
+                    edited: r.pending.as_ref().map_or(&r.edited, |x| &x.edited).clone(),
+                    missing: self.missing(id, &known),
+                }
             })
             .collect();
-        json!(list)
+        reply(list)
     }
 
     fn record(&self, p: &Principal, id: &str) -> Result<Record, ApiError> {
@@ -661,30 +675,35 @@ impl AutomationSystem {
         recs.get(id).filter(|r| self.visible(p, r)).cloned().ok_or_else(|| ApiError::not_found(id))
     }
 
-    fn pending_json(&self, p: &Principal, x: &Pending) -> Value {
+    fn pending_view(&self, p: &Principal, x: &Pending) -> PendingVersion {
         if !self.pending_visible(p, x) {
             // Someone else's work in progress that names devices this token can't see.
-            return json!({"edited": x.edited, "visible": false});
+            return PendingVersion { config: None, edited: x.edited.clone(), visible: false, problems: None };
         }
         let problems = self.check(&x.config).map(|c| c.problems).unwrap_or_default();
-        json!({"config": x.config, "edited": x.edited, "visible": true, "problems": problems})
+        PendingVersion {
+            config: Some(x.config.clone()),
+            edited: x.edited.clone(),
+            visible: true,
+            problems: Some(problems),
+        }
     }
 
     pub fn get(&self, p: &Principal, id: &str) -> ApiResult {
         let r = self.record(p, id)?;
-        Ok(json!({
-            "id": id,
-            "config": r.config,
-            "live": r.config.is_some(),
-            "pending": r.pending.as_ref().map(|x| self.pending_json(p, x)),
-            "enabled": r.shown_enabled(),
-            "proposed": r.proposed,
-            "scopes": r.scopes,
-            "created": r.created,
-            "edited": r.edited,
-            "versions": r.versions.len(),
-            "status": self.engine.status(id),
-            "missing": self.missing(id, &runewatt_automation::Known::of(&self.runewatt)),
+        Ok(reply(AutomationDetail {
+            id: id.to_owned(),
+            live: r.config.is_some(),
+            pending: r.pending.as_ref().map(|x| self.pending_view(p, x)),
+            enabled: r.shown_enabled(),
+            config: r.config,
+            proposed: r.proposed,
+            scopes: r.scopes,
+            created: r.created,
+            edited: r.edited,
+            versions: r.versions.len(),
+            status: self.engine.status(id),
+            missing: self.missing(id, &runewatt_automation::Known::of(&self.runewatt)),
         }))
     }
 
@@ -697,11 +716,16 @@ impl AutomationSystem {
                     .filter(|s| p.scopes.covers_all(&ScopeSet::new(vec![(*s).clone()])).is_err())
                     .map(ToString::to_string)
                     .collect();
-                Ok(
-                    json!({"valid": true, "problems": problems, "scopes": scopes.to_strings(), "missing_scopes": missing}),
-                )
+                Ok(reply(ValidateResult {
+                    valid: true,
+                    problems,
+                    scopes: Some(scopes.to_strings()),
+                    missing_scopes: Some(missing),
+                }))
             }
-            Err(e) if !e.problems.is_empty() => Ok(json!({"valid": false, "problems": e.problems})),
+            Err(e) if !e.problems.is_empty() => {
+                Ok(reply(ValidateResult { valid: false, problems: e.problems, scopes: None, missing_scopes: None }))
+            }
             Err(e) => Err(e),
         }
     }
@@ -799,9 +823,16 @@ impl AutomationSystem {
             }
             (false, false) => "Kept as a pending version; it won't run until it's saved without errors.",
         };
-        Ok(json!({
-            "id": id, "saved": true, "live": went_live, "pending": !went_live, "message": message,
-            "enabled": rec.shown_enabled(), "proposed": rec.proposed, "scopes": rec.scopes, "problems": c.problems,
+        Ok(reply(SaveResult {
+            id: id.to_owned(),
+            saved: true,
+            live: went_live,
+            pending: !went_live,
+            message,
+            enabled: rec.shown_enabled(),
+            proposed: rec.proposed,
+            scopes: rec.scopes,
+            problems: c.problems,
         }))
     }
 
@@ -822,7 +853,7 @@ impl AutomationSystem {
         }
         self.persist(&next)?;
         *recs = next;
-        Ok(json!({"id": id, "discarded": true, "deleted": deleted}))
+        Ok(reply(DiscardResult { id: id.to_owned(), discarded: true, deleted }))
     }
 
     /// Turn on (approving a draft) or off.
@@ -864,7 +895,7 @@ impl AutomationSystem {
         *recs = next;
         drop(recs);
         self.engine.set_enabled(id, enabled);
-        Ok(json!({"id": id, "enabled": enabled}))
+        Ok(reply(EnableResult { id: id.to_owned(), enabled }))
     }
 
     pub fn trigger(&self, p: &Principal, id: &str, skip_conditions: bool) -> ApiResult {
@@ -879,7 +910,7 @@ impl AutomationSystem {
         }
         let parent = self.activity.context(p);
         match self.engine.trigger(id, skip_conditions, Some(parent)) {
-            Ok(run_id) => Ok(json!({"id": id, "run_id": run_id})),
+            Ok(run_id) => Ok(reply(TriggerResult { id: id.to_owned(), run_id })),
             Err(EngineError::NotFound) => Err(ApiError::conflict(format!("{id} has problems and can't run"))),
             Err(e) => Err(ApiError::conflict(e.to_string())),
         }
@@ -957,7 +988,7 @@ impl AutomationSystem {
         let reach = scopes.clone();
         let trace =
             self.engine.dry_run(&auto, trigger, &overrides, Arc::new(move |e: &str| reach.can_read_entity(e))).await;
-        Ok(json!({"trace": trace, "problems": problems, "scopes": scopes.to_strings()}))
+        Ok(reply(DryRunResult { trace, problems, scopes: scopes.to_strings() }))
     }
 
     /// What the automation would have done over recorded history (see `runewatt_automation::replay`).
@@ -1047,7 +1078,7 @@ impl AutomationSystem {
         if !rec.on_disk() {
             report.notes.push("History is kept in memory only (Settings, Server, History), so at most the last 48 hours can be replayed.".into());
         }
-        Ok(json!({"report": report, "entities": ids, "problems": problems, "scopes": scopes.to_strings()}))
+        Ok(reply(ReplayResult { report, entities: ids, problems, scopes: scopes.to_strings() }))
     }
 
     /// Runs newest first: up to `limit` (default 50) older than run `before`. Recent and
@@ -1133,7 +1164,7 @@ impl AutomationSystem {
         // The automations it may see, and for each whether it uses the entity (by id, in a
         // trigger, condition or target) and which entities its triggers watch.
         struct Seen {
-            alias: Value,
+            alias: String,
             enabled: bool,
             triggers: Value,
             uses: bool,
@@ -1155,7 +1186,7 @@ impl AutomationSystem {
                         .flat_map(|a| a.triggers.iter().flat_map(|t| validate::trigger_entities(&t.kind)))
                         .collect();
                     let s = Seen {
-                        alias: c.get("alias").cloned().unwrap_or(json!("")),
+                        alias: text(c, "alias", ""),
                         enabled: r.shown_enabled(),
                         triggers: c.get("triggers").cloned().unwrap_or(json!([])),
                         uses,
@@ -1222,17 +1253,22 @@ impl AutomationSystem {
         truncated |= runs.len() > limit;
         runs.truncate(limit);
 
-        let mut out = json!({
-            "start": start,
-            "end": end,
-            "runs": runs.iter().map(|(id, t)| {
-                let mut t = t.clone();
-                t["automation_id"] = json!(id);
-                t["alias"] = seen.get(id).map_or(json!(""), |s| s.alias.clone());
-                t
-            }).collect::<Vec<_>>(),
-            "truncated": truncated,
-        });
+        let mut out = RunSearch {
+            start,
+            end,
+            runs: runs
+                .iter()
+                .map(|(id, t)| {
+                    let mut t = t.clone();
+                    t["automation_id"] = json!(id);
+                    t["alias"] = json!(seen.get(id).map_or("", |s| s.alias.as_str()));
+                    t
+                })
+                .collect(),
+            truncated,
+            entity_id: None,
+            automations: None,
+        };
         if let Some(e) = &entity {
             // Every automation that uses it or ran with it, ran or not, so "it never fired"
             // shows up too, with how often what it watches changed meanwhile.
@@ -1251,32 +1287,29 @@ impl AutomationSystem {
             let changes: Option<HashMap<String, usize>> = self.recorder.get().map(|rec| {
                 rec.series(&watched, start, Some(end)).into_iter().map(|(id, h)| (id, h.points.len())).collect()
             });
-            out["entity_id"] = json!(e);
-            out["automations"] = json!(
+            out.entity_id = Some(e.clone());
+            out.automations = Some(
                 involved
                     .iter()
-                    .map(|(id, s)| {
-                        let mut a = json!({
-                            "id": id,
-                            "alias": s.alias,
-                            "enabled": s.enabled,
-                            "uses": s.uses,
-                            "runs": ran.get(id.as_str()).copied().unwrap_or(0),
-                            "triggers": s.triggers,
-                        });
-                        if let Some(ch) = &changes {
-                            let mut m = Map::new();
-                            for w in s.watches.iter().filter(|w| p.scopes.can_read_entity(w)) {
-                                m.insert(w.clone(), json!(ch.get(w).copied().unwrap_or(0)));
-                            }
-                            a["trigger_changes"] = Value::Object(m);
-                        }
-                        a
+                    .map(|(id, s)| EntityUse {
+                        id: (*id).clone(),
+                        alias: s.alias.clone(),
+                        enabled: s.enabled,
+                        uses: s.uses,
+                        runs: ran.get(id.as_str()).copied().unwrap_or(0),
+                        triggers: s.triggers.clone(),
+                        trigger_changes: changes.as_ref().map(|ch| {
+                            s.watches
+                                .iter()
+                                .filter(|w| p.scopes.can_read_entity(w))
+                                .map(|w| (w.clone(), ch.get(w).copied().unwrap_or(0)))
+                                .collect()
+                        }),
                     })
-                    .collect::<Vec<_>>()
+                    .collect(),
             );
         }
-        Ok(out)
+        Ok(reply(out))
     }
 
     pub fn versions(&self, p: &Principal, id: &str) -> ApiResult {

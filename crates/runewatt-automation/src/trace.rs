@@ -20,7 +20,9 @@ impl std::fmt::Debug for Sink {
     }
 }
 
+/// One thing a run did, or a condition it checked.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Step {
     /// JSON pointer into the automation, e.g. `/actions/2/choose/0/sequence/1`.
     pub path: String,
@@ -29,11 +31,14 @@ pub struct Step {
     pub kind: &'static str,
     /// For a condition: whether it passed.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub result: Option<bool>,
     /// What the step saw or did (states read, targets resolved, which branch ran, …).
     #[serde(skip_serializing_if = "Value::is_null")]
+    #[cfg_attr(feature = "ts", ts(optional, type = "Record<string, unknown>"))]
     pub detail: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub error: Option<String>,
 }
 
@@ -53,6 +58,7 @@ impl Step {
 /// How a run ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Outcome {
     Running,
     /// Every action ran (or a `stop` without error).
@@ -67,17 +73,21 @@ pub enum Outcome {
     Refused,
 }
 
+/// One run, step by step.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Trace {
     pub run_id: String,
     pub automation_id: String,
     pub started: DateTime<Utc>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub finished: Option<DateTime<Utc>>,
     pub outcome: Outcome,
     /// A dry run: nothing was called, fired or waited for.
     pub dry_run: bool,
     /// What started it: `{"kind": "state", "id": "0", "description": "…", "entity_id": …, "from": …, "to": …}`.
+    #[cfg_attr(feature = "ts", ts(as = "crate::triggers::TriggerInfo"))]
     pub trigger: Value,
     /// The context every change in this run carries (look it up in the activity log).
     pub context_id: String,
@@ -86,12 +96,29 @@ pub struct Trace {
     pub truncated: bool,
     /// Why it stopped early (a `stop` reason, the failed condition, the error).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub message: Option<String>,
     /// What `set_conversation_response` last set: the conversation agent's answer.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub conversation_response: Option<String>,
     #[serde(skip)]
     pub(crate) sink: Option<Sink>,
+}
+
+/// A run as lists show it: no steps, only how many there are.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct TraceSummary {
+    pub run_id: String,
+    pub started: DateTime<Utc>,
+    pub finished: Option<DateTime<Utc>>,
+    pub outcome: Outcome,
+    pub dry_run: bool,
+    #[cfg_attr(feature = "ts", ts(as = "crate::triggers::TriggerInfo"))]
+    pub trigger: Value,
+    pub message: Option<String>,
+    pub steps: usize,
 }
 
 impl Trace {
@@ -133,17 +160,17 @@ impl Trace {
         }
     }
 
-    /// The list view: no steps.
+    /// The list view ([`TraceSummary`]) as JSON, as it's also kept on disk.
     pub fn summary(&self) -> Value {
-        json!({
-            "run_id": self.run_id,
-            "started": self.started,
-            "finished": self.finished,
-            "outcome": self.outcome,
-            "dry_run": self.dry_run,
-            "trigger": self.trigger,
-            "message": self.message,
-            "steps": self.steps.len(),
+        json!(TraceSummary {
+            run_id: self.run_id.clone(),
+            started: self.started,
+            finished: self.finished,
+            outcome: self.outcome,
+            dry_run: self.dry_run,
+            trigger: self.trigger.clone(),
+            message: self.message.clone(),
+            steps: self.steps.len(),
         })
     }
 }

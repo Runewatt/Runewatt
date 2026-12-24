@@ -5,13 +5,16 @@ import type {
   AutomationDetail,
   AutomationDoc,
   AutomationSummary,
+  DiscardResult,
   DryRunResult,
+  EnableResult,
   HomeMode,
   ReplayResult,
   RunSearch,
   SaveResult,
   Trace,
   TraceSummary,
+  TriggerResult,
   ValidateResult,
   Version,
 } from '@/automations/types'
@@ -138,10 +141,10 @@ export const useAutomations = defineStore('automations', () => {
       return null
     }
   }
-  const discardPending = (id: string) => act<{ deleted: boolean }>({ type: 'runewatt/automations/discard_pending', automation_id: id }, t('aus.discarded'))
+  const discardPending = (id: string) => act<DiscardResult>({ type: 'runewatt/automations/discard_pending', automation_id: id }, t('aus.discarded'))
   const setEnabled = (id: string, enabled: boolean, done?: string) =>
-    act<{ enabled: boolean }>({ type: 'runewatt/automations/enable', automation_id: id, enabled }, done ?? (enabled ? t('aue.turned_on') : t('aus.turned_off')))
-  const trigger = (id: string) => act<{ run_id: string }>({ type: 'runewatt/automations/trigger', automation_id: id }, t('aus.started'))
+    act<EnableResult>({ type: 'runewatt/automations/enable', automation_id: id, enabled }, done ?? (enabled ? t('aue.turned_on') : t('aus.turned_off')))
+  const trigger = (id: string) => act<TriggerResult>({ type: 'runewatt/automations/trigger', automation_id: id }, t('aus.started'))
 
   /** Runs newest first; `before` (a run id) pages back. */
   const traces = (id: string, before?: string, limit = TRACE_PAGE) =>

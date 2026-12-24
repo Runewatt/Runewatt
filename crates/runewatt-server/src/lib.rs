@@ -61,6 +61,8 @@ mod temporal;
 pub mod trash;
 pub mod user_data;
 mod vacuum_rooms;
+#[cfg(test)]
+mod web_types;
 pub mod webhooks;
 pub mod wyoming;
 pub mod zigbee;

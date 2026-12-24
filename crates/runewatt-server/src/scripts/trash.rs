@@ -2,6 +2,7 @@
 //! runs with for 30 days, and restoring puts it back as it was.
 
 use super::{Record, ScriptSystem, not_found};
+use crate::automations::replies::{TrashedItem, reply};
 use crate::automations::{ApiError, ApiResult, Editor, OBJ, respond};
 use crate::trash::{Trash, summary};
 use axum::extract::Path;
@@ -59,14 +60,14 @@ impl ScriptSystem {
     /// Recently deleted scripts this token could see, most recently deleted first.
     pub fn trash_list(&self, p: &Principal) -> Value {
         self.purge_trash();
-        let list: Vec<Value> = self
+        let list: Vec<TrashedItem> = self
             .trash
             .list()
             .iter()
             .filter(|(_, t)| readable(p, &t.record))
             .map(|(id, t)| summary(id, t.record.config.get("alias").and_then(Value::as_str).unwrap_or_default(), t))
             .collect();
-        json!(list)
+        reply(list)
     }
 
     /// Put a deleted script back. The token must hold everything it does, as saving it would.

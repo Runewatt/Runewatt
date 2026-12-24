@@ -75,7 +75,9 @@ def main():
             if id in seen:
                 continue
             seen.add(id)
-            todo += [d["pkg"] for d in nodes[id]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+            # ts-rs is only on in tests (runewatt-automation's `ts` feature); it never ships.
+            todo += [d["pkg"] for d in nodes[id]["deps"]
+                     if d["name"] != "ts_rs" and any(k["kind"] is None for k in d["dep_kinds"])]
         for p in sorted(meta["packages"], key=lambda p: (p["name"], p["version"])):
             if p["id"] not in seen or p["source"] is None:
                 continue

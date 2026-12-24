@@ -15,6 +15,7 @@
 //! set the house the way that scene does, and nothing more. `scene.apply` and `scene.create`
 //! are checked against the entities they'd change (`runewatt_api::rest::check_service_call`).
 
+use crate::automations::replies::{DocSaveResult, DocValidateResult, SceneCapture, SceneSummary, reply};
 use crate::automations::{ApiError, ApiResult, Editor, OBJ, body_json, derive_scopes, respond};
 use crate::entity_services::EntityServiceRouter;
 use axum::body::Bytes;
@@ -490,34 +491,34 @@ impl SceneSystem {
         rec.config["entities"].as_object().is_none_or(|m| m.keys().all(|e| p.scopes.can_read_entity(e)))
     }
 
-    fn view(&self, id: &str, rec: &Record) -> Value {
-        json!({
-            "id": id,
-            "entity_id": format!("scene.{id}"),
-            "config": rec.config,
-            "last_activated": self.last.lock().get(id),
-            "scopes": rec.scopes,
-            "created": rec.created,
-            "edited": rec.edited,
-        })
+    fn view(&self, id: &str, rec: &Record) -> SceneSummary {
+        SceneSummary {
+            id: id.to_owned(),
+            entity_id: format!("scene.{id}"),
+            config: rec.config.clone(),
+            last_activated: self.last.lock().get(id).cloned(),
+            scopes: rec.scopes.clone(),
+            created: rec.created.clone(),
+            edited: rec.edited.clone(),
+        }
     }
 
     pub fn list(&self, p: &Principal) -> Value {
         let recs = self.records.lock().clone();
-        Value::Array(recs.iter().filter(|(_, r)| self.visible(p, r)).map(|(id, r)| self.view(id, r)).collect())
+        reply(recs.iter().filter(|(_, r)| self.visible(p, r)).map(|(id, r)| self.view(id, r)).collect::<Vec<_>>())
     }
 
     pub fn get(&self, p: &Principal, id: &str) -> ApiResult {
         let rec = self.records.lock().get(id).cloned().filter(|r| self.visible(p, r)).ok_or_else(|| not_found(id))?;
-        Ok(self.view(id, &rec))
+        Ok(reply(self.view(id, &rec)))
     }
 
     pub fn validate(&self, doc: &Value) -> ApiResult {
         let c = self.checked(doc)?;
-        Ok(json!({
-            "valid": c.ready.is_some(),
-            "problems": c.problems,
-            "scopes": c.ready.map(|(_, _, s)| s),
+        Ok(reply(DocValidateResult {
+            valid: c.ready.is_some(),
+            problems: c.problems,
+            scopes: c.ready.map(|(_, _, s)| s),
         }))
     }
 
@@ -585,7 +586,7 @@ impl SceneSystem {
         }
         self.put_up(id, scene);
         self.runewatt.add_component("scene");
-        Ok(json!({"id": id, "saved": true, "scopes": rec.scopes, "problems": c.problems}))
+        Ok(reply(DocSaveResult { id: id.to_owned(), saved: true, scopes: rec.scopes, problems: c.problems }))
     }
 
     /// These entities as they are now, written as a scene's `entities` (for "use the current
@@ -603,7 +604,7 @@ impl SceneSystem {
                 out.insert(e.clone(), reproduce::capture(e, &s.state, &s.attributes));
             }
         }
-        Ok(json!({"entities": out}))
+        Ok(reply(SceneCapture { entities: Value::Object(out) }))
     }
 
     fn register_services(self: &Arc<Self>) {

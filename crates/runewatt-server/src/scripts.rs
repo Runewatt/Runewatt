@@ -9,6 +9,7 @@
 //! automation scopes (`automations:read`, `automations:write`); running one takes permission
 //! to call its service.
 
+use crate::automations::replies::{DocSaveResult, DocValidateResult, ScriptSummary, reply};
 use crate::automations::{ApiError, ApiResult, Editor, OBJ, body_json, derive_scopes, has_errors, respond, scope_set};
 use axum::body::Bytes;
 use axum::extract::Path;
@@ -385,36 +386,37 @@ impl ScriptSystem {
         self.engine.get(id).is_none_or(|a| requirements(&a).entities.iter().all(|e| p.scopes.can_read_entity(e)))
     }
 
-    fn view(&self, id: &str, rec: &Record) -> Value {
+    fn view(&self, id: &str, rec: &Record) -> ScriptSummary {
         let state = self.runewatt.states.get_str(&format!("script.{id}"));
-        json!({
-            "id": id,
-            "entity_id": format!("script.{id}"),
-            "config": rec.config,
-            "running": self.engine.is_running(id),
-            "last_triggered": state.as_ref().and_then(|s| s.attributes.get("last_triggered").cloned()),
-            "scopes": rec.scopes,
-            "created": rec.created,
-            "edited": rec.edited,
-        })
+        let last = state.as_ref().and_then(|s| s.attributes.get("last_triggered")).and_then(Value::as_str);
+        ScriptSummary {
+            id: id.to_owned(),
+            entity_id: format!("script.{id}"),
+            config: rec.config.clone(),
+            running: self.engine.is_running(id),
+            last_triggered: last.map(str::to_owned),
+            scopes: rec.scopes.clone(),
+            created: rec.created.clone(),
+            edited: rec.edited.clone(),
+        }
     }
 
     pub fn list(&self, p: &Principal) -> Value {
         let recs = self.records.lock().clone();
-        Value::Array(recs.iter().filter(|(id, _)| self.visible(p, id)).map(|(id, r)| self.view(id, r)).collect())
+        reply(recs.iter().filter(|(id, _)| self.visible(p, id)).map(|(id, r)| self.view(id, r)).collect::<Vec<_>>())
     }
 
     pub fn get(&self, p: &Principal, id: &str) -> ApiResult {
         let rec = self.records.lock().get(id).cloned().filter(|_| self.visible(p, id)).ok_or_else(|| not_found(id))?;
-        Ok(self.view(id, &rec))
+        Ok(reply(self.view(id, &rec)))
     }
 
     pub fn validate(&self, doc: &Value) -> ApiResult {
         let c = self.check(doc)?;
-        Ok(json!({
-            "valid": c.ready.is_some(),
-            "problems": c.problems,
-            "scopes": c.ready.map(|(_, s)| s.to_strings()),
+        Ok(reply(DocValidateResult {
+            valid: c.ready.is_some(),
+            problems: c.problems,
+            scopes: c.ready.map(|(_, s)| s.to_strings()),
         }))
     }
 
@@ -481,7 +483,7 @@ impl ScriptSystem {
         drop(recs);
         self.uninstall(id);
         self.install(id, &rec);
-        Ok(json!({"id": id, "saved": true, "scopes": rec.scopes, "problems": c.problems}))
+        Ok(reply(DocSaveResult { id: id.to_owned(), saved: true, scopes: rec.scopes, problems: c.problems }))
     }
 
     pub fn traces(&self, p: &Principal, id: &str) -> ApiResult {
