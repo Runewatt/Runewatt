@@ -28,12 +28,9 @@
 
 import type { CornerShape, DotShape, MeterStyle, PillShape } from '@/themes/schema'
 import type { PackFace } from '@/themes/packFonts'
+import * as rules from '@/generated/dashboards'
 
-export const CARD_TYPES = [
-  'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
-  'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'calendar', 'coming-up', 'code', 'plugin',
-  'climate', 'mood', 'slideshow', 'todo', 'people', 'floorplan', 'device', 'power-flow',
-] as const
+export const CARD_TYPES = rules.CARD_TYPES
 export type CardType = (typeof CARD_TYPES)[number]
 
 export interface Shadow {
@@ -378,8 +375,8 @@ export interface Dashboard {
   generated?: boolean
 }
 
-/** What the house summary headline says, in its order (dashboard_home.rs SUMMARY_PARTS). */
-export const SUMMARY_PARTS = ['lights', 'temperature', 'openings', 'locks', 'scenes'] as const
+/** What the house summary headline says, in its order (dashboard_home.rs). */
+export const SUMMARY_PARTS = rules.SUMMARY_PARTS
 export type SummaryPart = (typeof SUMMARY_PARTS)[number]
 export interface HouseSummary {
   hidden?: boolean

@@ -16,7 +16,7 @@ pub const MAX_GRANTS: usize = 32;
 /// Rows a card is tall when it doesn't say.
 pub const DEFAULT_HEIGHT: u64 = 2;
 
-const KEYS: &[&str] = &["id", "name", "source", "reads", "calls", "height"];
+pub(crate) const KEYS: &[&str] = &["id", "name", "source", "reads", "calls", "height"];
 
 /// Domains whose services act beyond the entity they name: they run other things (automations,
 /// scripts, scenes, a button's automations, a spoken command) or send something out of the home
@@ -56,10 +56,10 @@ pub fn acts_beyond_target(service: &str) -> bool {
     INDIRECT_SERVICES.contains(&service) || service.split_once('.').is_some_and(|(d, _)| INDIRECT_DOMAINS.contains(&d))
 }
 
-/// A card's id: 1–40 lowercase letters, digits, `-` or `_`, starting with a letter or digit.
 /// Most bytes of the `config` a dashboard hands a code card, as JSON.
 pub const MAX_CONFIG: usize = 4096;
 
+/// A card's id: 1–40 lowercase letters, digits, `-` or `_`, starting with a letter or digit.
 pub fn valid_id(s: &str) -> bool {
     let b = s.as_bytes();
     (1..=40).contains(&b.len())

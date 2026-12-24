@@ -51,6 +51,8 @@ pub mod theme_pack;
 pub mod theme_text;
 mod util;
 pub mod wasm_shape;
+#[cfg(test)]
+mod web_rules;
 
 pub use capability::{Capability, CapabilityRequest, Risk, is_core_event};
 pub use consent::{ConsentDiff, ConsentProfile, SignerChange};

@@ -1,47 +1,51 @@
 // Theme definition + validation. Themes are plain JSON so users can share and import them.
-// See docs/ui.md for the schema reference.
+// See docs/ui.md for the schema reference. The lists and limits are the server's own
+// (src/generated, written from the Rust constants).
 
 import { num, t as tr } from '@/i18n'
 import { isPlainText } from './text'
+import * as rules from '@/generated/themes'
 
-export const TOKEN_KEYS = [
-  'bg', // page background
-  'surface', // resting card surface
-  'surface-2', // raised / hovered surface, inputs
-  'surface-3', // pressed / selected surface, tracks
-  'ink', // primary text
-  'ink-muted', // secondary text
-  'line', // hairlines and outlines
-  'accent', // interactive accent (links, focus, primary buttons)
-  'accent-ink', // text drawn on top of accent
-  'on', // "this is on/active" color for switches, toggles, badges
-  'warn',
-  'danger',
-  'glow', // fallback bulb color for lights without color info
-] as const
+/**
+ * The palette every theme gives:
+ * - bg: page background
+ * - surface: resting card surface
+ * - surface-2: raised / hovered surface, inputs
+ * - surface-3: pressed / selected surface, tracks
+ * - ink: primary text
+ * - ink-muted: secondary text
+ * - line: hairlines and outlines
+ * - accent: interactive accent (links, focus, primary buttons)
+ * - accent-ink: text drawn on top of accent
+ * - on: "this is on/active" color for switches, toggles, badges
+ * - warn
+ * - danger
+ * - glow: fallback bulb color for lights without color info
+ */
+export const TOKEN_KEYS = rules.PALETTE_KEYS
 
 export type TokenKey = (typeof TOKEN_KEYS)[number]
 
 /**
  * Optional tokens added in v0.3. Themes that omit them get values derived from the core tokens
  * (see `resolveTokens`), so every theme written for v0.1/v0.2 keeps validating and rendering.
+ *
+ * - selection: selected controls and navigation
+ * - selection-ink: text and checkmarks on selection fills
+ * - link: readable inline links, independent of button accents
+ * - notice: first steps and new-feature indicators
+ * - notice-ink: text on notice badges
+ * - focus: keyboard focus ring
+ * - shadow: color of elevation shadows (usually a deep tint of bg)
+ * - state-light: a light that is on (fallback when the bulb reports no color)
+ * - state-heat: heating, warm temperatures
+ * - state-cool: cooling, cold temperatures, humidity
+ * - state-open: doors, windows, covers and locks that are open or unlocked
+ * - state-locked: locked, closed and secured
+ * - state-alarm: alarms, smoke, leaks, triggered security
+ * - state-motion: motion and occupancy detected
  */
-export const EXTRA_TOKEN_KEYS = [
-  'selection', // selected controls and navigation
-  'selection-ink', // text and checkmarks on selection fills
-  'link', // readable inline links, independent of button accents
-  'notice', // first steps and new-feature indicators
-  'notice-ink', // text on notice badges
-  'focus', // keyboard focus ring
-  'shadow', // color of elevation shadows (usually a deep tint of bg)
-  'state-light', // a light that is on (fallback when the bulb reports no color)
-  'state-heat', // heating, warm temperatures
-  'state-cool', // cooling, cold temperatures, humidity
-  'state-open', // doors, windows, covers and locks that are open or unlocked
-  'state-locked', // locked, closed and secured
-  'state-alarm', // alarms, smoke, leaks, triggered security
-  'state-motion', // motion and occupancy detected
-] as const
+export const EXTRA_TOKEN_KEYS = rules.EXTRA_TOKEN_KEYS
 
 export type ExtraTokenKey = (typeof EXTRA_TOKEN_KEYS)[number]
 
@@ -49,19 +53,19 @@ export type ExtraTokenKey = (typeof EXTRA_TOKEN_KEYS)[number]
  * Optional colors for form controls and gauges, so a theme can draw them in its own colors rather
  * than the generic ones. Each defaults to a palette token (`resolveTokens`), so themes that leave
  * them out look as they did.
+ *
+ * - control-on: the fill of a switch that is on, a ticked box, a chosen radio, a slider's filled part (default: on)
+ * - control-on-ink: the knob and tick drawn on control-on (default: readable on it)
+ * - control-off: the track of a switch that is off, an empty box, a slider's empty part (default: surface-3)
+ * - control-knob: a switch's knob while off, a slider's thumb (default: ink)
+ * - control-edge: the outline of tracks, boxes and radios (default: ink over line)
+ * - gauge-track: the unlit part of gauges, meters and progress bars (default: surface-3)
+ * - gauge-fill: a gauge's lit part and progress bars, unless a band or severity colors it (default: accent)
+ * - gauge-needle: a dial's needle, pointer and knob (default: ink)
+ * - gauge-tick: a dial's numbered major marks (default: ink-muted)
+ * - scrollbar: the scrollbar thumb (default: ink-muted over line)
  */
-export const CONTROL_TOKEN_KEYS = [
-  'control-on', // the fill of a switch that is on, a ticked box, a chosen radio, a slider's filled part (default: on)
-  'control-on-ink', // the knob and tick drawn on control-on (default: readable on it)
-  'control-off', // the track of a switch that is off, an empty box, a slider's empty part (default: surface-3)
-  'control-knob', // a switch's knob while off, a slider's thumb (default: ink)
-  'control-edge', // the outline of tracks, boxes and radios (default: ink over line)
-  'gauge-track', // the unlit part of gauges, meters and progress bars (default: surface-3)
-  'gauge-fill', // a gauge's lit part and progress bars, unless a band or severity colors it (default: accent)
-  'gauge-needle', // a dial's needle, pointer and knob (default: ink)
-  'gauge-tick', // a dial's numbered major marks (default: ink-muted)
-  'scrollbar', // the scrollbar thumb (default: ink-muted over line)
-] as const
+export const CONTROL_TOKEN_KEYS = rules.CONTROL_TOKEN_KEYS
 export type ControlTokenKey = (typeof CONTROL_TOKEN_KEYS)[number]
 export type AnyTokenKey = TokenKey | ExtraTokenKey | ControlTokenKey
 
@@ -70,14 +74,14 @@ export type AnyTokenKey = TokenKey | ExtraTokenKey | ControlTokenKey
  * `control-on-ink`), or as a tint of it with the knob, tick and outline in `control-on` itself,
  * like a lit tube on a dark panel.
  */
-export const CONTROL_FILLS = ['solid', 'tint'] as const
+export const CONTROL_FILLS = rules.CONTROL_FILLS
 export type ControlFill = (typeof CONTROL_FILLS)[number]
 
 /** The ends of gauge arcs, meter bars, progress bars and slider tracks (`controls.caps`). */
-export const CAP_STYLES = ['round', 'square'] as const
+export const CAP_STYLES = rules.CAP_STYLES
 export type CapStyle = (typeof CAP_STYLES)[number]
 /** The widest outline `controls.edge` may give tracks, boxes and radios, in px. */
-export const MAX_CONTROL_EDGE = 3
+export const MAX_CONTROL_EDGE = rules.MAX_CONTROL_EDGE
 
 /**
  * Typefaces a theme can name. The later ones are self-hosted faces for period styles: `deco` (a
@@ -87,11 +91,7 @@ export const MAX_CONTROL_EDGE = 3
  * `grotesk` (a tight neo-grotesk sans), `script` (a sign-painter script, for headings) and
  * `humanist` (a warm face with a pen's contrast).
  */
-export const FONT_CHOICES = [
-  'bricolage', 'hyperlegible', 'system', 'serif', 'mono', 'rounded', 'comic',
-  'deco', 'slab', 'pixel', 'typewriter', 'condensed', 'geometric', 'oldstyle', 'wide',
-  'grotesk', 'script', 'humanist',
-] as const
+export const FONT_CHOICES = rules.FONT_CHOICES
 export type FontChoice = (typeof FONT_CHOICES)[number]
 
 /**
@@ -101,7 +101,7 @@ export type FontChoice = (typeof FONT_CHOICES)[number]
  * `font.mono` are the fallback where the face isn't loaded: a theme exported without its pack, or
  * before the face arrives.
  */
-export const FACE_SLOTS = ['display', 'body', 'numbers', 'mono'] as const
+export const FACE_SLOTS = rules.FACE_SLOTS
 export type FaceSlot = (typeof FACE_SLOTS)[number]
 
 /** A font family name that's safe in CSS (`valid_family` in runewatt-pkg). */
@@ -130,10 +130,7 @@ export function isFamilyName(v: unknown): v is string {
  *   brightest of the colors; the colors are the night tint, the brightest the sky may get, and
  *   the land. Without WebGPU it's a gradient for the hour and the weather.
  */
-export const BACKDROP_PATTERNS = [
-  'mesh', 'stars', 'grid', 'dots', 'stripes', 'checker', 'sunset',
-  'grain', 'halftone', 'shapes', 'terrazzo', 'sunburst', 'waves', 'columns', 'cells', 'bands', 'skyscape',
-] as const
+export const BACKDROP_PATTERNS = rules.BACKDROP_PATTERNS
 export type BackdropPattern = (typeof BACKDROP_PATTERNS)[number]
 
 /**
@@ -141,7 +138,7 @@ export type BackdropPattern = (typeof BACKDROP_PATTERNS)[number]
  * rule, a dashed (stitched) line, a groove cut into the page, or a heavy rule across the top
  * (`rule`, like a section head in a printed grid).
  */
-export const BORDER_STYLES = ['line', 'bevel', 'brutal', 'double', 'dashed', 'engraved', 'rule'] as const
+export const BORDER_STYLES = rules.BORDER_STYLES
 export type BorderStyle = (typeof BORDER_STYLES)[number]
 
 /**
@@ -154,14 +151,14 @@ export type BorderStyle = (typeof BORDER_STYLES)[number]
  * and `dots` say otherwise.
  */
 /** `staggered` is a chamfer whose cut corners alternate from one card to the next (styles/tiles.css). */
-export const CORNER_SHAPES = ['round', 'bevel', 'notch', 'scoop', 'squircle', 'leaf', 'chamfer', 'staggered'] as const
+export const CORNER_SHAPES = rules.CORNER_SHAPES
 export type CornerShape = (typeof CORNER_SHAPES)[number]
 
 /**
  * Pills (buttons, chips, badges, tabs, search fields, switch and slider tracks): fully round, or
  * with the theme's small radius and corner shape (`corners`), like keys on a panel.
  */
-export const PILL_SHAPES = ['round', 'corners'] as const
+export const PILL_SHAPES = rules.PILL_SHAPES
 export type PillShape = (typeof PILL_SHAPES)[number]
 
 /**
@@ -169,49 +166,49 @@ export type PillShape = (typeof PILL_SHAPES)[number]
  * square with the theme's small radius and corner shape (`square`). Spinners, map pins and color
  * pickers stay round.
  */
-export const DOT_SHAPES = ['round', 'square'] as const
+export const DOT_SHAPES = rules.DOT_SHAPES
 export type DotShape = (typeof DOT_SHAPES)[number]
 
 /**
  * How cards cast shadows, scaled by `elevation`: soft and blurred, a hard offset print (`hard`),
  * a long diagonal shadow, pressed into the page, or a glossy top sheen with a soft drop.
  */
-export const SHADOW_STYLES = ['soft', 'hard', 'long', 'pressed', 'gloss'] as const
+export const SHADOW_STYLES = rules.SHADOW_STYLES
 export type ShadowStyle = (typeof SHADOW_STYLES)[number]
 
 /** The keyboard focus ring's line: solid, a double line, dashed or dotted. */
-export const FOCUS_RINGS = ['solid', 'double', 'dashed', 'dotted'] as const
+export const FOCUS_RINGS = rules.FOCUS_RINGS
 export type FocusRing = (typeof FOCUS_RINGS)[number]
 
 /**
  * What fills selected tabs, chips and segmented choices: the ink color (with the page color on
  * it), or the theme's `selection` color with `selection-ink`.
  */
-export const SELECTED_FILLS = ['ink', 'selection'] as const
+export const SELECTED_FILLS = rules.SELECTED_FILLS
 export type SelectedFill = (typeof SELECTED_FILLS)[number]
 
 /**
  * How lit controls show a light that is on: filled with `state-light`, or a soft tint of it with
  * the light color, deepened until it reads, as text.
  */
-export const LIT_STYLES = ['fill', 'tint'] as const
+export const LIT_STYLES = rules.LIT_STYLES
 export type LitStyle = (typeof LIT_STYLES)[number]
 
 /**
  * The color card edges are drawn in (`border`, including the top `rule`): the hairline color, or
  * one of the theme's accent, glow, on or selection colors for lit, neon edges.
  */
-export const EDGE_COLORS = ['line', 'accent', 'glow', 'on', 'selection'] as const
+export const EDGE_COLORS = rules.EDGE_COLORS
 export type EdgeColor = (typeof EDGE_COLORS)[number]
 
 /** The most edge colors `effects.edges` may list for cards to take in turn (at least 2). */
-export const MAX_EDGE_CYCLE = 4
+export const MAX_EDGE_CYCLE = rules.MAX_EDGE_CYCLE
 
 /**
  * How a thermostat draws its scale (`widgets.gauge`): a smooth arc with a round knob, or a ruled
  * dial with tick marks, numbered majors, a pointer for the reading and a notch for the target.
  */
-export const GAUGE_STYLES = ['arc', 'ticks'] as const
+export const GAUGE_STYLES = rules.GAUGE_STYLES
 export type GaugeStyle = (typeof GAUGE_STYLES)[number]
 
 /**
@@ -220,26 +217,26 @@ export type GaugeStyle = (typeof GAUGE_STYLES)[number]
  * `line` and lettered like captions (`labels`), or keys in one pill-shaped track with the selected
  * key raised as a `surface` pill.
  */
-export const KEY_STYLES = ['separate', 'bank', 'rounded'] as const
+export const KEY_STYLES = rules.KEY_STYLES
 export type KeyStyle = (typeof KEY_STYLES)[number]
 
 /** Sliders (`widgets.slider`): a round knob on a smooth track, or a flat bar on a stepped track. */
-export const SLIDER_STYLES = ['round', 'bar'] as const
+export const SLIDER_STYLES = rules.SLIDER_STYLES
 export type SliderStyle = (typeof SLIDER_STYLES)[number]
 
 /** Tile history charts (`widgets.chart`): a smooth line, steps, or bars. */
-export const CHART_STYLES = ['line', 'steps', 'bars'] as const
+export const CHART_STYLES = rules.CHART_STYLES
 export type ChartStyle = (typeof CHART_STYLES)[number]
 
 /** A tag on tile titles (`widgets.tag`): none, or a short code made from the entity ("L-07"). */
-export const TILE_TAGS = ['none', 'code'] as const
+export const TILE_TAGS = rules.TILE_TAGS
 export type TileTag = (typeof TILE_TAGS)[number]
 
 /**
  * How a dashboard's button-row cards draw their actions unless a card picks (`widgets.actions`):
  * small chips in a row, or big tiles with an icon, a title and a subtitle in a grid.
  */
-export const ACTION_STYLES = ['chips', 'tiles'] as const
+export const ACTION_STYLES = rules.ACTION_STYLES
 export type ActionStyle = (typeof ACTION_STYLES)[number]
 
 /**
@@ -247,25 +244,25 @@ export type ActionStyle = (typeof ACTION_STYLES)[number]
  * ruled arc of square ticks lit up to the value, a row of LED segments under a readout, or a flat
  * square-ended bar under a readout. A card's own `style` option wins over the theme's.
  */
-export const METER_STYLES = ['arc', 'ticks', 'segments', 'bar'] as const
+export const METER_STYLES = rules.METER_STYLES
 export type MeterStyle = (typeof METER_STYLES)[number]
 
 /**
  * How a hero picture card frames its artwork (`widgets.picture`): plain, or a HUD with a fine
  * grid in the accent, a veil of the page color toward the glow, a vignette and corner brackets.
  */
-export const PICTURE_FRAMES = ['plain', 'hud'] as const
+export const PICTURE_FRAMES = rules.PICTURE_FRAMES
 export type PictureFrame = (typeof PICTURE_FRAMES)[number]
 
 /** Palette tokens a theme may color a dashboard headline's marked span with (`text.mark`). */
-export const MARK_TOKENS = ['accent', 'on', 'warn', 'danger', 'glow'] as const
+export const MARK_TOKENS = rules.MARK_TOKENS
 export type MarkToken = (typeof MARK_TOKENS)[number]
 /** Theme text lengths in characters (`text`, a dashboard's `title_mark`; theme_text.rs). */
-export const MAX_BRAND_LEN = 24
-export const MAX_SUBTITLE_LEN = 80
-export const MAX_TITLE_MARK_LEN = 60
+export const MAX_BRAND_LEN = rules.MAX_BRAND_LEN
+export const MAX_SUBTITLE_LEN = rules.MAX_SUBTITLE_LEN
+export const MAX_TITLE_MARK_LEN = rules.MAX_TITLE_MARK_LEN
 /** The marked span is headline-sized: the large-text floor, on the page. */
-export const MIN_MARK_CONTRAST = 3
+export const MIN_MARK_CONTRAST = rules.MIN_MARK_CONTRAST
 
 /** The `widgets` settings and their choices; the first choice is the default. */
 export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['slider', SLIDER_STYLES], ['chart', CHART_STYLES], ['tag', TILE_TAGS], ['actions', ACTION_STYLES], ['meter', METER_STYLES], ['picture', PICTURE_FRAMES]] as const
@@ -274,56 +271,56 @@ export const WIDGET_CHOICES = [['gauge', GAUGE_STYLES], ['keys', KEY_STYLES], ['
 export const WEIGHT_RANGES = [['body', 300, 500], ['label', 400, 700], ['strong', 500, 800]] as const
 
 /** Heading lettercase: as written, all capitals, or small capitals. */
-export const HEADING_CASES = ['normal', 'upper', 'small-caps'] as const
+export const HEADING_CASES = rules.HEADING_CASES
 export type HeadingCase = (typeof HEADING_CASES)[number]
 
 /** Where an area's photo goes on its card: behind the text, a band at the top, or nowhere. */
-export const PHOTO_LAYOUTS = ['cover', 'top', 'hidden'] as const
+export const PHOTO_LAYOUTS = rules.PHOTO_LAYOUTS
 export type PhotoLayout = (typeof PHOTO_LAYOUTS)[number]
 
 /** How a top band is framed: edge to edge, inset with rounded corners, or an arch. */
-export const PHOTO_FRAMES = ['flush', 'inset', 'arch'] as const
+export const PHOTO_FRAMES = rules.PHOTO_FRAMES
 export type PhotoFrame = (typeof PHOTO_FRAMES)[number]
 
 /** What darkens a cover photo under the text: black, or the theme's accent. */
-export const PHOTO_OVERLAYS = ['shade', 'tint'] as const
+export const PHOTO_OVERLAYS = rules.PHOTO_OVERLAYS
 export type PhotoOverlay = (typeof PHOTO_OVERLAYS)[number]
 
 /** What a top band shows for an area without a photo: nothing, or the area's icon on a tint or on the theme's texture. */
-export const PHOTO_FALLBACKS = ['none', 'tint', 'texture'] as const
+export const PHOTO_FALLBACKS = rules.PHOTO_FALLBACKS
 export type PhotoFallback = (typeof PHOTO_FALLBACKS)[number]
 
 /**
  * Where a top band's card shows the area's temperature: on the line under the name, or as a badge
  * on the band (the line then counts the area's devices).
  */
-export const PHOTO_READINGS = ['line', 'badge'] as const
+export const PHOTO_READINGS = rules.PHOTO_READINGS
 export type PhotoReading = (typeof PHOTO_READINGS)[number]
 
 /** The shade over a cover photo when the theme gives none, and the least it may be. */
-export const DEFAULT_PHOTO_SHADE = 0.62
-export const MIN_PHOTO_SHADE = 0.55
+export const DEFAULT_PHOTO_SHADE = rules.DEFAULT_PHOTO_SHADE
+export const MIN_PHOTO_SHADE = rules.MIN_PHOTO_SHADE
 /**
  * How a pack image lies behind the page: tiled at `size` px (a texture), or covering the window
  * as artwork, centered and fixed.
  */
-export const TEXTURE_FITS = ['tile', 'cover'] as const
+export const TEXTURE_FITS = rules.TEXTURE_FITS
 export type TextureFit = (typeof TEXTURE_FITS)[number]
 /** The most of `bg` a texture's veil lays over it (1 would hide it). */
-export const MAX_TEXTURE_VEIL = 0.95
+export const MAX_TEXTURE_VEIL = rules.MAX_TEXTURE_VEIL
 /** Muted nav text: the nav ink this much over the nav background. */
-export const NAV_MUTED = 0.74
+export const NAV_MUTED = rules.NAV_MUTED
 /** The selected nav item: the nav ink this much over the nav background. */
-export const NAV_SELECTION = 0.14
+export const NAV_SELECTION = rules.NAV_SELECTION
 /**
  * How the navigation rail and phone menu are framed: `none` (a plain column in the nav colors)
  * or `elbow` (flat color blocks on the page, the rail joined by a rounded corner to a bar across
  * the top of the page, like a sci-fi console). Kept in step with the server.
  */
-export const NAV_FRAMES = ['none', 'elbow'] as const
+export const NAV_FRAMES = rules.NAV_FRAMES
 export type NavFrame = (typeof NAV_FRAMES)[number]
 /** The most colors `nav.blocks` may list. */
-export const MAX_NAV_BLOCKS = 6
+export const MAX_NAV_BLOCKS = rules.MAX_NAV_BLOCKS
 
 export interface Theme {
   id: string

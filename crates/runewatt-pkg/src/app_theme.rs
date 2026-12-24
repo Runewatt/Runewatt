@@ -26,7 +26,7 @@
 //!   artwork covering the window, under an optional veil of `bg`; the pack checks its size and
 //!   that ink stays readable over it (`crate::theme_pack`).
 //!
-//! `tests::lists_match_the_web_schema` keeps the lists in step with the UI.
+//! The UI's copy of the lists and limits is written from the constants here (`web_rules.rs`).
 
 use crate::dashboard_theme::{Checked, PALETTE_KEYS, V, contrast, valid_asset_ref, valid_theme_id};
 use serde_json::{Map, Value};
@@ -980,75 +980,6 @@ mod tests {
         assert!(validate_app_theme(&t).is_ok());
         t["backdrop"] = json!({"pattern": "grid", "colors": ["#000000", "#e9e2d0"]});
         assert!(validate_app_theme(&t).is_ok(), "grid lines are marks, not fields");
-    }
-
-    /// The UI's lists (`web/src/themes/schema.ts`) and these must agree, or a pack theme the UI
-    /// can draw would be refused here (or the reverse).
-    #[test]
-    fn lists_match_the_web_schema() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/src/themes/schema.ts");
-        let src = std::fs::read_to_string(&path).unwrap();
-        let list = |name: &str| -> Vec<String> {
-            let start = src.find(&format!("export const {name} = [")).unwrap_or_else(|| panic!("{name} not found"));
-            let body = &src[start..];
-            let body = &body[body.find('[').unwrap() + 1..body.find("] as const").unwrap()];
-            body.lines()
-                .map(|l| l.split("//").next().unwrap_or(""))
-                .flat_map(|l| l.split(','))
-                .map(|s| s.trim().trim_matches('\'').to_owned())
-                .filter(|s| !s.is_empty())
-                .collect()
-        };
-        let own = |l: &[&str]| l.iter().map(ToString::to_string).collect::<Vec<_>>();
-        assert_eq!(list("TOKEN_KEYS"), own(PALETTE_KEYS));
-        assert_eq!(list("EXTRA_TOKEN_KEYS"), own(EXTRA_TOKEN_KEYS));
-        assert_eq!(list("CONTROL_TOKEN_KEYS"), own(CONTROL_TOKEN_KEYS));
-        assert_eq!(list("CONTROL_FILLS"), own(CONTROL_FILLS));
-        assert_eq!(list("CAP_STYLES"), own(CAP_STYLES));
-        assert_eq!(list("FONT_CHOICES"), own(FONT_CHOICES));
-        assert_eq!(list("BACKDROP_PATTERNS"), own(BACKDROP_PATTERNS));
-        assert_eq!(list("BORDER_STYLES"), own(BORDER_STYLES));
-        assert_eq!(list("CORNER_SHAPES"), own(CORNER_SHAPES));
-        assert_eq!(list("PILL_SHAPES"), own(PILL_SHAPES));
-        assert_eq!(list("DOT_SHAPES"), own(DOT_SHAPES));
-        assert_eq!(list("FACE_SLOTS"), own(crate::pack_fonts::FACE_SLOTS));
-        assert_eq!(list("SHADOW_STYLES"), own(SHADOW_STYLES));
-        assert_eq!(list("FOCUS_RINGS"), own(FOCUS_RINGS));
-        assert_eq!(list("HEADING_CASES"), own(HEADING_CASES));
-        assert_eq!(list("SELECTED_FILLS"), own(SELECTED_FILLS));
-        assert_eq!(list("LIT_STYLES"), own(LIT_STYLES));
-        assert_eq!(list("EDGE_COLORS"), own(EDGE_COLORS));
-        assert_eq!(list("PHOTO_READINGS"), own(PHOTO_READINGS));
-        assert_eq!(list("PHOTO_LAYOUTS"), own(PHOTO_LAYOUTS));
-        assert_eq!(list("PHOTO_FRAMES"), own(PHOTO_FRAMES));
-        assert_eq!(list("PHOTO_OVERLAYS"), own(PHOTO_OVERLAYS));
-        assert_eq!(list("PHOTO_FALLBACKS"), own(PHOTO_FALLBACKS));
-        assert_eq!(list("NAV_FRAMES"), own(NAV_FRAMES));
-        assert_eq!(list("GAUGE_STYLES"), own(GAUGE_STYLES));
-        assert_eq!(list("KEY_STYLES"), own(KEY_STYLES));
-        assert_eq!(list("SLIDER_STYLES"), own(SLIDER_STYLES));
-        assert_eq!(list("CHART_STYLES"), own(CHART_STYLES));
-        assert_eq!(list("TILE_TAGS"), own(TILE_TAGS));
-        assert_eq!(list("ACTION_STYLES"), own(ACTION_STYLES));
-        assert_eq!(list("TEXTURE_FITS"), own(TEXTURE_FITS));
-        assert_eq!(list("MARK_TOKENS"), own(crate::theme_text::MARK_TOKENS));
-        let number = |name: &str| -> f64 {
-            let start = src.find(&format!("export const {name} = ")).unwrap_or_else(|| panic!("{name} not found"));
-            let rest = &src[start + name.len() + 16..];
-            rest[..rest.find('\n').unwrap()].trim().parse().unwrap()
-        };
-        assert_eq!(number("DEFAULT_PHOTO_SHADE"), DEFAULT_PHOTO_SHADE);
-        assert_eq!(number("MIN_PHOTO_SHADE"), MIN_PHOTO_SHADE);
-        assert_eq!(number("NAV_MUTED"), NAV_MUTED);
-        assert_eq!(number("NAV_SELECTION"), NAV_SELECTION);
-        assert_eq!(number("MAX_NAV_BLOCKS"), MAX_NAV_BLOCKS as f64);
-        assert_eq!(number("MAX_EDGE_CYCLE"), MAX_EDGE_CYCLE as f64);
-        assert_eq!(number("MAX_CONTROL_EDGE"), MAX_CONTROL_EDGE);
-        assert_eq!(number("MAX_TEXTURE_VEIL"), MAX_TEXTURE_VEIL);
-        assert_eq!(number("MAX_BRAND_LEN"), crate::theme_text::MAX_BRAND_LEN as f64);
-        assert_eq!(number("MAX_SUBTITLE_LEN"), crate::theme_text::MAX_SUBTITLE_LEN as f64);
-        assert_eq!(number("MAX_TITLE_MARK_LEN"), crate::theme_text::MAX_TITLE_MARK_LEN as f64);
-        assert_eq!(number("MIN_MARK_CONTRAST"), crate::theme_text::MIN_MARK_CONTRAST);
     }
 
     /// Every app theme shipped in the official packs passes.

@@ -140,6 +140,20 @@ in the web app also adds it to What's new (`web/src/news.ts`, docs/ui.md#whats-n
   process, not Runewatt's counters. Set `GATE_DUR=60` for the reviewer's full durations.
   Results are in [`docs/reviews/v0.2-review.md`](reviews/v0.2-review.md) ("Fixed after gate").
 
+### Rules the server and the web app share
+
+The server and the web app both check dashboards, themes and code cards: the app as you edit, the
+server on every save. The limits and lists they check with (the most cards, the card types, each
+card's option keys, the services that need a confirmation) are Rust constants in
+`crates/runewatt-pkg`. `src/web_rules.rs` writes them to `web/src/generated/*.ts`, and the app uses
+those. To change one, change the constant and run `cargo test -p runewatt-pkg web_rules`: it
+rewrites the files and fails once. Check them in. CI fails while they're out of date. To share a
+new one, add its name to the lists in `web_rules.rs`.
+
+The checks themselves are still written twice, and shared cases in
+`crates/runewatt-pkg/tests/fixtures` run on both sides (docs/dashboards.md). The shapes the server
+sends (`web/src/**/types.ts`) are written by hand.
+
 ### Continuous lists
 
 Use infinite scrolling for long lists, never page numbers or manual “Load more” controls.

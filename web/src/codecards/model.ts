@@ -4,12 +4,13 @@
 import { isSensitiveService } from '@/dashboards/model'
 import { t } from '@/i18n'
 import type { Checked } from '@/dashboards/theme'
+import * as rules from '@/generated/code-cards'
 
-export const MAX_SOURCE = 64 * 1024
-export const MAX_GRANTS = 32
-export const DEFAULT_HEIGHT = 2
+export const MAX_SOURCE = rules.MAX_SOURCE
+export const MAX_GRANTS = rules.MAX_GRANTS
+export const DEFAULT_HEIGHT = rules.DEFAULT_HEIGHT
 /** Most bytes of the `config` a dashboard hands a code card, as JSON. */
-export const MAX_CONFIG = 4096
+export const MAX_CONFIG = rules.MAX_CONFIG
 
 export interface CodeCard {
   id: string
@@ -23,21 +24,12 @@ export interface CodeCard {
   height: number
 }
 
-const KEYS = ['id', 'name', 'source', 'reads', 'calls', 'height']
+const KEYS: readonly string[] = rules.KEYS
 
-/** Domains whose services act beyond the entity they name (runewatt-pkg's `INDIRECT_DOMAINS`). */
-export const INDIRECT_DOMAINS = ['automation', 'script', 'scene', 'input_button', 'notify', 'tts', 'conversation', 'assist_satellite', 'mqtt', 'rest_command', 'shell_command', 'downloader', 'python_script', 'pyscript', 'webhook']
+/** Domains whose services act beyond the entity they name. */
+export const INDIRECT_DOMAINS: readonly string[] = rules.INDIRECT_DOMAINS
 /** Single services that do the same. */
-export const INDIRECT_SERVICES = [
-  'media_player.play_media',
-  'media_player.join',
-  'remote.send_command',
-  'remote.learn_command',
-  'calendar.create_event',
-  'todo.add_item',
-  'todo.update_item',
-  'update.install',
-]
+export const INDIRECT_SERVICES: readonly string[] = rules.INDIRECT_SERVICES
 export const actsBeyondTarget = (s: string) => INDIRECT_SERVICES.includes(s) || INDIRECT_DOMAINS.includes(s.split('.')[0]!)
 
 export const validId = (s: string) => /^[a-z0-9][a-z0-9_-]{0,39}$/.test(s)

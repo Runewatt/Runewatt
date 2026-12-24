@@ -1,26 +1,27 @@
-// The floor plan card's pure parts: its limits (the Rust validator, runewatt-pkg
-// dashboard_floorplan.rs, has the same), where things go on the picture, how a device looks on
+// The floor plan card's pure parts: its limits (written from the server's,
+// dashboard_floorplan.rs), where things go on the picture, how a device looks on
 // it and how a room is tinted. Positions are fractions of the picture (0 to 1 from its left and
 // top edge), so a plan scales to any card size.
 import type { HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
 import { brightnessPct, domainOf, iconFor, isActive, lightColor } from '@/utils/entity'
 import type { Card, PlanItem, PlanRoom } from './types'
+import * as rules from '@/generated/dashboards'
 
-export const MAX_PLAN_ITEMS = 48
-export const MAX_PLAN_ROOMS = 16
-export const MAX_ROOM_POINTS = 24
-export const MAX_ITEM_LABEL_LEN = 40
-export const ITEM_SHOWS = ['icon', 'name', 'state'] as const
-export const ROOM_TINTS = ['lights', 'motion', 'temperature', 'none'] as const
-export const IMAGE_KINDS = ['photo', 'drawing'] as const
+export const MAX_PLAN_ITEMS = rules.MAX_PLAN_ITEMS
+export const MAX_PLAN_ROOMS = rules.MAX_PLAN_ROOMS
+export const MAX_ROOM_POINTS = rules.MAX_ROOM_POINTS
+export const MAX_ITEM_LABEL_LEN = rules.MAX_ITEM_LABEL_LEN
+export const ITEM_SHOWS = rules.ITEM_SHOWS
+export const ROOM_TINTS = rules.ROOM_TINTS
+export const IMAGE_KINDS = rules.IMAGE_KINDS
 /** How wide the whole plan is in the real home, in meters: the limits, and what's drawn until it's set. */
-export const PLAN_WIDTH_M = [3, 100] as const
+export const PLAN_WIDTH_M = rules.PLAN_WIDTH_M
 export const DEFAULT_WIDTH_M = 12
 /** Doors, windows and furniture on one plan (what kinds there are: plan3d/elements.json). */
-export const MAX_OPENINGS = 48
-export const MAX_FURNITURE = 96
-export const ROOM_FLOORS = ['wood', 'tile', 'carpet', 'stone', 'grass'] as const
+export const MAX_OPENINGS = rules.MAX_OPENINGS
+export const MAX_FURNITURE = rules.MAX_FURNITURE
+export const ROOM_FLOORS = rules.ROOM_FLOORS
 /** How far the arrow keys move a device or a corner: a step, and a big step with Shift. */
 export const NUDGE = 0.01
 export const BIG_NUDGE = 0.05
@@ -83,7 +84,7 @@ export function squareAround(x: number, y: number, size = 0.2): [number, number]
 }
 
 /** How far a wall may bulge, against half its length: 1 is a half circle. */
-export const MAX_CURVE = 1
+export const MAX_CURVE = rules.MAX_CURVE
 
 /** A room's outline with its curved walls drawn as short straight ones. `ratio` is the picture's
  *  shape (width over height): a curve is round in the home, not on a stretched picture. `from` says

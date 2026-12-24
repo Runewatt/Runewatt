@@ -4,8 +4,9 @@
 import type { HassEntities, HassEntity } from '@/ha/types'
 import { domainOf, entityName, stateLabel } from '@/utils/entity'
 import { locale, t, type Key } from '@/i18n'
+import { LIST_DOMAINS } from '@/generated/dashboards'
 
-export const MAP_DOMAINS = ['person', 'device_tracker', 'zone']
+export const MAP_DOMAINS: string[] = [...LIST_DOMAINS.map]
 
 /** Farther than this from home, someone is shown at the edge with how far, not to scale. */
 export const FAR_M = 25_000

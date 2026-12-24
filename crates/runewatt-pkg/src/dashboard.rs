@@ -6,8 +6,9 @@
 //! disarm, open a garage, ...) must be marked `confirm`, and the confirmation is always drawn
 //! in the app theme, never the dashboard's.
 //!
-//! The UI has a mirror of these rules (`web/src/dashboards/model.ts`); the server validates
-//! every save, import and template with this module.
+//! The UI has a mirror of these checks (`web/src/dashboards/model.ts`); the server validates
+//! every save, import and template with this module. The limits and lists aren't mirrored: the
+//! UI's are written from the constants here (`web_rules.rs`).
 
 use crate::dashboard_home as home;
 use crate::dashboard_theme::{CARD_TYPES, V, truncate, valid_asset_ref, validate_override};
@@ -55,23 +56,25 @@ pub const SENSITIVE_SERVICES: &[&str] = &[
     "siren.toggle",
 ];
 
-const TOGGLE_DOMAINS: &[&str] = &["light", "switch", "fan", "input_boolean", "humidifier"];
-const SLIDER_ATTRS: &[&str] = &["brightness", "position", "temperature", "volume", "value"];
-const IMAGE_DOMAINS: &[&str] = &["camera", "media_player", "image", "person"];
+pub(crate) const TOGGLE_DOMAINS: &[&str] = &["light", "switch", "fan", "input_boolean", "humidifier"];
+pub(crate) const SLIDER_ATTRS: &[&str] = &["brightness", "position", "temperature", "volume", "value"];
+pub(crate) const IMAGE_DOMAINS: &[&str] = &["camera", "media_player", "image", "person"];
 const TEMPLATE_FILTERS: &[&str] = &["upper", "lower", "title"];
-const GAUGE_DOMAINS: &[&str] = &["sensor", "number", "input_number"];
+pub(crate) const GAUGE_DOMAINS: &[&str] = &["sensor", "number", "input_number"];
 /// Entities a `toggle` tap action can act on (scenes and scripts are activated).
-const TAP_TOGGLE_DOMAINS: &[&str] = &["light", "switch", "fan", "input_boolean", "humidifier", "scene", "script"];
+pub(crate) const TAP_TOGGLE_DOMAINS: &[&str] =
+    &["light", "switch", "fan", "input_boolean", "humidifier", "scene", "script"];
 /// Card types that take `tap_action` / `hold_action`.
-const TAP_TYPES: &[&str] =
+pub(crate) const TAP_TYPES: &[&str] =
     &["button", "area", "statistic", "gauge", "image", "weather", "value-text", "markdown", "clock"];
-const ALARM_MODES: &[&str] = &["home", "away", "night", "vacation", "custom_bypass"];
-const NEEDS_ENTITY: &[&str] =
+pub(crate) const ALARM_MODES: &[&str] = &["home", "away", "night", "vacation", "custom_bypass"];
+pub(crate) const NEEDS_ENTITY: &[&str] =
     &["tile", "toggle", "slider", "gauge", "image", "weather", "statistic", "alarm-panel", "todo", "device"];
-const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map", "calendar", "coming-up", "people"];
+pub(crate) const NEEDS_ENTITIES: &[&str] =
+    &["chart", "list", "glance", "logbook", "map", "calendar", "coming-up", "people"];
 
-/// Option keys each card type accepts (the UI has the same table in model.ts).
-fn option_keys(ty: &str) -> &'static [&'static str] {
+/// Option keys each card type accepts.
+pub(crate) fn option_keys(ty: &str) -> &'static [&'static str] {
     match ty {
         "slider" => &["attribute", "min", "max", "step"],
         "gauge" => crate::dashboard_gauge::GAUGE_OPTIONS,
@@ -134,9 +137,11 @@ const SLIDESHOW_OPTIONS: &[&str] = &["source", "interval", "order", "fit", "cros
 /// How long a slideshow shows each picture, in seconds.
 pub const MIN_SLIDE_SECONDS: i64 = 5;
 pub const MAX_SLIDE_SECONDS: i64 = 3600;
+/// The order a slideshow shows its pictures in.
+pub const SLIDE_ORDERS: &[&str] = &["shuffle", "name", "newest"];
 
 /// Domains a card's `entity` may be in (`None`: any).
-fn entity_domains(ty: &str) -> Option<&'static [&'static str]> {
+pub(crate) fn entity_domains(ty: &str) -> Option<&'static [&'static str]> {
     match ty {
         "toggle" => Some(TOGGLE_DOMAINS),
         "image" => Some(IMAGE_DOMAINS),
@@ -150,7 +155,7 @@ fn entity_domains(ty: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-fn max_entities(ty: &str) -> usize {
+pub(crate) fn max_entities(ty: &str) -> usize {
     match ty {
         "chart" | "image" => 6,
         "climate" => home::MAX_CLIMATE_SENSORS,
@@ -1004,7 +1009,7 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
                 None => v.err(&format!("{op}.source"), "a slideshow card needs a picture source"),
             }
             int(v, &mut om, "interval", MIN_SLIDE_SECONDS, MAX_SLIDE_SECONDS);
-            choice(v, &mut om, "order", &["shuffle", "name", "newest"]);
+            choice(v, &mut om, "order", SLIDE_ORDERS);
             choice(v, &mut om, "fit", &["cover", "contain"]);
             flag(v, &mut om, "crossfade");
             choice(v, &mut om, "caption", &["name", "date", "both"]);

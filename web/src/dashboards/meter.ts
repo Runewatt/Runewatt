@@ -6,17 +6,18 @@ import { METER_STYLES, type MeterStyle, type Theme } from '@/themes/schema'
 import type { HassEntity } from '@/ha/types'
 import type { CardOptions, DashboardTheme } from './types'
 import { normalizeHex } from './theme'
+import * as rules from '@/generated/dashboards'
 
 export const METER_STYLE: InjectionKey<ComputedRef<MeterStyle>> = Symbol('meter-style')
 
 /**
- * Which end of a gauge's scale is bad (dashboard_gauge.rs SEVERITY_ENDS), or `none` for a gauge
+ * Which end of a gauge's scale is bad (dashboard_gauge.rs), or `none` for a gauge
  * that never warns. Unset, an entity that reports its own `low` level (ink, toner) warns at it.
  */
-export const SEVERITY_ENDS = ['low', 'high', 'none'] as const
+export const SEVERITY_ENDS = rules.SEVERITY_ENDS
 export type SeverityEnd = (typeof SEVERITY_ENDS)[number]
 /** A gauge's `color` naming the entity's own color attribute instead of a hex color. */
-export const ENTITY_COLOR = 'entity'
+export const ENTITY_COLOR = rules.ENTITY_COLOR
 /** LED cells in a segmented meter. */
 export const METER_CELLS = 20
 /** The sweep of the arc and tick meters, in degrees, centered on the top. */

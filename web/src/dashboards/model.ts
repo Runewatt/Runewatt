@@ -1,5 +1,5 @@
-// Dashboard model helpers: validation (mirrors crates/runewatt-pkg/src/dashboard.rs), the safe
-// `value-text` template subset, card defaults and the generated Home dashboard.
+// Dashboard model helpers: validation (mirrors crates/runewatt-pkg/src/dashboard.rs; its limits
+// and lists are written from there, src/generated), the safe `value-text` template subset, card defaults and the generated Home dashboard.
 
 import { MAX_CONFIG as MAX_CODE_CONFIG, validId as validCodeCardId } from '@/codecards/model'
 import type { HassEntities, HassEntity } from '@/ha/types'
@@ -9,11 +9,11 @@ import { domainOf, entityName, formatNumber } from '@/utils/entity'
 import { CARD_TYPES, SUMMARY_PARTS, type Card, type CardAction, type CardType, type Condition, type Dashboard, type TapAction } from './types'
 import { normalizeHex, validAssetRef, validateOverride, type Checked } from './theme'
 import { ENTITY_COLOR, SEVERITY_ENDS } from './meter'
-import { MAP_DOMAINS } from './map'
 import { MAX_TITLE_MARK_LEN, METER_STYLES } from '@/themes/schema'
 import { isPlainText } from '@/themes/text'
 import { ART_KINDS, isArtKind } from '@/art/art'
-import { FLOW_OPTIONS, SPOT_KEYS } from '@/art/powerflow'
+import { SPOT_KEYS } from '@/art/powerflow'
+import * as rules from '@/generated/dashboards'
 import {
   IMAGE_KINDS,
   ITEM_SHOWS,
@@ -30,81 +30,44 @@ import {
 } from './floorplan'
 import { problemsOf, type Group } from './plan3d/elements'
 
-export const MAX_SECTIONS = 20
-export const MAX_CARDS_PER_SECTION = 60
-export const MAX_CARDS = 300
-export const MAX_ACTIONS = 8
-export const MAX_CARD_ENTITIES = 24
-export const MAX_TEMPLATE_LEN = 500
-export const MAX_TEMPLATE_PLACEHOLDERS = 20
-export const MAX_MARKDOWN_LEN = 2000
-export const MAX_CONDITIONS = 6
-export const MAX_BADGES = 8
+export const MAX_SECTIONS = rules.MAX_SECTIONS
+export const MAX_CARDS_PER_SECTION = rules.MAX_CARDS_PER_SECTION
+export const MAX_CARDS = rules.MAX_CARDS
+export const MAX_ACTIONS = rules.MAX_ACTIONS
+export const MAX_CARD_ENTITIES = rules.MAX_CARD_ENTITIES
+export const MAX_TEMPLATE_LEN = rules.MAX_TEMPLATE_LEN
+export const MAX_TEMPLATE_PLACEHOLDERS = rules.MAX_TEMPLATE_PLACEHOLDERS
+export const MAX_MARKDOWN_LEN = rules.MAX_MARKDOWN_LEN
+export const MAX_CONDITIONS = rules.MAX_CONDITIONS
+export const MAX_BADGES = rules.MAX_BADGES
 /** An image card's caption under its title. */
-export const MAX_SUBTITLE_LEN = 80
+export const MAX_SUBTITLE_LEN = rules.MAX_SUBTITLE_LEN
 /** `photo` fills the card with the picture; `hero` frames it over a caption; `poster` lays the captions over it. */
-export const IMAGE_LAYOUTS = ['photo', 'hero', 'poster'] as const
+export const IMAGE_LAYOUTS = rules.IMAGE_LAYOUTS
 /** A button-row card's actions as small `chips` in a row or big `tiles` in a grid (unset: the theme's). */
-export const ACTION_LAYOUTS = ['chips', 'tiles'] as const
+export const ACTION_LAYOUTS = rules.ACTION_LAYOUTS
 export type ActionLayout = (typeof ACTION_LAYOUTS)[number]
 /** An action's line under its label on a big tile. */
-export const MAX_ACTION_SUBTITLE_LEN = 40
-export const MAX_DASHBOARD_BYTES = 256 * 1024
+export const MAX_ACTION_SUBTITLE_LEN = rules.MAX_ACTION_SUBTITLE_LEN
+export const MAX_DASHBOARD_BYTES = rules.MAX_DASHBOARD_BYTES
 
-export const SENSITIVE_SERVICES = new Set([
-  'lock.unlock', 'lock.open', 'alarm_control_panel.alarm_disarm', 'alarm_control_panel.alarm_arm_away',
-  'alarm_control_panel.alarm_arm_home', 'alarm_control_panel.alarm_arm_night', 'alarm_control_panel.alarm_arm_vacation',
-  'alarm_control_panel.alarm_arm_custom_bypass', 'alarm_control_panel.alarm_trigger', 'cover.open_cover', 'cover.toggle',
-  'valve.open_valve', 'valve.toggle', 'siren.turn_on', 'siren.toggle',
-])
-export const TOGGLE_DOMAINS = ['light', 'switch', 'fan', 'input_boolean', 'humidifier']
-export const IMAGE_DOMAINS = ['camera', 'media_player', 'image', 'person']
-export const GAUGE_DOMAINS = ['sensor', 'number', 'input_number']
-export const SLIDER_ATTRS = ['brightness', 'position', 'temperature', 'volume', 'value'] as const
+export const SENSITIVE_SERVICES = new Set<string>(rules.SENSITIVE_SERVICES)
+export const TOGGLE_DOMAINS: string[] = [...rules.TOGGLE_DOMAINS]
+export const IMAGE_DOMAINS: string[] = [...rules.IMAGE_DOMAINS]
+export const GAUGE_DOMAINS: string[] = [...rules.GAUGE_DOMAINS]
+export const SLIDER_ATTRS = rules.SLIDER_ATTRS
 /** Entities a `toggle` tap action can act on (scenes and scripts are activated). */
-export const TAP_TOGGLE_DOMAINS = [...TOGGLE_DOMAINS, 'scene', 'script']
+export const TAP_TOGGLE_DOMAINS: string[] = [...rules.TAP_TOGGLE_DOMAINS]
 /** Card types that take `tap_action` / `hold_action`. */
-export const TAP_TYPES: CardType[] = ['button', 'area', 'statistic', 'gauge', 'image', 'weather', 'value-text', 'markdown', 'clock']
-export const ALARM_MODES = ['home', 'away', 'night', 'vacation', 'custom_bypass'] as const
-/** A slideshow's seconds per picture (the Rust validator has the same bounds), and its orders. */
-export const MIN_SLIDE_SECONDS = 5
-export const MAX_SLIDE_SECONDS = 3600
-export const SLIDE_ORDERS = ['shuffle', 'name', 'newest'] as const
+export const TAP_TYPES: CardType[] = [...rules.TAP_TYPES]
+export const ALARM_MODES = rules.ALARM_MODES
+/** A slideshow's seconds per picture, and its orders. */
+export const MIN_SLIDE_SECONDS = rules.MIN_SLIDE_SECONDS
+export const MAX_SLIDE_SECONDS = rules.MAX_SLIDE_SECONDS
+export const SLIDE_ORDERS = rules.SLIDE_ORDERS
 
-/** Option keys each card type accepts (the Rust validator has the same table). */
-export const OPTION_KEYS: Record<CardType, string[]> = {
-  tile: [],
-  toggle: [],
-  slider: ['attribute', 'min', 'max', 'step'],
-  gauge: ['min', 'max', 'unit', 'bands', 'style', 'color', 'severity', 'warn', 'danger'],
-  chart: ['hours', 'style'],
-  list: ['filter', 'empty', 'recent'],
-  'button-row': ['layout'],
-  'value-text': ['template', 'size'],
-  image: ['fit', 'camera_view', 'asset', 'layout', 'subtitle', 'chip', 'chip_icon'],
-  glance: ['columns', 'show_name', 'show_state'],
-  button: ['icon', 'show_state'],
-  area: ['area'],
-  weather: ['forecast', 'days'],
-  markdown: ['text'],
-  logbook: ['hours', 'limit'],
-  statistic: ['stat', 'hours', 'unit', 'graph'],
-  'alarm-panel': ['modes'],
-  clock: ['style', 'seconds', 'date', 'time_zone'],
-  map: [],
-  calendar: ['view', 'week_start', 'day_start', 'day_end', 'colors'],
-  'coming-up': ['days', 'months', 'long_hours', 'colors'],
-  code: ['card', 'config'],
-  plugin: ['plugin_id', 'page_id'],
-  climate: ['combine', 'comfort_low', 'comfort_high'],
-  mood: ['labels', 'icons', 'show'],
-  slideshow: ['source', 'interval', 'order', 'fit', 'crossfade', 'caption', 'clock'],
-  todo: [],
-  people: [],
-  floorplan: ['asset', 'floor', 'image', 'items', 'rooms', 'in_3d', 'width_m', 'openings', 'furniture'],
-  device: ['art', 'asset', 'fit'],
-  'power-flow': [...FLOW_OPTIONS],
-}
+/** Option keys each card type accepts. */
+export const OPTION_KEYS: Record<CardType, readonly string[]> = rules.OPTION_KEYS
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
   tile: { title: 'Device tile', blurb: 'The rich tile for any device, chosen by type.', icon: 'grid', needs: 'entity' },
@@ -146,11 +109,11 @@ export const cardTitle = (type: CardType): string => t(`ct.${type}` as Key)
 export const cardBlurb = (type: CardType): string => t(`ctb.${type}` as Key)
 
 /** Domains whose every service is sensitive (doors, alarms, cameras, openings, sirens, buttons). */
-export const SENSITIVE_DOMAINS = ['lock', 'alarm_control_panel', 'cover', 'valve', 'siren', 'camera', 'button', 'homeassistant']
+export const SENSITIVE_DOMAINS: string[] = [...rules.SENSITIVE_DOMAINS]
 /** Services in those domains that only make things safer; they need no confirmation. */
-export const SAFE_SERVICES = new Set(['lock.lock', 'cover.close_cover', 'cover.stop_cover', 'valve.close_valve', 'siren.turn_off'])
+export const SAFE_SERVICES = new Set<string>(rules.SAFE_SERVICES)
 /** Keys that would widen a call past its declared targets; never allowed in `data`. */
-export const TARGET_KEYS = ['entity_id', 'device_id', 'area_id', 'floor_id', 'label_id']
+export const TARGET_KEYS: string[] = [...rules.TARGET_KEYS]
 
 export const isSensitiveService = (s: string) => !SAFE_SERVICES.has(s) && (SENSITIVE_SERVICES.has(s) || SENSITIVE_DOMAINS.includes(s.split('.')[0]!))
 /** A sensitive service, or a non-safe one aimed at a sensitive domain (e.g. switch.turn_on on a lock). */
@@ -162,7 +125,7 @@ export function validEntityId(s: unknown): s is string {
 }
 const validService = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9_]{1,64}\.[a-z0-9_]{1,64}$/.test(s)
 const slug = (s: unknown, max: number): s is string => typeof s === 'string' && s.length >= 1 && s.length <= max && /^[a-z0-9][a-z0-9_-]*$/.test(s)
-export const validIconName = (s: unknown): s is string => typeof s === 'string' && (slug(s, 32) || /^[a-z][a-z0-9-]{0,47}:[a-z0-9][a-z0-9_-]{0,127}$/.test(s))
+export const validIconName = (s: unknown): s is string => typeof s === 'string' && (slug(s, 32) || /^[a-z0-9][a-z0-9_-]{0,47}:[a-z0-9][a-z0-9_-]{0,127}$/.test(s))
 
 export function validThemeRef(s: unknown): s is string {
   if (typeof s !== 'string') return false
@@ -540,7 +503,7 @@ function checkBadges(v: V, path: string, list: unknown) {
   list.forEach((e, i) => validEntityId(e) || v.bad(`${path}[${i}]`, 'vx.entity', { example: 'sensor.outdoor_temperature' }))
 }
 
-export const MAX_SUMMARY_IGNORE = 32
+export const MAX_SUMMARY_IGNORE = rules.MAX_SUMMARY_IGNORE
 
 // The house summary headline's settings (dashboard_home.rs `summary`).
 function checkSummary(v: V, s: unknown) {
@@ -839,33 +802,21 @@ function checkPlan(v: V, path: string, op: Record<string, unknown>) {
 }
 
 /** The climate card's sensors; the mood card's options, labels and tiles. */
-export const MAX_CHIP_LEN = 40
-export const MAX_CLIMATE_SENSORS = 6
-export const MAX_MOOD_OPTIONS = 12
-export const MAX_MOOD_LABEL_LEN = 40
-export const MAX_OPTION_LEN = 64
-export const MAX_EYEBROW_LEN = 40
-export const MAX_TAGLINE_LEN = 120
-export const MOOD_SELECT_DOMAINS = ['select', 'input_select']
-export const MOOD_ENTITY_DOMAINS = ['scene', 'script']
+export const MAX_CHIP_LEN = rules.MAX_CHIP_LEN
+export const MAX_CLIMATE_SENSORS = rules.MAX_CLIMATE_SENSORS
+export const MAX_MOOD_OPTIONS = rules.MAX_MOOD_OPTIONS
+export const MAX_MOOD_LABEL_LEN = rules.MAX_MOOD_LABEL_LEN
+export const MAX_OPTION_LEN = rules.MAX_OPTION_LEN
+export const MAX_EYEBROW_LEN = rules.MAX_EYEBROW_LEN
+export const MAX_TAGLINE_LEN = rules.MAX_TAGLINE_LEN
+export const MOOD_SELECT_DOMAINS: string[] = [...rules.MOOD_SELECT_DOMAINS]
+export const MOOD_ENTITY_DOMAINS: string[] = [...rules.MOOD_ENTITY_DOMAINS]
 
-const NEEDS_ENTITY: CardType[] = ['tile', 'toggle', 'slider', 'gauge', 'image', 'weather', 'statistic', 'alarm-panel', 'todo', 'device']
-const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook', 'map', 'calendar', 'coming-up', 'people']
-/** Domains a card's `entities` may be in (types not listed take any). */
-const LIST_DOMAINS: Partial<Record<CardType, string[]>> = { map: MAP_DOMAINS, calendar: ['calendar'], 'coming-up': ['calendar'], people: ['person'] }
-/** Domains a card's `entity` may be in (types not listed take any). */
-const ENTITY_DOMAINS: Partial<Record<CardType, string[]>> = {
-  toggle: TOGGLE_DOMAINS,
-  image: IMAGE_DOMAINS,
-  gauge: GAUGE_DOMAINS,
-  statistic: GAUGE_DOMAINS,
-  weather: ['weather'],
-  'alarm-panel': ['alarm_control_panel'],
-  climate: ['climate'],
-  mood: MOOD_SELECT_DOMAINS,
-  todo: ['todo'],
-}
-const MAX_ENTITIES: Partial<Record<CardType, number>> = { chart: 6, image: 6, climate: MAX_CLIMATE_SENSORS, mood: MAX_MOOD_OPTIONS }
+const NEEDS_ENTITY: CardType[] = [...rules.NEEDS_ENTITY]
+const NEEDS_ENTITIES: CardType[] = [...rules.NEEDS_ENTITIES]
+const LIST_DOMAINS: Partial<Record<CardType, readonly string[]>> = rules.LIST_DOMAINS
+const ENTITY_DOMAINS: Partial<Record<CardType, readonly string[]>> = rules.ENTITY_DOMAINS
+const MAX_ENTITIES: Partial<Record<CardType, number>> = rules.MAX_ENTITIES
 
 function checkCard(v: V, path: string, c: unknown, ids: Set<string>) {
   if (typeof c !== 'object' || !c || Array.isArray(c)) return v.bad(path, 'vx.object')
@@ -1039,8 +990,8 @@ export function cardCalls(c: Card): CardAction[] {
 /** A floor plan card's devices (none for any other card). */
 export const planItems = (c: Card) => (c.type === 'floorplan' ? (c.options?.items ?? []) : [])
 
-/** What a to-do card does to its list (the Rust validator has the same list). */
-export const TODO_SERVICES = ['todo.add_item', 'todo.update_item', 'todo.remove_item', 'todo.remove_completed_items', 'todo.move_item']
+/** What a to-do card does to its list. */
+export const TODO_SERVICES: string[] = [...rules.TODO_SERVICES]
 
 /** Every service a dashboard's cards can call: (service, sensitive). */
 export function dashboardActions(d: Dashboard): { service: string; sensitive: boolean }[] {

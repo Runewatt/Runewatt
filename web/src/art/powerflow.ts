@@ -7,10 +7,10 @@
 import type { HassEntity } from '@/ha/types'
 import { domainOf } from '@/utils/entity'
 import type { FlowPart } from './house'
+import * as rules from '@/generated/dashboards'
 
-export const FLOW_OPTIONS = ['solar', 'grid', 'battery', 'battery_level', 'home', 'invert_grid', 'invert_battery', 'asset', 'spots'] as const
 /** Places on the card's own picture: where each reading sits, and the hub every line runs to. */
-export const SPOT_KEYS = ['solar', 'grid', 'battery', 'home', 'hub'] as const
+export const SPOT_KEYS = rules.POWER_FLOW_SPOTS
 export type SpotKey = (typeof SPOT_KEYS)[number]
 export type Spots = Partial<Record<SpotKey, [number, number]>>
 /** Where the readings start on a picture before they're moved: around the edges, the hub in the middle. */

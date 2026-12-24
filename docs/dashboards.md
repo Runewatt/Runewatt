@@ -864,7 +864,7 @@ Appearance, in the same JSON the Appearance page imports and exports (docs/ui.md
 
 - unknown keys are errors, and colors are hex only (`#rgb` or `#rrggbb`, no alpha);
 - fonts, backdrop patterns, borders, corners, pills, dots, shadows, focus rings, selected fills,
-  lit controls, heading cases, nav frames and photo layouts, frames, overlays, fallbacks and readings come from the UI's built-in lists (a unit test compares the lists with `web/src/themes/schema.ts`),
+  lit controls, heading cases, nav frames and photo layouts, frames, overlays, fallbacks and readings come from built-in lists (Rust constants, which the UI's are written from: docs/development.md),
   and a face in `font.faces` (or a dashboard theme's `type.faces`) must be a family the pack's
   `fonts` declare;
 - ink must reach 4.5:1 on `bg`, `surface`, `surface-2`, every backdrop field and glass over

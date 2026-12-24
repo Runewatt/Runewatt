@@ -5,10 +5,9 @@
 import type { HassEntity } from '@/ha/types'
 import { domainOf } from '@/utils/entity'
 import { box, circle, cone, cylinder, line, onLeft, onRight, onTop, poly, rect, shadow, type Shape } from './iso'
+import * as rules from '@/generated/dashboards'
 
-export const ART_KINDS = [
-  'vacuum', 'mower', 'speaker', 'tv', 'thermostat', 'camera', 'lock', 'garage', 'blinds', 'fan', 'lamp', 'washer', 'car', 'bin', 'battery', 'charger', 'plug', 'sensor',
-] as const
+export const ART_KINDS = rules.ART_KINDS
 export type ArtKind = (typeof ART_KINDS)[number]
 
 /** Every drawing shares this frame, so a set of cards lines up. */

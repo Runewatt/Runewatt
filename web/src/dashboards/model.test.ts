@@ -95,6 +95,6 @@ describe('camera picture cards', () => {
 })
 
 it('accepts namespaced icons without accepting URLs or extra separators', () => {
-  for (const name of ['home', 'mdi:account-multiple-check-outline', 'rune:home', 'garden:leaf']) expect(validIconName(name)).toBe(true)
+  for (const name of ['home', 'mdi:account-multiple-check-outline', 'rune:home', 'garden:leaf', 'my_icons:lamp', '8bit:lamp']) expect(validIconName(name)).toBe(true)
   for (const name of ['https://example.com/icon.svg', 'mdi:foo:bar', '<svg>', '']) expect(validIconName(name)).toBe(false)
 })
