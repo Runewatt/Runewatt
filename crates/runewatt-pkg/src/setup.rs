@@ -3,6 +3,7 @@ use crate::{Error, Manifest, error::Result};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PluginSetup"))]
 #[serde(deny_unknown_fields)]
 pub struct Setup {
     pub instructions: String,
@@ -22,6 +23,7 @@ pub struct Setup {
     pub help_fields: Vec<String>,
     /// Browser sign-in whose redirect Runewatt catches (format 1.8): see [`SetupOAuth`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub oauth: Option<SetupOAuth>,
 }
 
@@ -35,6 +37,7 @@ pub struct Setup {
 /// address it came back to, with the code. Then the browser returns to the plugin's settings.
 /// Without that data (an older server, or a call from elsewhere) the plugin keeps its own way.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct SetupOAuth {
     /// The setup action that starts sign-in; it must be one of `actions`.
@@ -47,6 +50,7 @@ pub struct SetupOAuth {
 /// plugin already reaches (see [`declared_host`]), or `http(s)://{config.<field>}/...` with a
 /// non-secret string setting as the whole host, a setting the plugin's own capabilities reach.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct SetupLink {
     pub title: String,
@@ -191,6 +195,7 @@ fn placeholder_problem(m: &Manifest, field: &str) -> Option<String> {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct StatusEntity {
     pub domain: String,
@@ -198,6 +203,7 @@ pub struct StatusEntity {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct SetupAction {
     pub service: String,

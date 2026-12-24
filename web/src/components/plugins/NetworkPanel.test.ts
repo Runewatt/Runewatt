@@ -180,9 +180,9 @@ it('says what a console is doing, and finds it by that', async () => {
     scanning: false,
     scanned_at: 1,
     hosts: [
-      { address: '192.168.1.80', name: 'Living Room PS5', model: 'PS5', kind: 'game', services: [], console: { platform: 'playstation', model: 'PS5', state: 'on', playing: 'Astro Bot' } },
-      { address: '192.168.1.81', name: 'steamdeck', model: 'Steam Deck', kind: 'game', services: [], console: { platform: 'steam', model: 'Steam Deck', state: 'on' } },
-      { address: '192.168.1.82', name: 'PS4-123', model: 'PS4', kind: 'game', services: [], console: { platform: 'playstation', model: 'PS4', state: 'standby' } },
+      { address: '192.168.1.80', name: 'Living Room PS5', model: 'PS5', kind: 'game', services: [], console: { address: '192.168.1.80', platform: 'playstation', model: 'PS5', state: 'on', playing: 'Astro Bot' } },
+      { address: '192.168.1.81', name: 'steamdeck', model: 'Steam Deck', kind: 'game', services: [], console: { address: '192.168.1.81', platform: 'steam', model: 'Steam Deck', state: 'on' } },
+      { address: '192.168.1.82', name: 'PS4-123', model: 'PS4', kind: 'game', services: [], console: { address: '192.168.1.82', platform: 'playstation', model: 'PS4', state: 'standby' } },
     ],
   }
   const el = mount()

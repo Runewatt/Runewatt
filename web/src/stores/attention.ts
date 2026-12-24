@@ -6,22 +6,17 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useHass } from './hass'
 import { usePluginUpdates } from './pluginUpdates'
+import type { Attention, HeldRelease } from '@/generated/plugin-replies'
 
-export interface HeldUpdate {
-  id: string
-  version: string
-}
-
-export interface AttentionMessage {
-  plugins?: { setup?: number; broken?: number; updates?: HeldUpdate[] }
-}
+/** As the server sends it; older servers leave out `updates`. */
+export type AttentionMessage = { plugins?: Partial<Attention['plugins']> }
 
 export const useAttention = defineStore('attention', () => {
   const hass = useHass()
   const later = usePluginUpdates()
   const plugins = ref({ setup: 0, broken: 0 })
   /** Updates held for the owner's OK (newer servers). */
-  const updates = ref<HeldUpdate[]>([])
+  const updates = ref<HeldRelease[]>([])
   let epoch = 0
   let unsubscribe: (() => void) | undefined
 

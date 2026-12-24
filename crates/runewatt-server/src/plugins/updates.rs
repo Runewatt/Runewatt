@@ -3,12 +3,13 @@
 //! (`updates` in `runewatt/plugins/attention`). What a release asks for is worked out once, by
 //! the catalog check ([`super::auto_update`]); this only reads what that check found.
 use super::PluginSystem;
+use super::replies::{HeldRelease, PluginUpdate};
 use runewatt_pkg::LockEntry;
 use serde::Serialize;
-use serde_json::{Value, json};
 
 /// Why a newer release didn't install by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "UpdateHeld"))]
 #[serde(rename_all = "snake_case")]
 pub enum Held {
     /// It asks for more than was approved: the owner looks at what changed and approves it.
@@ -35,10 +36,9 @@ impl Held {
 }
 
 impl PluginSystem {
-    /// `{ref, version, held, needs_ok, reason?, changes?}` for a plugin with a newer release in
-    /// Runewatt's own catalogs, else `None`. Plugins installed from GitHub have their own
+    /// The newer release Runewatt's own catalogs have for a plugin, else `None`. Plugins installed from GitHub have their own
     /// (`github_updates`), and revoked ones don't update.
-    pub(super) fn update_json(&self, entry: &LockEntry, from_github: bool) -> Option<Value> {
+    pub(super) fn update_for(&self, entry: &LockEntry, from_github: bool) -> Option<PluginUpdate> {
         if from_github || entry.revoked.is_some() {
             return None;
         }
@@ -59,26 +59,21 @@ impl PluginSystem {
                 (to.to_string(), held, None, None)
             }
         };
-        let mut v = json!({
-            "ref": format!("{}@{version}", entry.id),
-            "version": version,
-            "held": held,
-            "needs_ok": held.needs_ok(),
-        });
-        if let Some(r) = reason {
-            v["reason"] = json!(r);
-        }
-        if let Some(c) = changes {
-            v["changes"] = c;
-        }
-        Some(v)
+        Some(PluginUpdate {
+            reference: format!("{}@{version}", entry.id),
+            version,
+            held,
+            needs_ok: held.needs_ok(),
+            reason,
+            changes,
+        })
     }
 
-    /// The releases the last check held for the owner's OK, as `[{id, version}]`.
-    pub(super) fn updates_to_review(&self) -> Value {
+    /// The releases the last check held for the owner's OK.
+    pub(super) fn updates_to_review(&self) -> Vec<HeldRelease> {
         let check = self.last_plugin_check.lock();
         let held = check.iter().flat_map(|c| &c.plugins).filter(|o| o.held.is_some_and(Held::needs_ok));
-        Value::Array(held.map(|o| json!({"id": o.id, "version": o.to})).collect())
+        held.map(|o| HeldRelease { id: o.id.clone(), version: o.to.clone() }).collect()
     }
 
     /// An install or removal settled what the last check said about this plugin: it no longer

@@ -69,17 +69,17 @@ const HOSTS: NetworkHost[] = [
   },
   {
     address: '192.168.1.50', mac: '00:d9:d1:7a:50:01', maker: 'Sony Interactive Entertainment', name: 'PS5-Living', model: 'PS5', kind: 'game',
-    console: { platform: 'playstation', model: 'PS5', name: 'PS5-Living', state: 'on', playing: 'Astro Bot', version: '25.02-11.00.00', id: 'A1B2C3D4E5F6' },
+    console: { address: '192.168.1.50', platform: 'playstation', model: 'PS5', name: 'PS5-Living', state: 'on', playing: 'Astro Bot', version: '25.02-11.00.00', id: 'A1B2C3D4E5F6' },
     services: [],
   },
   {
     address: '192.168.1.51', mac: '98:5f:d3:21:51:02', maker: 'Microsoft', name: 'XboxSeriesX', model: 'Xbox', kind: 'game',
-    console: { platform: 'xbox', model: 'Xbox', name: 'XboxSeriesX', state: 'standby', id: 'F4000E0A1B2C3D4E' },
+    console: { address: '192.168.1.51', platform: 'xbox', model: 'Xbox', name: 'XboxSeriesX', state: 'standby', id: 'F4000E0A1B2C3D4E' },
     services: [{ via: 'ssdp', type: 'urn:dial-multiscreen-org:device:dial:1' }],
   },
   {
     address: '192.168.1.52', mac: '10:82:86:3e:52:03', maker: 'Valve', name: 'steamdeck', hostname: 'steamdeck.local', model: 'Steam Deck', kind: 'game',
-    console: { platform: 'steam', model: 'Steam Deck', name: 'steamdeck', state: 'on', users: 1, in_game: true },
+    console: { address: '192.168.1.52', platform: 'steam', model: 'Steam Deck', name: 'steamdeck', state: 'on', users: 1, in_game: true },
     services: [],
   },
   {

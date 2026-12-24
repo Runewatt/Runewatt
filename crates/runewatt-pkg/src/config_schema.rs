@@ -124,6 +124,7 @@ const PRIMITIVE_TYPES: &[&str] = &["string", "number", "integer", "boolean"];
 
 /// One setting, as shown at consent and in the config form.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ConfigField {
     pub name: String,
     pub r#type: String,

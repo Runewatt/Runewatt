@@ -23,7 +23,7 @@ export const MOCK_REGISTRY: RegistryPlugin[] = [
   {
     ref: 'ghcr.io/lumen-labs/runewatt-hue:1.4.0', id: 'hue', name: 'Philips Hue', version: '1.4.0', publisher: 'lumen-labs',
     summary: 'Hue lights, rooms, scenes and sensors, with live updates and button or dial actions for automations.',
-    dashboard_suggestion: { title: 'Lighting', icon: 'mdi:lightbulb-group', sections: [{ title: 'Your lights', icon: 'mdi:lightbulb-group', domains: ['light'] }] },
+    dashboard_suggestion: { title: 'Lighting', icon: 'mdi:lightbulb-group', sections: [{ title: 'Your lights', icon: 'mdi:lightbulb-group', domains: ['light'], keywords: [] }] },
     category: 'lights', size_bytes: 1_840_000, updated: '2026-11-12',
     capabilities: [
       { id: 'entities:write', justification: 'Each Hue light, room and scene becomes an entity.' },

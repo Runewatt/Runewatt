@@ -75,7 +75,7 @@ def main():
             if id in seen:
                 continue
             seen.add(id)
-            # ts-rs is only on in tests (runewatt-automation's `ts` feature); it never ships.
+            # ts-rs is only on in tests (the `ts` feature of the crates that have one); it never ships.
             todo += [d["pkg"] for d in nodes[id]["deps"]
                      if d["name"] != "ts_rs" and any(k["kind"] is None for k in d["dep_kinds"])]
         for p in sorted(meta["packages"], key=lambda p: (p["name"], p["version"])):

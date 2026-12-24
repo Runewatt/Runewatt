@@ -1,6 +1,8 @@
 //! Admin-only setup on the current, verified package, with unchanged network grants.
+use super::replies::{ConfigChoice, SetupPrompt, SetupSignIn, SetupState, SetupStatus};
 use super::*;
 use runewatt_pkg::config_schema::secret_values;
+use std::collections::BTreeMap;
 
 /// Where a browser sign-in comes back to Runewatt ([`runewatt_pkg::setup::SetupOAuth`]).
 pub const OAUTH_CALLBACK: &str = "/api/runewatt/oauth/callback";
@@ -111,30 +113,18 @@ fn expires_in(value: &Value, now_ms: u64) -> Option<u64> {
 
 /// "Sign in on another device": an address to open, the code to enter there, and maybe the
 /// address with the code in it (for a QR code), on the same host.
-fn sign_in(value: &Value, now_ms: u64) -> Option<Value> {
+fn sign_in(value: &Value, now_ms: u64) -> Option<SetupSignIn> {
     let url = authorization_url(&value["url"]).filter(|u| u.len() <= 2048)?;
     let code = plain(&value["code"], 64)?;
-    let mut result = json!({"url":url,"code":code});
-    if let Some(complete) = authorization_url(&value["url_complete"]).filter(|u| u.len() <= 2048) {
-        let host = |u: &str| url::Url::parse(u).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
-        if host(&complete) == host(&url) {
-            result["url_complete"] = json!(complete);
-        }
-    }
-    if let Some(left) = expires_in(&value["expires_at"], now_ms) {
-        result["expires_in"] = json!(left);
-    }
-    Some(result)
+    let host = |u: &str| url::Url::parse(u).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
+    let url_complete = authorization_url(&value["url_complete"]).filter(|u| u.len() <= 2048 && host(u) == host(&url));
+    Some(SetupSignIn { url, code, url_complete, expires_in: expires_in(&value["expires_at"], now_ms) })
 }
 
 /// "Do this at the device": press its link button, allow the connection on the TV.
-fn prompt(value: &Value, now_ms: u64) -> Option<Value> {
+fn prompt(value: &Value, now_ms: u64) -> Option<SetupPrompt> {
     let text = plain(&value["text"], 280)?;
-    let mut result = json!({"text":text});
-    if let Some(left) = expires_in(&value["expires_at"], now_ms) {
-        result["expires_in"] = json!(left);
-    }
-    Some(result)
+    Some(SetupPrompt { text, expires_in: expires_in(&value["expires_at"], now_ms) })
 }
 
 /// What a plugin waiting for setup said it needs, from its last error: the text after
@@ -153,33 +143,43 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-fn summary(runtime: &str, observation: Option<Value>) -> Value {
+fn summary(runtime: Status, observation: Option<Value>) -> SetupStatus {
     summary_at(runtime, observation, now_ms())
 }
 
-fn summary_at(runtime: &str, observation: Option<Value>, now_ms: u64) -> Value {
-    if runtime != "running" {
-        return json!({"state": if runtime == "starting" {"installed"} else {"unavailable"}, "runtime":runtime});
+fn summary_at(runtime: Status, observation: Option<Value>, now_ms: u64) -> SetupStatus {
+    let mut result = SetupStatus {
+        state: SetupState::Installed,
+        runtime,
+        detail: None,
+        action_error: None,
+        authorization_url: None,
+        sign_in: None,
+        prompt: None,
+        config_choices: BTreeMap::new(),
+    };
+    if runtime != Status::Running {
+        if runtime != Status::Starting {
+            result.state = SetupState::Unavailable;
+        }
+        return result;
     }
-    let Some(observation) = observation else { return json!({"state":"installed","runtime":runtime}) };
-    let state = observation["state"]
-        .as_str()
-        .filter(|s| matches!(*s, "connected" | "needs_setup" | "needs_pairing" | "unavailable"))
-        .unwrap_or("installed");
-    let mut result = json!({"state":state,"runtime":runtime,"detail":observation["error"].as_str()});
-    if state == "needs_pairing"
-        && let Some(url) = authorization_url(&observation["authorization_url"])
-    {
-        result["authorization_url"] = json!(url);
+    let Some(observation) = observation else { return result };
+    result.state = match observation["state"].as_str() {
+        Some("connected") => SetupState::Connected,
+        Some("needs_setup") => SetupState::NeedsSetup,
+        Some("needs_pairing") => SetupState::NeedsPairing,
+        Some("unavailable") => SetupState::Unavailable,
+        _ => SetupState::Installed,
+    };
+    result.detail = observation["error"].as_str().map(str::to_owned);
+    if result.state == SetupState::NeedsPairing {
+        result.authorization_url = authorization_url(&observation["authorization_url"]);
     }
     // A code to enter or a button to press: pairing, or the first setup step (Plex's PIN).
-    if matches!(state, "needs_pairing" | "needs_setup") {
-        if let Some(s) = sign_in(&observation["sign_in"], now_ms) {
-            result["sign_in"] = s;
-        }
-        if let Some(p) = prompt(&observation["prompt"], now_ms) {
-            result["prompt"] = p;
-        }
+    if matches!(result.state, SetupState::NeedsPairing | SetupState::NeedsSetup) {
+        result.sign_in = sign_in(&observation["sign_in"], now_ms);
+        result.prompt = prompt(&observation["prompt"], now_ms);
     }
     result
 }
@@ -193,17 +193,22 @@ fn redact(text: &str, manifest: &Manifest, config: &Value) -> String {
 }
 
 /// Suggestions fill a draft setting; they never change config or grant access.
-fn config_choices(runtime: &str, observation: Option<&Value>, manifest: &Manifest, config: &Value) -> Value {
-    let mut result = Map::new();
-    if runtime != "running" {
-        return Value::Object(result);
+fn config_choices(
+    runtime: Status,
+    observation: Option<&Value>,
+    manifest: &Manifest,
+    config: &Value,
+) -> BTreeMap<String, Vec<ConfigChoice>> {
+    let mut result = BTreeMap::new();
+    if runtime != Status::Running {
+        return result;
     }
     let Some(choices) = observation.and_then(|o| o.get("config_choices")).and_then(Value::as_object) else {
-        return Value::Object(result);
+        return result;
     };
     let Some(properties) = manifest.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(Value::as_object)
     else {
-        return Value::Object(result);
+        return result;
     };
     let secrets = secret_fields(manifest);
     let mut bytes = 0;
@@ -242,25 +247,30 @@ fn config_choices(runtime: &str, observation: Option<&Value>, manifest: &Manifes
                 .filter(|s| s.len() <= 1120)
                 .map(|s| redact(s, manifest, config).chars().take(280).collect())
                 .unwrap_or_default();
-            let mut item = json!({"value":value,"label":label});
-            if !description.is_empty() {
-                item["description"] = json!(description);
-            }
-            bytes += item.to_string().len() + key.len();
+            let item = ConfigChoice {
+                value: value.to_owned(),
+                label,
+                description: Some(description).filter(|d| !d.is_empty()),
+            };
+            bytes += reply(&item).to_string().len() + key.len();
             if bytes > 16 * 1024 {
                 break;
             }
             accepted.push(item);
         }
         if !accepted.is_empty() {
-            result.insert(key.clone(), Value::Array(accepted));
+            result.insert(key.clone(), accepted);
         }
     }
-    Value::Object(result)
+    result
 }
 
 impl PluginSystem {
     pub fn setup_status(&self, id: &str) -> Result<Value, WsError> {
+        self.setup_state(id).map(reply)
+    }
+
+    fn setup_state(&self, id: &str) -> Result<SetupStatus, WsError> {
         let entry = self.entry(id)?;
         let (_, pkg) = self.with_installer(|i| i.load(id)).map_err(pkg_err)?;
         let m = pkg.manifest();
@@ -273,51 +283,31 @@ impl PluginSystem {
         let mut result = summary(runtime, observation);
         // `init` said it waits for its owner (a token, an account): setup required, with its
         // reason as what to do, rather than a failure.
-        if runtime != "running"
+        if runtime != Status::Running
             && let Some(reason) = last_error.as_deref().and_then(not_set_up_reason)
         {
-            result["state"] = json!("needs_setup");
-            result["detail"] = json!(reason);
+            result.state = SetupState::NeedsSetup;
+            result.detail = Some(reason);
         }
-        if choices.as_object().is_some_and(|m| !m.is_empty()) {
-            result["config_choices"] = choices;
-        }
-        if result["detail"].is_null()
-            && let Some(error) = last_error
-        {
-            result["detail"] = json!(error);
-        }
+        result.config_choices = choices;
+        result.detail = result.detail.or(last_error);
         let secrets = secret_values(m, &config);
         // A code or address that carries a configured secret is never shown.
-        let shown: Vec<String> = result["sign_in"]
-            .as_object()
-            .into_iter()
-            .flat_map(|s| s.values().filter_map(Value::as_str))
-            .flat_map(|v| {
-                let decoded: Option<Vec<String>> =
-                    url::Url::parse(v).ok().map(|u| u.query_pairs().map(|(_, q)| q.into_owned()).collect());
-                std::iter::once(v.to_owned()).chain(decoded.unwrap_or_default())
-            })
-            .collect();
-        if shown.iter().any(|v| secrets.iter().any(|secret| v.contains(secret.as_str()))) {
-            result.as_object_mut().unwrap().remove("sign_in");
+        let decoded = |address: &str| -> Vec<String> {
+            url::Url::parse(address).map(|u| u.query_pairs().map(|(_, v)| v.into_owned()).collect()).unwrap_or_default()
+        };
+        let holds_secret = |text: &str| {
+            let decoded = decoded(text);
+            secrets.iter().any(|s| text.contains(s.as_str()) || decoded.iter().any(|v| v.contains(s.as_str())))
+        };
+        result.sign_in = result.sign_in.filter(|s| {
+            !holds_secret(&s.url) && !holds_secret(&s.code) && !s.url_complete.as_deref().is_some_and(holds_secret)
+        });
+        if let Some(p) = &mut result.prompt {
+            p.text = redact(&p.text, m, &config);
         }
-        if let Some(text) = result["prompt"]["text"].as_str() {
-            result["prompt"]["text"] = json!(redact(text, m, &config));
-        }
-        if let Some(link) = result["authorization_url"].as_str() {
-            // Secret fields may occur URL-encoded; never expose them through a sign-in link.
-            let decoded = url::Url::parse(link)
-                .ok()
-                .map(|u| u.query_pairs().map(|(_, v)| v.into_owned()).collect::<Vec<_>>())
-                .unwrap_or_default();
-            let contains_secret = secrets
-                .iter()
-                .any(|secret| link.contains(secret.as_str()) || decoded.iter().any(|v| v.contains(secret.as_str())));
-            if contains_secret {
-                result.as_object_mut().unwrap().remove("authorization_url");
-            }
-        }
+        // Secret fields may occur URL-encoded; never expose them through a sign-in link.
+        result.authorization_url = result.authorization_url.filter(|link| !holds_secret(link));
         if entry.enabled
             && entry.revoked.is_none()
             && m.config_schema.as_ref().is_some_and(|s| {
@@ -327,11 +317,9 @@ impl PluginSystem {
                 })
             })
         {
-            result["state"] = json!("needs_setup");
+            result.state = SetupState::NeedsSetup;
         }
-        if let Some(detail) = result["detail"].as_str() {
-            result["detail"] = json!(redact(detail, m, &config));
-        }
+        result.detail = result.detail.map(|d| redact(&d, m, &config));
         Ok(result)
     }
 
@@ -347,7 +335,7 @@ impl PluginSystem {
         // Serialize with config changes, uninstall and grant revocation.
         let _guard = self.ops.lock().await;
         let entry = self.entry(id)?;
-        if !entry.enabled || entry.revoked.is_some() || self.status_of(id, true).0 != "running" {
+        if !entry.enabled || entry.revoked.is_some() || self.status_of(id, true).0 != Status::Running {
             return Err(WsError::invalid("Start the plugin before running setup"));
         }
         let (_, pkg) = self
@@ -398,11 +386,11 @@ impl PluginSystem {
         };
         let action = self.manager.call_service(id, call).await;
         // Pairing responses may contain credentials. Never forward the service's payload.
-        let mut status = self.setup_status(id)?;
+        let mut status = self.setup_state(id)?;
         if let Err(e) = action {
-            status["action_error"] = json!(redact(&e.to_string(), m, &self.config_for(m)));
+            status.action_error = Some(redact(&e.to_string(), m, &self.config_for(m)));
         }
-        Ok(status)
+        Ok(reply(status))
     }
 
     /// A browser came back from a sign-in (`query` is everything after `?`): hand the address
@@ -421,7 +409,7 @@ impl PluginSystem {
         let id = pending.plugin.as_str();
         let _guard = self.ops.lock().await;
         let Ok(entry) = self.entry(id) else { return fail(None, "The plugin that started this sign-in is gone.") };
-        if !entry.enabled || entry.revoked.is_some() || self.status_of(id, true).0 != "running" {
+        if !entry.enabled || entry.revoked.is_some() || self.status_of(id, true).0 != Status::Running {
             return fail(Some(id), "The plugin isn't running. Start it and sign in again.");
         }
         let loaded = self
@@ -460,6 +448,20 @@ impl PluginSystem {
 mod tests {
     use super::*;
     use runewatt_plugin_host::bridge::{EntityDescription, HostBridge, StateUpdate};
+
+    // The JSON that is sent, for a plugin status by its name.
+    fn status(name: &str) -> Status {
+        serde_json::from_value(json!(name)).unwrap()
+    }
+    fn summary(runtime: &str, observation: Option<Value>) -> Value {
+        reply(super::summary(status(runtime), observation))
+    }
+    fn summary_at(runtime: &str, observation: Option<Value>, now_ms: u64) -> Value {
+        reply(super::summary_at(status(runtime), observation, now_ms))
+    }
+    fn config_choices(runtime: &str, observation: Option<&Value>, manifest: &Manifest, config: &Value) -> Value {
+        reply(super::config_choices(status(runtime), observation, manifest, config))
+    }
 
     #[tokio::test]
     async fn setup_resolves_owned_registry_identity_and_masks_credentials() {

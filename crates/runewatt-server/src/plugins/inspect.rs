@@ -75,31 +75,43 @@ const GREETS: [u16; 4] = [21, 22, 23, 4998];
 const HTTP: [u16; 13] = [80, 1400, 3000, 5000, 8000, 8008, 8060, 8080, 8081, 8123, 8888, 9000, 49152];
 const HTTPS: [u16; 7] = [443, 1926, 3001, 5001, 8002, 8443, 8009];
 
+/// A port that accepted a connection.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "OpenPort"))]
 pub struct Port {
     pub port: u16,
+    /// What usually listens there (`HTTP`, `Telnet`).
     pub usually: &'static str,
     /// What the service said first (printable, at most 200 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub greeting: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub http: Option<Http>,
 }
 
+/// What a web server on an open port answered to `GET /`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "PortHttp"))]
 pub struct Http {
     pub url: String,
     pub status: u16,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub server: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub title: Option<String>,
     /// `WWW-Authenticate`: it wants a login.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub auth: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub location: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub content_type: Option<String>,
 }
 

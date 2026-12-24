@@ -30,453 +30,81 @@
 //     now and on change (`updates`: releases held for the owner's OK)
 
 import { locale, t, type Key } from '@/i18n'
-import type { CardOptions } from '@/dashboards/types'
+import type * as Sent from '@/generated/plugin-replies'
 
-export type Risk = 'low' | 'medium' | 'high'
+// What the server sends is written from its own types (`crates/runewatt-server/src/web_types.rs`).
+export type {
+  ConfigChoice,
+  DashboardSuggestion,
+  Discovered,
+  FoundDevice,
+  FoundPlugin,
+  GithubAccount,
+  GithubUpdate,
+  HostKind,
+  HostService,
+  Inspection,
+  NetworkHost,
+  NetworkView,
+  OpenPort,
+  PluginProcess,
+  PluginSetup,
+  PluginSource,
+  PluginStats,
+  PluginStatus,
+  SetupLink,
+  SetupStatus,
+  SuggestionMatch,
+  ThemePackSummary,
+  TrustTier,
+  WorkerStatus,
+  WorkerTier,
+} from '@/generated/plugin-replies'
 
-export interface CapabilityRequest {
-  /** Capability kind, used for copy and risk: "network:http", "entities:read", "services:call", ... */
-  id: string
-  /**
-   * The exact capability string from the plugin manifest (runewatt-pkg grammar), e.g.
-   * "entities:read:light.*" or "services:call:light.turn_on". This is what gets granted.
-   * Absent for mock/demo entries, where `id` doubles as the grant key.
-   */
-  capability?: string
-  /** Scope the capability is limited to, e.g. a host list or a domain. */
-  scope?: string[]
-  /** Author's justification, shown verbatim in the approval sheet. */
-  justification: string
-  /** Optional capabilities can be declined without breaking the plugin. */
-  optional?: boolean
-  /** Server-assessed risk (runewatt-pkg `Capability::risk`). Wins over the client's guess. */
-  risk?: 'low' | 'review' | 'high'
-}
+/**
+ * What the server sends, with what older servers (and the demo) leave out marked optional, and
+ * the parts in `Parts` in place of the server's own. A field the server renames or drops stops
+ * this from compiling.
+ */
+type Older<T, Missing extends keyof T, Parts extends { [K in keyof Parts]: K extends keyof T ? unknown : never } = object> = Omit<T, Missing | keyof Parts> & Partial<Pick<T, Missing>> & Parts
 
-/** How much a package can be trusted, strongest first (runewatt-pkg `TrustTier`). `repo`: installed
- *  from a GitHub repository an admin typed, built by one of its workflows (attestation checked). */
-export type TrustTier = 'verified' | 'repo' | 'signed' | 'community' | 'sideloaded'
+/** `capability` is absent in the demo, where `id` doubles as the grant key. */
+export type CapabilityRequest = Older<Sent.CapabilityRequest, 'capability' | 'scope' | 'optional' | 'risk'>
 
-/** What the user consents to besides capabilities. */
-export interface Consent {
-  ui_pages?: {title:string;placements:string[];services:string[]}[]
-  /** Service / event namespaces the plugin owns. */
-  domains: string[]
-  /** Entity types it creates; sensitive ones (locks, alarms, covers, cameras...) are flagged. */
-  entity_domains: { domain: string; sensitive: boolean }[]
-  network_allow: string[]
-  allow_insecure_http: boolean
-  memory_mb: number
-  storage_kb: number
-  /** Settings the plugin's (flat) config schema declares. Optional for older servers. */
-  config_fields?: { name: string; type: string; title: string | null; required: boolean }[]
-}
+export type Consent = Older<Sent.Consent, 'config_fields' | 'ui_pages'>
 
-export interface ConsentDiff {
-  /** `id` and `scope` as on a CapabilityRequest, so it can be said in words (newer servers). */
-  new_capabilities: { capability: string; risk: 'low' | 'review' | 'high'; justification: string; id?: string; scope?: string[] }[]
-  removed_capabilities: string[]
-  network_allow_added: string[]
-  insecure_http_enabled: boolean
-  domains_added: string[]
-  entity_domains_added: string[]
-  sensitive_entity_domains_added: string[]
-  /** Settings a grant reads whose default the update changes. Optional for older servers. */
-  grant_defaults_changed?: { key: string; old: unknown; new: unknown }[]
-  /** The package isn't signed by whoever signed the installed copy (absent when it is). */
-  signer_changed?: { old: string[]; new: string[] }
-  summary: string[]
-  max_risk: 'low' | 'review' | 'high'
-}
+export type ConsentDiff = Older<Sent.ConsentDiff, 'grant_defaults_changed', { new_capabilities: Older<Sent.NewCapability, 'id' | 'scope'>[] }>
 
-export interface InstallPlan {
-  kind: { kind: 'fresh' | 'upgrade' | 'downgrade' | 'reinstall' | 'replace'; from?: string }
-  needs_consent: boolean
-  diff: ConsentDiff | null
-  consent: Consent
-}
+export type InstallPlan = Older<Sent.InstallPlan, never, { diff: ConsentDiff | null; consent: Consent }>
 
-/** The GitHub sign-in used for private repositories. */
-export interface GithubAccount {
-  signed_in: boolean
-  login?: string
-  /** `token`: a token an admin pasted. */
-  kind?: string
-}
+export type CatalogStatus = Older<Sent.CatalogStatus, 'generated_at' | 'expires_at' | 'last_attempt' | 'community'>
 
-/** How the plugin process locked itself down when it started. */
-export interface WorkerLockdown {
-  no_new_privs: boolean
-  not_dumpable: boolean
-  /** The kernel's Landlock version, 0 without Landlock. */
-  landlock_abi: number
-  /** No file can be opened. */
-  landlock_fs: boolean
-  /** No TCP port can be bound or connected to. */
-  landlock_net: boolean
-  landlock_scoped: boolean
-  landlock_error: string | null
-  /** The system call allowlist is installed. */
-  seccomp: boolean
-  /** It logs instead of stopping the process (a troubleshooting switch). */
-  seccomp_log_only: boolean
-}
-
-/** Which plugins share a process: only those trusted as much. */
-export type WorkerTier = 'trusted' | 'community' | 'sideloaded'
-
-/** One trust tier's plugin process. */
-export interface WorkerStatus {
-  tier: WorkerTier
-  running: boolean
-  /** Plugins running in it now. */
-  plugins: number
-  pid: number | null
-  uptime_secs: number
-  /** Processes started after the first, because one ended. */
-  restarts: number
-  last_exit: string | null
-  rss_bytes: number | null
-  lockdown: WorkerLockdown | null
-  /** Shared by every tier's process. */
-  memory_cap_bytes: number | null
-  memory_used_bytes: number | null
-  /** Why there's no memory cap, when there isn't. */
-  memory_cap_error: string | null
-  /** Processes the kernel stopped for going over the cap. */
-  oom_kills: number
-}
-
-/** The separate plugin process (Settings › Plugins › Runtime). */
-export interface PluginProcess {
-  /** The setting is on (as Runewatt started). */
-  enabled: boolean
-  /** Linux: the only place it works. */
-  supported: boolean
-  /** One per trust tier that has started; null while plugins run inside Runewatt. */
-  workers: WorkerStatus[] | null
-}
-
-export interface CatalogStatus {
-  configured: boolean
-  name: string | null
-  fresh: boolean
-  stale: boolean
-  signer: string | null
-  plugins: number
-  problem: string | null
-}
-
-/** A device Runewatt heard that a catalog plugin is for (`runewatt/plugins/discovered`). */
-export interface FoundDevice {
-  via: 'mdns' | 'ssdp' | 'usb' | 'ble' | 'probe' | 'mqtt'
-  /** What the device calls itself (its own text). */
-  label: string
-  address?: string
-  /** Its own web page (`http://<address>/`). */
-  page?: string
-  /** Runewatt can point it at the built-in MQTT broker (runewatt/plugins/setup_device). */
-  setup?: { kind: 'tasmota'; broker?: string; locked: boolean }
-  /** Pointed at the broker since the scan; it restarts and joins. */
-  set_up?: boolean
-}
-
-export interface FoundPlugin {
-  plugin_id: string
-  name: string
-  installed: boolean
-  devices: FoundDevice[]
-}
-
-export interface Discovered {
-  enabled: boolean
-  scanning: boolean
-  /** Unix seconds of the last scan; null before the first. */
-  scanned_at: number | null
-  found: FoundPlugin[]
-}
-
-/** What a network host is, as the server guesses it. */
-export type HostKind = 'this' | 'router' | 'printer' | 'camera' | 'game' | 'tv' | 'speaker' | 'media' | 'storage' | 'hub' | 'light' | 'smart' | 'computer' | 'personal' | 'unknown'
-
-/** One thing a host advertises: an mDNS service type (`_airplay._tcp`) or an SSDP device or service type. */
-export interface HostService {
-  via: 'mdns' | 'ssdp'
-  type: string
-  name?: string
-  port?: number
-  /** Its mDNS TXT record: model ids, firmware versions and the like (the device's own text). */
-  txt?: Record<string, string>
-}
-
-/** A game console or a Steam client, from the discovery protocol it answered. */
-export interface HostConsole {
-  platform: 'playstation' | 'xbox' | 'steam'
-  /** `PS5`, `Xbox`, `Steam Deck`, `Steam on Windows`… */
-  model: string
-  name?: string
-  state: 'on' | 'standby'
-  /** The game or app it's running (PlayStation). */
-  playing?: string
-  version?: string
-  /** PlayStation host id, Xbox Live ID, Steam instance id. */
-  id?: string
-  /** Steam: signed-in users. */
-  users?: number
-  in_game?: boolean
-  locked?: boolean
-}
-
-/** One host on the network (`runewatt/plugins/network`). Names and models are the device's own text. */
-export interface NetworkHost {
-  address: string
-  network?: { kind: 'container' | 'vpn' | 'virtual'; evidence: 'interface' | 'mac'; interface?: string }
-  mac?: string
-  /** Who made its network card, from the MAC address. */
-  maker?: string
-  /** It makes up its MAC address for privacy. */
-  private_mac?: boolean
-  name?: string
-  hostname?: string
-  model?: string
-  kind: HostKind
-  services: HostService[]
-  /** Catalog plugins discovery found here. */
-  plugins?: string[]
-  page?: string
-  console?: HostConsole
-}
-
-export interface NetworkView {
-  scanning: boolean
-  /** Unix seconds of the last scan; null before the first. */
-  scanned_at: number | null
-  hosts: NetworkHost[]
-}
-
-/** What a web server on an open port answered to `GET /` (`runewatt/plugins/inspect_device`). */
-export interface PortHttp {
-  url: string
-  status: number
-  server?: string
-  title?: string
-  /** `WWW-Authenticate`: it wants a login. */
-  auth?: string
-  location?: string
-  content_type?: string
-}
-
-/** A port that accepted a connection. */
-export interface OpenPort {
-  port: number
-  /** What usually listens there (`http`, `telnet`, `Global Caché`). */
-  usually: string
-  /** What it said first, as printable text. */
-  greeting?: string
-  http?: PortHttp
-}
-
-export interface Inspection {
-  host: NetworkHost
-  ports: OpenPort[]
-}
-
-export interface Provenance {
-  /** Trust tier; absent on old servers (derive with `trustTier`). */
-  tier?: TrustTier
-  /** Server-written one-line label, e.g. "Signed by Alice (3f2a...)". */
-  label?: string
-  /** Keyless build provenance verified (Sigstore attestation pinned by a signed catalog). */
-  verified: boolean
-  /** Signed by a key in the user's trust store. */
-  signed?: boolean
-  /** Name of the trusted key that signed it. */
-  signer?: string
-  /** Only set from verified build provenance, never from the manifest. */
-  source_repo?: string
-  commit?: string
-  workflow?: string
-  /** Rekor log index of the build attestation. */
-  transparency_log_index?: number
+export type Provenance = Older<Sent.Provenance, 'tier' | 'label' | 'signed'> & {
   /** @deprecated v0.1 name of transparency_log_index */
   log_index?: number
-  /** What the manifest *claims* (packager-controlled, unverified). */
-  claimed_author?: string
-  claimed_repo?: string
-  /** Installed from (or looked up in) this GitHub repository, e.g. "github.com/alice/thermo". */
-  github_repo?: string
-  /** sha256 digest of the .rwp */
-  digest: string
 }
 
-export function trustTier(p: Provenance): TrustTier {
+export function trustTier(p: Provenance): Sent.TrustTier {
   if (p.tier) return p.tier
   if (p.verified && (p.transparency_log_index ?? p.log_index) != null) return 'verified'
   if (p.verified || p.signed) return 'signed'
   return 'sideloaded'
 }
 
-/** Which of a plugin's entities part of its dashboard proposal picks. */
-export interface SuggestionMatch {
-  domains?: string[]
-  keywords?: string[]
-  /** With device classes, either a keyword or a device class picks an entity. */
-  device_classes?: string[]
-}
+export type RegistryPlugin = Older<Sent.RegistryPlugin, 'kind' | 'tags', { capabilities: CapabilityRequest[]; provenance: Provenance; consent?: Consent }>
 
-/** How a proposal's section shows its entities (crates/runewatt-pkg/src/dashboard_suggestion.rs). */
-export interface SuggestedCard {
-  /** `tile` and `image`: a card per entity; `glance`, `list`, `logbook`: one card for all. */
-  type: 'tile' | 'image' | 'glance' | 'list' | 'logbook'
-  w?: number
-  h?: number
-  title?: string
-  options?: CardOptions
-  /** One entity shown bigger, first: on a device with `prefer_device_class` if there is one. */
-  feature?: { w?: number; h?: number; options?: CardOptions; prefer_device_class?: string }
-}
+export type PluginResources = Older<Sent.PluginResources, 'state_bytes' | 'state_bytes_limit' | 'writes_refused' | 'call_timeouts'>
 
-export interface DashboardSuggestion {
-  title: string
-  icon: string
-  columns?: number
-  badges?: SuggestionMatch
-  /** `by_area`: a section for each room its entities are in, then the rest under `title`. */
-  sections: (SuggestionMatch & { title: string; icon: string; columns?: number; span?: number; card?: SuggestedCard; by_area?: boolean })[]
-}
+export type PluginUpdate = Older<Sent.PluginUpdate, never, { changes?: ConsentDiff }>
 
-export interface RegistryPlugin {
-  setup?: PluginSetup | null
-  dashboard_suggestion?: DashboardSuggestion | null
-  tags?: string[]
-  /** OCI-style reference, e.g. "ghcr.io/acme/runewatt-hue:1.4.0" */
-  ref: string
-  id: string
-  name: string
-  version: string
-  publisher: string
-  summary: string
-  category: 'lights' | 'climate' | 'energy' | 'media' | 'security' | 'weather' | 'presence' | 'utility' | 'theme' | 'sensors' | 'shades' | 'storage'
-  /** `theme`: a theme pack — appearance only, no wasm, no permissions (absent = plugin). */
-  kind?: 'plugin' | 'theme'
-  /** What a theme pack contains (themes, dashboard templates and the services they call). */
-  theme_pack?: ThemePackSummary | null
-  capabilities: CapabilityRequest[]
-  provenance: Provenance
-  /** Entity types, namespaces, network and limits (absent on old servers / mock data). */
-  consent?: Consent
-  /** JSON Schema of the plugin's user config. */
-  config_schema?: JsonSchema | null
-  /** Languages the plugin's text is translated into, English first (absent on old servers). */
-  languages?: string[]
-  /** A network-catalog result described from catalog metadata; inspect before installing. */
-  listing_only?: boolean
-  /** Looked up on, or installed from, GitHub: the repository and release tag. */
-  github?: { repo: string; tag: string; file?: string }
-  /** The GitHub repository a community-catalog plugin (or a GitHub lookup) comes from. */
-  source?: PluginSource
-  /** Public numbers from GitHub and release dates, as of a day (community catalog: all of
-   * them; our own catalog: only the release date). */
-  stats?: PluginStats
-  /** Plugins whose name or id this one looks like (the catalog flags look-alikes). */
-  similar_to?: { id: string; name: string }[]
-  /** Another catalog's plugin with this id: installing this one would take its place. */
-  same_id_as?: { id: string; name: string; catalog?: string }
-  size_bytes: number
-  updated: string
-}
+/** What an installed plugin has besides what its package says. */
+type Installation = Omit<Sent.InstalledPlugin, keyof Sent.RegistryPlugin>
+export type InstalledPlugin = RegistryPlugin & Older<Installation, 'needs_setup' | 'warnings', { resources: PluginResources; update?: PluginUpdate }>
 
-export interface PluginSource {
-  /** `owner/repo` */
-  repo: string
-  repo_id?: number
-  /** `owner/repo` this repository is a fork of. */
-  fork_of?: string
-  /** The owner archived the repository: read-only, no more fixes. */
-  archived?: boolean
-}
+/** Which secret settings are set (`config_secrets` on an installed plugin). */
+export type ConfigSecrets = NonNullable<InstalledPlugin['config_secrets']>
 
-export interface PluginStats {
-  stars?: number
-  forks?: number
-  /** Downloads of the release files: every fetch counts, not installs. */
-  downloads?: number
-  /** ISO time of the newest release. */
-  latest_release_at?: string
-  pushed_at?: string
-  /** The day (YYYY-MM-DD) these numbers were read. */
-  as_of: string
-}
-
-export interface PluginSetup {
-  instructions: string
-  status_entity: { domain: string; unique_id: string }
-  test_service: string
-  actions?: { service: string; title: string; description: string }[]
-  /** Short plain-text steps, shown numbered. */
-  steps?: string[]
-  /** Pages to open while setting up; `url` may have `{config.<field>}` as its whole host. */
-  links?: SetupLink[]
-  /** Settings that get a "How to get this" disclosure with the steps and links. */
-  help_fields?: string[]
-  /** Browser sign-in that comes back to Runewatt: pressing `start` opens the provider in this tab,
-   * and the provider's redirect to `/api/runewatt/oauth/callback` finishes it through `finish`. */
-  oauth?: { start: string; finish: string }
-}
-
-export interface SetupLink { title: string; url: string; qr?: boolean }
-
-export interface SetupStatus {
-  state: 'installed' | 'needs_setup' | 'needs_pairing' | 'connected' | 'unavailable'
-  runtime: string
-  detail?: string | null
-  action_error?: string
-  authorization_url?: string
-  /** Sign in on another device: open `url`, enter `code`. `url_complete` carries the code
-   * (for the QR code); `expires_in` is seconds left when the server answered. */
-  sign_in?: { url: string; code: string; url_complete?: string; expires_in?: number }
-  /** Something to do at the device itself, such as pressing its link button. */
-  prompt?: { text: string; expires_in?: number }
-  config_choices?: Record<string, ConfigChoice[]>
-}
-
-export interface ConfigChoice { value: string; label: string; description?: string }
-
-export interface ThemePackSummary {
-  /** `app`: an app theme (Settings › Appearance) rather than a dashboard theme. */
-  themes: { id: string; name: string; scheme: 'light' | 'dark'; family?: string | null; variant?: string | null; palette?: Record<string, string>; app?: boolean }[]
-  templates: { id: string; title: string }[]
-  /** Services the templates' buttons call; sensitive ones always ask for confirmation. */
-  actions: { service: string; sensitive: boolean }[]
-  images: number
-  error?: string
-}
-
-/**
- * `invalid`: the installed package can no longer be loaded (e.g. refused by stricter validation
- * after an upgrade). `active`: an enabled theme pack (nothing runs).
- */
-/** `retrying`: the plugin's start-up said no (the network is down, a device doesn't answer); it tries again on its own. */
-export type PluginStatus = 'running' | 'starting' | 'retrying' | 'stopped' | 'crashed' | 'disabled' | 'invalid' | 'active'
-
-export interface PluginResources {
-  cpu_pct: number
-  mem_bytes: number
-  mem_limit_bytes: number
-  /** Restarts in the last 24h */
-  restarts: number
-  /** Host memory pinned by its entity states, and the budget. */
-  state_bytes?: number
-  state_bytes_limit?: number
-  writes_refused?: number
-  call_timeouts?: number
-}
-
-/**
- * Which secret settings are set: `true`/`false` for each, and for a list of objects one
- * `{field: set}` per entry, in the list's order.
- */
-export type ConfigSecrets = Record<string, boolean | Record<string, boolean>[]>
+export type PluginStatsEvent = Older<Sent.PluginStatsEvent, 'needs_setup', { resources: PluginResources }>
 
 /** The subset of JSON Schema the config form renders. */
 export interface JsonSchema {
@@ -506,66 +134,8 @@ export interface JsonSchema {
   additionalProperties?: boolean
 }
 
-/** A newer release of a plugin installed from GitHub. */
-export interface GithubUpdate {
-  /** owner/repo */
-  repo: string
-  /** Release tags. */
-  installed: string
-  latest: string
-}
-
-/**
- * Why a newer release from Runewatt's own catalogs didn't install by itself:
- * `review` it asks for more than was approved; `not_official` it isn't signed by Runewatt's own keys;
- * `auto_update_off` it asks for nothing new, but automatic updates are off; `failed` the last try failed;
- * `pending` the next check installs it; `newer_runewatt` it needs a plugin API or manifest format only a
- * newer Runewatt has, so it installs once Runewatt is updated.
- */
-export type UpdateHeld = 'review' | 'not_official' | 'auto_update_off' | 'failed' | 'pending' | 'newer_runewatt'
-
-/** A newer release an installed plugin can take (`update` on runewatt/plugins/list). */
-export interface PluginUpdate {
-  /** What to inspect, plan and install (`id@version`). */
-  ref: string
-  version: string
-  held: UpdateHeld
-  /** The owner has to approve it (review, not_official): counted on the navigation. */
-  needs_ok: boolean
-  /** The server's own words for why it waits (English). */
-  reason?: string
-  /** What it asks for beyond what was approved, when that's why it waits. */
-  changes?: ConsentDiff
-}
-
-export interface InstalledPlugin extends RegistryPlugin {
-  plugin_id: string
-  status: PluginStatus
-  grants: string[]
-  entities: number
-  resources: PluginResources
-  last_error?: string
-  /** The config it runs with, without its secrets. */
-  config?: Record<string, unknown>
-  config_hidden?: boolean
-  /** Whether each secret setting (a password, a token) is set; they're never sent back. */
-  config_secrets?: ConfigSecrets
-  /** Revocation reason from the catalog, if revoked. */
-  revoked?: string
-  /** Problems the owner should look at, e.g. a sensitive entity id another plugin holds. */
-  warnings?: string[]
-  /** Waiting for its owner: settings it requires are empty, or its setup says to set it up or pair it. */
-  needs_setup?: boolean
-  /** A newer release from Runewatt's own catalogs (absent when it's up to date, or on older servers). */
-  update?: PluginUpdate
-}
-
-export interface PluginStatsEvent {
-  plugin_id: string
-  status: PluginStatus
-  needs_setup?: boolean
-  resources: PluginResources
-}
+/** How risky a capability is, as the app shows it (the server says `review` for `medium`). */
+export type Risk = 'low' | 'medium' | 'high'
 
 export interface CapabilityInfo {
   title: string

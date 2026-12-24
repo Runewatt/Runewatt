@@ -13,12 +13,14 @@
 //! nothing leaves the network.
 //! A scan runs shortly after start and then every half hour, and can be turned off.
 
+use super::inventory::HostKind;
+use super::replies::{self, reply};
 use parking_lot::Mutex;
 use runewatt_lan::{LiveNet, MdnsService, Network, SsdpResponse};
 use runewatt_pkg::Index;
 use runewatt_pkg::discovery::{BleSeen, Discovery, SsdpSeen};
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -161,48 +163,91 @@ pub struct Heard {
     pub http: Vec<super::probes::HttpAnswer>,
 }
 
+/// How a device was heard.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FoundVia"))]
+#[serde(rename_all = "lowercase")]
+pub enum Via {
+    #[default]
+    Mdns,
+    Ssdp,
+    Usb,
+    Ble,
+    /// It answered a probe of its own protocol (`probes.rs`).
+    Probe,
+    /// It announced itself on the built-in MQTT broker.
+    Mqtt,
+    /// It answered a request the plugin's manifest names.
+    Http,
+    /// By its name, maker or model in the network scan.
+    Host,
+}
+
+impl Via {
+    /// As it is sent, for plugins (`runewatt:scan`).
+    fn as_str(self) -> &'static str {
+        match self {
+            Via::Mdns => "mdns",
+            Via::Ssdp => "ssdp",
+            Via::Usb => "usb",
+            Via::Ble => "ble",
+            Via::Probe => "probe",
+            Via::Mqtt => "mqtt",
+            Via::Http => "http",
+            Via::Host => "host",
+        }
+    }
+}
+
+/// A device a catalog plugin is for.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FoundDevice"))]
 pub struct Device {
-    /// `mdns`, `ssdp`, `usb`, `ble`, `probe`, `mqtt`, `http` or `host`.
-    pub via: &'static str,
+    pub via: Via,
     /// What the device calls itself, as it said it (untrusted text, made printable).
     pub label: String,
     /// Its address, port path or Bluetooth address.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub address: Option<String>,
     /// Its own web page (`http://<address>/`).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub page: Option<String>,
     /// Runewatt can point it at the built-in broker (`runewatt/plugins/setup_device`).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub setup: Option<Setup>,
     /// Pointed at the built-in broker since the scan: it restarts and joins.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
     pub set_up: bool,
 }
 
 /// How a device can be pointed at the built-in broker.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "DeviceSetup"))]
 pub struct Setup {
     /// `tasmota`: over its web API.
+    #[cfg_attr(test, ts(type = "'tasmota'"))]
     pub kind: &'static str,
     /// The broker it uses now (`host:port`), when it said.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub broker: Option<String>,
     /// It has a web password, which is needed to set it up.
     pub locked: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// A plugin, and the devices heard that it is for.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Found {
     pub plugin_id: String,
     pub name: String,
     pub devices: Vec<Device>,
     /// The plugin's patterns say `generic` (HomeKit, ONVIF): see [`suggested`].
-    #[serde(skip)]
     pub generic: bool,
     /// Plugins for another part of the same devices: see [`suggested`].
-    #[serde(skip)]
     pub alongside: Vec<String>,
 }
 
@@ -295,21 +340,21 @@ pub fn host_matches(patterns: &[Pattern], hosts: &[super::inventory::Host]) -> V
 
 /// How the network scan's host `h` matches one plugin's patterns: `host` (its name, maker or
 /// model) or `mdns` (a service it announced), and what to call it.
-fn host_match<'a>(d: &Discovery, h: &'a super::inventory::Host) -> Option<(&'static str, &'a str)> {
+fn host_match<'a>(d: &Discovery, h: &'a super::inventory::Host) -> Option<(Via, &'a str)> {
     // This machine, and containers' and VPNs' own networks, aren't devices.
-    if h.kind == "this" || h.network.is_some() {
+    if h.kind == HostKind::This || h.network.is_some() {
         return None;
     }
     let (name, maker, model) = (h.hostname.as_deref(), h.maker.as_deref(), h.model.as_deref());
     let shown = h.name.as_deref().or(h.hostname.as_deref()).or(h.model.as_deref()).unwrap_or(&h.address);
     if d.host.iter().any(|m| m.matches(name, maker, model)) {
-        return Some(("host", shown));
+        return Some((Via::Host, shown));
     }
     let s = h.services.iter().find(|s| {
         let ty = format!("{}.local.", s.kind);
-        s.via == "mdns" && d.mdns.iter().any(|m| m.matches(&ty, s.name.as_deref().unwrap_or_default()))
+        s.via == Via::Mdns && d.mdns.iter().any(|m| m.matches(&ty, s.name.as_deref().unwrap_or_default()))
     })?;
-    Some(("mdns", s.name.as_deref().unwrap_or(shown)))
+    Some((Via::Mdns, s.name.as_deref().unwrap_or(shown)))
 }
 
 /// What one plugin's own patterns `d` match among the last network scan's `hosts` and the last
@@ -332,7 +377,7 @@ pub fn scan_matches(
                     hostname: text(h.hostname.as_deref()),
                     maker: text(h.maker.as_deref()),
                     model: text(h.model.as_deref()),
-                    via: via.into(),
+                    via: via.as_str().into(),
                 });
             }
         }
@@ -352,7 +397,7 @@ pub fn scan_matches(
                 .or_else(|| text(h.and_then(|h| h.hostname.as_deref()))),
             maker: text(h.and_then(|h| h.maker.as_deref())),
             model: text(h.and_then(|h| h.model.as_deref())),
-            via: "mdns".into(),
+            via: Via::Mdns.as_str().into(),
         });
     }
     out.truncate(MAX_DEVICES);
@@ -437,7 +482,7 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
                 let name = [&desc.friendly_name, &desc.model, &r.server].into_iter().flatten().next();
                 let name = name.map_or_else(|| r.search_target.clone(), Clone::clone);
                 devices.push(Device {
-                    via: "ssdp",
+                    via: Via::Ssdp,
                     label: label(&name),
                     address: Some(r.address.clone()),
                     ..Device::default()
@@ -449,7 +494,7 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
             if d.mdns.iter().any(|m| m.matches(&s.service_type, name)) {
                 let address = s.addresses.first().cloned();
                 let page = address.as_deref().and_then(|a| web_page(s, a));
-                devices.push(Device { via: "mdns", label: label(name), address, page, ..Device::default() });
+                devices.push(Device { via: Via::Mdns, label: label(name), address, page, ..Device::default() });
             }
         }
         for port in &heard.usb {
@@ -457,7 +502,7 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
             if d.usb.iter().any(|m| m.matches(vid, pid, port.product.as_deref(), None)) {
                 let name = port.product.clone().unwrap_or_else(|| format!("{vid:04x}:{pid:04x}"));
                 devices.push(Device {
-                    via: "usb",
+                    via: Via::Usb,
                     label: label(&name),
                     address: Some(port.path.clone()),
                     ..Device::default()
@@ -470,7 +515,7 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
             if d.ble.iter().any(|m| m.matches(&seen)) {
                 let name = ad.name.clone().unwrap_or_else(|| ad.address.clone());
                 devices.push(Device {
-                    via: "ble",
+                    via: Via::Ble,
                     label: label(&name),
                     address: Some(ad.address.clone()),
                     ..Device::default()
@@ -482,13 +527,13 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
             if let Some(f) = d.mqtt.iter().find(|f| runewatt_pkg::discovery::topic_matches(f, topic)) {
                 let (name, address) = announced(f, topic, payload);
                 let page = address.as_ref().map(|a| format!("http://{}/", host_part(a)));
-                devices.push(Device { via: "mqtt", label: name, address, page, ..Device::default() });
+                devices.push(Device { via: Via::Mqtt, label: name, address, page, ..Device::default() });
             }
         }
         for a in &heard.http {
             if let Some(m) = d.http.iter().find(|m| m.port == a.port && m.path == a.path && m.matches(&a.json)) {
                 devices.push(Device {
-                    via: "http",
+                    via: Via::Http,
                     label: label(&m.label(&a.json).unwrap_or_else(|| p.name.clone())),
                     address: Some(a.address.to_string()),
                     ..Device::default()
@@ -498,7 +543,7 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
         for x in &heard.probed {
             if d.probe.iter().any(|p| p == x.probe) {
                 devices.push(Device {
-                    via: "probe",
+                    via: Via::Probe,
                     label: label(&x.label),
                     address: Some(x.address.clone()),
                     page: x.page.clone(),
@@ -874,7 +919,7 @@ impl Scanner {
     /// plugins for it as [`Scanner::network_view`] lists them.
     pub fn network_host(&self, address: &str, installed: &BTreeSet<String>) -> Option<super::inventory::Host> {
         let st = self.state.lock();
-        let h = st.network.as_ref()?.1.iter().find(|h| h.address == address && h.kind != "this")?;
+        let h = st.network.as_ref()?.1.iter().find(|h| h.address == address && h.kind != HostKind::This)?;
         Some(shown_host(h, &suggested(&st.found, installed)))
     }
 
@@ -885,10 +930,10 @@ impl Scanner {
         let shown = suggested(&st.found, installed);
         let hosts: Vec<super::inventory::Host> =
             st.network.as_ref().map_or(&[][..], |n| &n.1[..]).iter().map(|h| shown_host(h, &shown)).collect();
-        json!({
-            "scanning": self.network_scanning.load(Ordering::Relaxed),
-            "scanned_at": st.network.as_ref().map(|n| n.0),
-            "hosts": hosts,
+        reply(replies::NetworkView {
+            scanning: self.network_scanning.load(Ordering::Relaxed),
+            scanned_at: st.network.as_ref().map(|n| n.0),
+            hosts,
         })
     }
 
@@ -913,19 +958,20 @@ impl Scanner {
     /// plugin suggested per device ([`suggested`]).
     pub fn view(&self, installed: &BTreeSet<String>) -> Value {
         let st = self.state.lock();
-        let found: Vec<Value> = suggested(&st.found, installed)
-            .iter()
-            .map(|f| {
-                let mut v = json!(f);
-                v["installed"] = json!(installed.contains(&f.plugin_id));
-                v
+        let found = suggested(&st.found, installed)
+            .into_iter()
+            .map(|f| replies::FoundPlugin {
+                installed: installed.contains(&f.plugin_id),
+                plugin_id: f.plugin_id,
+                name: f.name,
+                devices: f.devices,
             })
             .collect();
-        json!({
-            "enabled": self.enabled(),
-            "scanning": self.scanning.load(Ordering::Relaxed),
-            "scanned_at": st.scanned_at,
-            "found": found,
+        reply(replies::Discovered {
+            enabled: self.enabled(),
+            scanning: self.scanning.load(Ordering::Relaxed),
+            scanned_at: st.scanned_at,
+            found,
         })
     }
 }
@@ -944,6 +990,7 @@ mod tests {
     use super::*;
     use runewatt_lan::runewatt_ble::Advertisement;
     use runewatt_lan::runewatt_serial::PortInfo;
+    use serde_json::json;
 
     fn pattern(id: &str, d: Value) -> Pattern {
         Pattern { id: id.into(), name: id.to_uppercase(), discovery: serde_json::from_value(d).unwrap() }
@@ -956,13 +1003,12 @@ mod tests {
             address: address.into(),
             hostname: hostname.map(Into::into),
             maker: maker.map(Into::into),
-            kind: "unknown",
             ..Host::default()
         };
         let hosts = [
             host("192.168.0.24", Some("Miele-001D63FFFEAF107B.local"), Some("Miele & Cie")),
             host("192.168.0.240", None, Some("JVC KENWOOD")),
-            Host { kind: "this", ..host("192.168.0.150", Some("Miele-server"), None) },
+            Host { kind: HostKind::This, ..host("192.168.0.150", Some("Miele-server"), None) },
             Host {
                 network: Some(HostNetwork { kind: "container", evidence: "interface", interface: None }),
                 ..host("172.18.0.9", Some("Miele-in-a-box"), None)
@@ -974,7 +1020,7 @@ mod tests {
             pattern("hue", json!({"mdns": ["_hue._tcp.local."]})),
         ];
         let got = host_matches(&patterns, &hosts);
-        let summary: Vec<(&str, &str, Option<&str>, &str)> = got
+        let summary: Vec<(&str, Via, Option<&str>, &str)> = got
             .iter()
             .flat_map(|f| {
                 f.devices.iter().map(move |d| (f.plugin_id.as_str(), d.via, d.address.as_deref(), d.label.as_str()))
@@ -983,8 +1029,8 @@ mod tests {
         assert_eq!(
             summary,
             [
-                ("miele", "host", Some("192.168.0.24"), "Miele-001D63FFFEAF107B.local"),
-                ("jvc", "host", Some("192.168.0.240"), "192.168.0.240"),
+                ("miele", Via::Host, Some("192.168.0.24"), "Miele-001D63FFFEAF107B.local"),
+                ("jvc", Via::Host, Some("192.168.0.240"), "192.168.0.240"),
             ]
         );
 
@@ -993,7 +1039,7 @@ mod tests {
             plugin_id: "miele".into(),
             name: "MIELE".into(),
             devices: vec![Device {
-                via: "mdns",
+                via: Via::Mdns,
                 label: "Kitchen".into(),
                 address: Some("192.168.0.24".into()),
                 ..Device::default()
@@ -1016,17 +1062,17 @@ mod tests {
             address: address.into(),
             hostname: hostname.map(Into::into),
             maker: maker.map(Into::into),
-            kind: "tv",
+            kind: HostKind::Tv,
             ..Host::default()
         };
         let hosts = [
             host("192.168.0.169", Some("Samsung.local"), Some("Samsung Electronics Co.,Ltd")),
             Host { model: Some("QN65LS03B".into()), ..host("192.168.0.170", None, None) },
             host("192.168.0.24", Some("Miele-001D63FFFEAF107B.local"), Some("Miele & Cie")),
-            Host { kind: "this", ..host("192.168.0.150", Some("Samsung"), Some("Samsung")) },
+            Host { kind: HostKind::This, ..host("192.168.0.150", Some("Samsung"), Some("Samsung")) },
             Host {
                 services: vec![Service {
-                    via: "mdns",
+                    via: Via::Mdns,
                     kind: "_samsungtv._tcp".into(),
                     name: Some("[TV] Den".into()),
                     port: Some(8002),
@@ -1171,7 +1217,7 @@ mod tests {
         assert_eq!(
             found[4].devices,
             [Device {
-                via: "probe",
+                via: Via::Probe,
                 label: "LIFX d0:73:d5:01:02:03".into(),
                 address: Some("192.168.1.9".into()),
                 ..Device::default()
@@ -1182,7 +1228,7 @@ mod tests {
         assert_eq!(
             found[0].devices,
             [Device {
-                via: "ssdp",
+                via: Via::Ssdp,
                 label: "Hue Bridge (192.168.1.20)".into(),
                 address: Some("192.168.1.20".into()),
                 ..Device::default()
@@ -1240,9 +1286,9 @@ mod tests {
         assert_eq!(
             got,
             [
-                ("elgato", "http", "Elgato Key Light", Some("192.168.0.170")),
+                ("elgato", Via::Http, "Elgato Key Light", Some("192.168.0.170")),
                 // A key with no text to show: the plugin's name.
-                ("named", "http", "NAMED", Some("192.168.0.173")),
+                ("named", Via::Http, "NAMED", Some("192.168.0.173")),
             ]
         );
         let many: Vec<Pattern> = (0..MAX_HTTP_ENDPOINTS + 3)
@@ -1286,7 +1332,7 @@ mod tests {
         let found = matches(&patterns, &heard);
         assert_eq!(found.len(), 2);
         let mqtt = |label: &str, address: Option<&str>| Device {
-            via: "mqtt",
+            via: Via::Mqtt,
             label: label.into(),
             address: address.map(Into::into),
             page: address.map(|a| format!("http://{a}/")),
@@ -1298,7 +1344,7 @@ mod tests {
                 mqtt("Desk lamp", Some("192.168.1.50")),
                 mqtt("0A0B0C0D0E0F", None),
                 Device {
-                    via: "probe",
+                    via: Via::Probe,
                     label: "Kettle".into(),
                     address: Some("192.168.1.51".into()),
                     page: Some("http://192.168.1.51/".into()),
@@ -1325,7 +1371,7 @@ mod tests {
             devices: devices
                 .iter()
                 .map(|(label, address)| Device {
-                    via: "mdns",
+                    via: Via::Mdns,
                     label: (*label).into(),
                     address: address.map(Into::into),
                     ..Device::default()
@@ -1529,7 +1575,7 @@ mod tests {
     fn smart_bridge() -> super::super::inventory::Host {
         use super::super::inventory::{Host, Service};
         let mdns = |kind: &str, name: &str, port: u16| Service {
-            via: "mdns",
+            via: Via::Mdns,
             kind: kind.into(),
             name: Some(name.into()),
             port: Some(port),
@@ -1542,7 +1588,7 @@ mod tests {
             name: Some("Smart Bridge 2".into()),
             hostname: Some("Lutron-02bfd152".into()),
             model: Some("Smart Bridge 2".into()),
-            kind: "hub",
+            kind: HostKind::Hub,
             services: vec![
                 mdns("_hap._tcp", "Smart Bridge 2", 4548),
                 mdns("_lap._tcp", "LAP Service", 8083),
@@ -1566,7 +1612,7 @@ mod tests {
         assert_eq!(
             found[0].devices,
             [Device {
-                via: "mdns",
+                via: Via::Mdns,
                 label: "Lutron Status".into(),
                 address: Some("192.168.0.107".into()),
                 ..Device::default()
@@ -1580,7 +1626,7 @@ mod tests {
         assert_eq!(shown(&suggested(&found, &BTreeSet::new())), [shown(&found)[1].clone()]);
         // A host pattern still names a host by its own name.
         let named = pattern("named", json!({"host": [{"hostname": "Lutron-*"}], "mdns": ["_nope._tcp.local."]}));
-        assert_eq!(host_matches(&[named], &hosts)[0].devices[0].via, "host");
+        assert_eq!(host_matches(&[named], &hosts)[0].devices[0].via, Via::Host);
     }
 
     #[test]

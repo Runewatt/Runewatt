@@ -1,5 +1,6 @@
 //! Tokenless plugin UI bridge. Every request rechecks installation, package identity,
 //! owned targets, the page's exact action list and the viewer's normal service scopes.
+use super::replies::PluginPage;
 use super::*;
 use runewatt_core::Runewatt;
 use runewatt_pkg::i18n::{self, Catalog};
@@ -113,14 +114,15 @@ impl PluginUi {
     }
     /// A page as the viewer reads it: title, labels and text from the plugin's translation
     /// files (docs/localization.md). Services, consent and checks use the manifest's page.
-    fn summary(&self, pkg: &Package, cat: &Catalog, lang: &str, page: &UiPage, entity: Option<&str>) -> Value {
+    fn summary(&self, pkg: &Package, cat: &Catalog, lang: &str, page: &UiPage, entity: Option<&str>) -> PluginPage {
         let m = pkg.manifest();
-        let mut v = serde_json::to_value(i18n::localize_page(page, cat, lang)).unwrap();
-        v["plugin_id"] = json!(m.id);
-        v["plugin_name"] = json!(cat.text(lang, &["name"], Some(&m.name), &[]).unwrap_or_else(|| m.name.clone()));
-        v["digest"] = json!(pkg.digest());
-        v["entity_id"] = json!(entity);
-        v
+        PluginPage {
+            page: i18n::localize_page(page, cat, lang),
+            plugin_id: m.id.clone(),
+            plugin_name: cat.text(lang, &["name"], Some(&m.name), &[]).unwrap_or_else(|| m.name.clone()),
+            digest: pkg.digest().to_owned(),
+            entity_id: entity.map(str::to_owned),
+        }
     }
     fn list(&self, req: &WsRequest) -> Result<Value, WsError> {
         if req.scopes.share().is_some() {

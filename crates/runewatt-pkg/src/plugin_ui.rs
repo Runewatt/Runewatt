@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct UiPage {
     pub id: String,
@@ -11,10 +12,12 @@ pub struct UiPage {
     pub icon: String,
     pub components: Vec<Component>,
     /// page, entity, card; an entity-bound page requires an explicitly selected owned entity.
+    #[cfg_attr(feature = "ts", ts(type = "('page' | 'entity' | 'card')[]"))]
     pub placements: Vec<String>,
     #[serde(default)]
     pub entity_domains: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub requires_attribute: Option<String>,
     /// Exact service names, restricted to the plugin's own namespaces/entity domains.
     #[serde(default)]
@@ -94,6 +97,7 @@ pub fn consent(m: &Manifest) -> Vec<String> {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "UiComponent"))]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Component {
     Text {
@@ -103,6 +107,7 @@ pub enum Component {
         label: String,
         service: String,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(type = "Record<string, unknown>"))]
         data: BTreeMap<String, serde_json::Value>,
     },
     Form {
@@ -129,12 +134,14 @@ pub enum Component {
 }
 /// A button on each search result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "UiAction"))]
 #[serde(deny_unknown_fields)]
 pub struct Action {
     pub label: String,
     pub service: String,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "UiField"))]
 #[serde(deny_unknown_fields)]
 pub struct Field {
     pub name: String,
@@ -142,6 +149,7 @@ pub struct Field {
     pub kind: FieldKind,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "UiFieldKind"))]
 #[serde(rename_all = "snake_case")]
 pub enum FieldKind {
     Text,

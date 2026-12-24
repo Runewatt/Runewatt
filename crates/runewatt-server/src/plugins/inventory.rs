@@ -8,7 +8,7 @@
 //! (only from the device that answered), then reads the neighbor table and looks up each
 //! address's name in DNS. Nothing leaves the network.
 
-use super::discovery::{self, Description, Found};
+use super::discovery::{self, Description, Found, Via};
 use runewatt_lan::consoles::{self, Console};
 use runewatt_lan::{LiveNet, MdnsService, Network, SsdpResponse, oui, sysnet};
 use serde::Serialize;
@@ -73,68 +73,113 @@ pub const COMMON_TYPES: [&str; 41] = [
     "_nut._tcp",
 ];
 
+/// What a host is, as far as what it announced tells.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum HostKind {
+    /// The machine Runewatt runs on.
+    This,
+    Router,
+    Printer,
+    Camera,
+    Game,
+    Tv,
+    Speaker,
+    Media,
+    Storage,
+    Hub,
+    Light,
+    Smart,
+    Computer,
+    /// A phone, a tablet or a watch.
+    Personal,
+    #[default]
+    Unknown,
+}
+
 /// One host on the network.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "NetworkHost"))]
 pub struct Host {
     pub address: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub mac: Option<String>,
     /// Who made its network card, from the MAC address.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub maker: Option<String>,
     /// Its MAC address is one it made up (phones and computers do, for privacy).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
     pub private_mac: bool,
     /// What it calls itself (untrusted text, made printable).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub name: Option<String>,
     /// Its mDNS host name or its name in DNS.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub hostname: Option<String>,
     /// Maker and model, as it said them.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub model: Option<String>,
-    /// A guess at what it is: `this`, `router`, `printer`, `camera`, `game`, `tv`, `speaker`,
-    /// `media`, `storage`, `hub`, `light`, `smart`, `computer`, `personal` or `unknown`.
-    pub kind: &'static str,
+    /// A guess at what it is.
+    pub kind: HostKind,
     pub services: Vec<Service>,
     /// The catalog plugins the last discovery scan found here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
     pub plugins: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub page: Option<String>,
     /// A game console or Steam: what it said about itself (on or resting, what it's playing).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub console: Option<Console>,
     /// Virtual-network evidence, kept separate from the device's type.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub network: Option<HostNetwork>,
 }
 
+/// The virtual network a host is on.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct HostNetwork {
+    #[cfg_attr(test, ts(type = "'container' | 'vpn' | 'virtual'"))]
     pub kind: &'static str,
+    /// How it was told: by this machine's own interface, or by the MAC address.
+    #[cfg_attr(test, ts(type = "'interface' | 'mac'"))]
     pub evidence: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub interface: Option<String>,
 }
 
 /// One thing a host advertises.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "HostService"))]
 pub struct Service {
-    /// `mdns` or `ssdp`.
-    pub via: &'static str,
+    /// Heard by mDNS or SSDP.
+    pub via: Via,
     /// The mDNS service type without `.local.` (`_airplay._tcp`), or the SSDP device or
     /// service type (`urn:schemas-upnp-org:device:MediaRenderer:1`).
     #[serde(rename = "type")]
     pub kind: String,
     /// Its instance name (mDNS) or friendly name (SSDP).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub port: Option<u16>,
     /// Its mDNS TXT record (model ids, firmware versions, …), at most 16 entries.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(test, ts(optional, type = "Record<string, string>"))]
     pub txt: BTreeMap<String, String>,
 }
 
@@ -310,7 +355,7 @@ fn txt<'a>(s: &'a MdnsService, key: &str) -> Option<&'a str> {
 pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
     let mut by: BTreeMap<Ipv4Addr, Host> = BTreeMap::new();
     for ip in addresses(heard).into_iter().take(MAX_HOSTS) {
-        by.insert(ip, Host { address: ip.to_string(), kind: "unknown", ..Host::default() });
+        by.insert(ip, Host { address: ip.to_string(), ..Host::default() });
     }
     for (ip, mac) in &heard.neighbors {
         if let Some(h) = by.get_mut(ip) {
@@ -335,7 +380,7 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
         let kind = r.search_target.clone();
         if kind != "upnp:rootdevice" && !kind.starts_with("uuid:") && !h.services.iter().any(|s| s.kind == kind) {
             h.services.push(Service {
-                via: "ssdp",
+                via: Via::Ssdp,
                 kind,
                 name: desc.friendly_name.as_deref().map(discovery::label),
                 port: None,
@@ -363,7 +408,7 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
             });
             let better =
                 matches!(ty.as_str(), "_googlecast._tcp" | "_airplay._tcp" | "_device-info._tcp" | "_sonos._tcp");
-            if h.name.is_none() || (better && named.is_some() && !h.services.iter().any(|x| x.via == "ssdp")) {
+            if h.name.is_none() || (better && named.is_some() && !h.services.iter().any(|x| x.via == Via::Ssdp)) {
                 h.name = named.clone().or(h.name.take());
             }
             if h.model.is_none() {
@@ -375,7 +420,7 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
             if !h.services.iter().any(|x| x.kind == ty) && h.services.len() < MAX_SERVICES {
                 let txt = s.txt.iter().take(16).map(|(k, v)| (discovery::label(k), discovery::label(v))).collect();
                 h.services.push(Service {
-                    via: "mdns",
+                    via: Via::Mdns,
                     kind: ty.clone(),
                     name: Some(instance.clone()),
                     port: Some(s.port),
@@ -441,21 +486,21 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
 }
 
 /// A guess at what a host is, from what it advertises, its maker and its plugins.
-pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
+pub fn kind(h: &Host, own: bool, gateway: bool) -> HostKind {
     let has = |t: &str| h.services.iter().any(|s| s.kind.eq_ignore_ascii_case(t));
-    let ssdp = |part: &str| h.services.iter().any(|s| s.via == "ssdp" && s.kind.contains(part));
+    let ssdp = |part: &str| h.services.iter().any(|s| s.via == Via::Ssdp && s.kind.contains(part));
     // Catalog ids are reverse-DNS (`runewatt.hue`); the last part names the plugin.
     let plugin = |ids: &[&str]| h.plugins.iter().any(|p| ids.contains(&p.rsplit('.').next().unwrap_or(p)));
     let maker = |names: &[&str]| h.maker.as_deref().is_some_and(|m| names.iter().any(|n| m.contains(n)));
     let console = h.console.as_ref();
     if own {
-        "this"
+        HostKind::This
     } else if console.is_some_and(|c| c.platform != "steam" || c.model == "Steam Deck") {
-        "game"
+        HostKind::Game
     } else if console.is_some() {
-        "computer"
+        HostKind::Computer
     } else if gateway || ssdp(":InternetGatewayDevice:") || ssdp(":WANDevice:") {
-        "router"
+        HostKind::Router
     } else if has("_ipp._tcp")
         || has("_ipps._tcp")
         || has("_printer._tcp")
@@ -463,27 +508,27 @@ pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
         || ssdp(":Printer:")
         || plugin(&["ipp"])
     {
-        "printer"
+        HostKind::Printer
     } else if has("_axis-video._tcp") || plugin(&["onvif", "rtsp-camera", "unifi"]) && !has("_http._tcp") {
-        "camera"
+        HostKind::Camera
     } else if maker(&["Nintendo", "Sony Interactive", "Valve"]) {
-        "game"
+        HostKind::Game
     } else if has("_androidtvremote2._tcp")
         || has("_amzn-wplay._tcp")
         || plugin(&["samsung-tv", "webos", "bravia", "roku", "jvc-projector"])
         || ssdp("dial-multiscreen-org")
     {
-        "tv"
+        HostKind::Tv
     } else if has("_sonos._tcp")
         || has("_spotify-connect._tcp")
         || ssdp(":ZonePlayer:")
         || plugin(&["sonos", "heos", "musiccast"])
     {
-        "speaker"
+        HostKind::Speaker
     } else if has("_googlecast._tcp") || has("_airplay._tcp") || has("_raop._tcp") || ssdp(":MediaRenderer:") {
-        "media"
+        HostKind::Media
     } else if has("_adisk._tcp") || has("_afpovertcp._tcp") || has("_nfs._tcp") || maker(&["Synology", "QNAP"]) {
-        "storage"
+        HostKind::Storage
     } else if has("_hue._tcp")
         || has("_home-assistant._tcp")
         || has("_mqtt._tcp")
@@ -491,9 +536,9 @@ pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
         || plugin(&["hue", "lutron", "powerview", "sofabaton", "homekit", "ir"])
         || maker(&["BroadLink", "Broadlink", "Global Cache"])
     {
-        "hub"
+        HostKind::Hub
     } else if has("_wled._tcp") || plugin(&["lifx", "wiz", "nanoleaf", "yeelight", "wled", "govee"]) {
-        "light"
+        HostKind::Light
     } else if has("_hap._tcp")
         || has("_hap._udp")
         || has("_matter._tcp")
@@ -502,9 +547,9 @@ pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
         || maker(&["Espressif", "Tuya", "Shelly", "Allterco"])
         || plugin(&["tasmota", "shelly", "esphome", "tuya", "switchbot", "wiz", "kasa"])
     {
-        "smart"
+        HostKind::Smart
     } else if has("_apple-mobdev2._tcp") || h.private_mac && h.services.is_empty() && h.network.is_none() {
-        "personal"
+        HostKind::Personal
     } else if has("_ssh._tcp")
         || has("_sftp-ssh._tcp")
         || has("_rfb._tcp")
@@ -513,9 +558,9 @@ pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
         || has("_companion-link._tcp")
         || maker(&["Raspberry Pi", "Intel", "Dell", "Lenovo", "ASUSTek", "Micro-Star"])
     {
-        "computer"
+        HostKind::Computer
     } else {
-        "unknown"
+        HostKind::Unknown
     }
 }
 
@@ -609,7 +654,7 @@ mod tests {
             plugin_id: "tasmota".into(),
             name: "Tasmota".into(),
             devices: vec![discovery::Device {
-                via: "probe",
+                via: Via::Probe,
                 label: "Desk lamp".into(),
                 address: Some("192.168.1.20".into()),
                 page: Some("http://192.168.1.20/".into()),
@@ -622,21 +667,24 @@ mod tests {
         let by = |ip: &str| hosts.iter().find(|h| h.address == ip).unwrap();
         assert_eq!(hosts.len(), 10, "the public address is left out");
         let ps = by("192.168.1.80");
-        assert_eq!((ps.kind, ps.name.as_deref(), ps.model.as_deref()), ("game", Some("Living Room PS5"), Some("PS5")));
+        assert_eq!(
+            (ps.kind, ps.name.as_deref(), ps.model.as_deref()),
+            (HostKind::Game, Some("Living Room PS5"), Some("PS5"))
+        );
         assert_eq!(ps.console.as_ref().map(|c| c.state), Some("standby"));
-        assert_eq!(by("192.168.1.81").kind, "game");
+        assert_eq!(by("192.168.1.81").kind, HostKind::Game);
         let pc = by("192.168.1.70");
-        assert_eq!((pc.kind, pc.model.as_deref()), ("computer", Some("Steam on Windows")));
+        assert_eq!((pc.kind, pc.model.as_deref()), (HostKind::Computer, Some("Steam on Windows")));
         let r = by("192.168.1.1");
         assert_eq!(
             (r.kind, r.name.as_deref(), r.model.as_deref(), r.maker.as_deref()),
-            ("router", Some("Home router"), Some("Acme R1"), Some("Google"))
+            (HostKind::Router, Some("Home router"), Some("Acme R1"), Some("Google"))
         );
-        assert_eq!(by("192.168.1.10").kind, "this");
+        assert_eq!(by("192.168.1.10").kind, HostKind::This);
         let plug = by("192.168.1.20");
         assert_eq!(
             (plug.kind, plug.name.as_deref(), plug.hostname.as_deref()),
-            ("smart", Some("Desk lamp"), Some("esp-plug.lan"))
+            (HostKind::Smart, Some("Desk lamp"), Some("esp-plug.lan"))
         );
         assert_eq!(
             (plug.plugins.clone(), plug.page.as_deref()),
@@ -644,17 +692,17 @@ mod tests {
         );
         let phone = by("192.168.1.30");
         assert!(phone.private_mac && phone.maker.is_none());
-        assert_eq!(phone.kind, "personal");
-        assert_eq!(by("192.168.1.40").kind, "hub");
+        assert_eq!(phone.kind, HostKind::Personal);
+        assert_eq!(by("192.168.1.40").kind, HostKind::Hub);
         let cast = by("192.168.1.50");
         assert_eq!(
             (cast.kind, cast.name.as_deref(), cast.model.as_deref(), cast.hostname.as_deref()),
-            ("media", Some("Living Room TV"), Some("Chromecast"), Some("abc123"))
+            (HostKind::Media, Some("Living Room TV"), Some("Chromecast"), Some("abc123"))
         );
         let printer = by("192.168.1.60");
         assert_eq!(
             (printer.kind, printer.page.as_deref(), printer.model.as_deref()),
-            ("printer", Some("http://192.168.1.60:8080/"), Some("HP LaserJet"))
+            (HostKind::Printer, Some("http://192.168.1.60:8080/"), Some("HP LaserJet"))
         );
         assert_eq!(printer.services.iter().map(|s| s.kind.as_str()).collect::<Vec<_>>(), ["_http._tcp", "_ipp._tcp"]);
         assert_eq!(by("192.168.1.70").name.as_deref(), Some("Kitchen"), "Steam doesn't rename a named host");
@@ -668,13 +716,13 @@ mod tests {
             ..Host::default()
         };
         let kind = |h: &Host| kind(h, false, false);
-        assert_eq!(kind(&with(&["runewatt.sofabaton"], None)), "hub");
-        assert_eq!(kind(&with(&["runewatt.wled"], None)), "light");
-        assert_eq!(kind(&with(&["runewatt.ir"], None)), "hub");
-        assert_eq!(kind(&with(&["runewatt.kasa"], Some("TP-LINK TECHNOLOGIES"))), "smart");
-        assert_eq!(kind(&with(&[], Some("Hangzhou BroadLink Technology"))), "hub");
-        assert_eq!(kind(&with(&[], Some("Global Cache"))), "hub");
-        assert_eq!(kind(&with(&["dev.example.irrigation"], None)), "unknown");
+        assert_eq!(kind(&with(&["runewatt.sofabaton"], None)), HostKind::Hub);
+        assert_eq!(kind(&with(&["runewatt.wled"], None)), HostKind::Light);
+        assert_eq!(kind(&with(&["runewatt.ir"], None)), HostKind::Hub);
+        assert_eq!(kind(&with(&["runewatt.kasa"], Some("TP-LINK TECHNOLOGIES"))), HostKind::Smart);
+        assert_eq!(kind(&with(&[], Some("Hangzhou BroadLink Technology"))), HostKind::Hub);
+        assert_eq!(kind(&with(&[], Some("Global Cache"))), HostKind::Hub);
+        assert_eq!(kind(&with(&["dev.example.irrigation"], None)), HostKind::Unknown);
     }
 
     #[test]
@@ -696,10 +744,14 @@ mod tests {
         let hosts = hosts(&heard, &[]);
         let by = |address| hosts.iter().find(|h| h.address == address).unwrap();
         assert_eq!(by("172.20.0.4").network.as_ref().unwrap().evidence, "interface");
-        assert_eq!(by("172.20.0.4").kind, "unknown");
+        assert_eq!(by("172.20.0.4").kind, HostKind::Unknown);
         assert!(by("172.21.0.4").network.is_none());
         assert_eq!(by("10.0.0.9").network.as_ref().unwrap().evidence, "mac");
-        assert_eq!(hosts.iter().filter(|h| h.kind == "this").count(), 2, "keep every own address for probe safety");
+        assert_eq!(
+            hosts.iter().filter(|h| h.kind == HostKind::This).count(),
+            2,
+            "keep every own address for probe safety"
+        );
     }
 
     #[test]

@@ -190,20 +190,26 @@ pub struct PluginSource {
 
 /// Popularity and activity, from GitHub, for people choosing between plugins.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PluginStats {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub stars: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub forks: Option<u64>,
     /// Downloads of the release packages: every fetch counts, by people, servers and bots
     /// alike, so it is not a count of installs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub downloads: Option<u64>,
     /// When the listed release was published (RFC 3339).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub latest_release_at: Option<String>,
     /// The repository's last push (RFC 3339).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub pushed_at: Option<String>,
     /// When these numbers were read (RFC 3339 date or time).
     #[serde(default)]

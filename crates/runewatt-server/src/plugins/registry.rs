@@ -1,7 +1,8 @@
 //! Server-owned registry credentials. Tokens never appear in API responses or backups.
+use super::replies::{RegistryAccount, reply};
 use runewatt_api::ext::WsError;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{collections::BTreeMap, path::Path};
 
 pub const AUTH_FILE: &str = "registry-auth.json";
@@ -38,9 +39,8 @@ pub fn load(dir: &Path) -> Result<BTreeMap<String, Credential>, WsError> {
 }
 
 pub fn list(dir: &Path) -> Result<Value, WsError> {
-    Ok(Value::Array(
-        load(dir)?.into_iter().map(|(registry, c)| json!({"registry": registry, "username": c.username})).collect(),
-    ))
+    let saved = load(dir)?.into_iter().map(|(registry, c)| RegistryAccount { registry, username: c.username });
+    Ok(reply(saved.collect::<Vec<_>>()))
 }
 
 pub fn save(dir: &Path, registry: &str, credential: Option<Credential>) -> Result<Value, WsError> {
@@ -74,6 +74,7 @@ pub fn save(dir: &Path, registry: &str, credential: Option<Credential>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     #[test]
     fn credentials_survive_restart_but_are_never_returned() {
         let dir = tempfile::tempdir().unwrap();

@@ -30,6 +30,7 @@ mod official;
 pub use official::COMMUNITY_URL;
 pub mod probes;
 pub mod registry;
+pub(crate) mod replies;
 mod setup;
 pub mod smtp;
 pub mod storage;
@@ -37,7 +38,7 @@ pub mod tesla_key;
 mod tracker_location;
 pub mod translations;
 pub mod ui;
-mod updates;
+pub(crate) mod updates;
 pub mod websocket;
 
 use crate::entity_services::EntityServiceRouter;
@@ -45,13 +46,14 @@ use anyhow::{Context as _, Result};
 use bridge::{CoreBridge, NetPolicy, PluginPolicy};
 use futures::FutureExt;
 use parking_lot::Mutex;
+use replies::{Category, Status, Tier, reply};
 use runewatt_api::ext::{EventSink, SubscriptionStarter, WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
 use runewatt_api::routes::RouteSpec;
 use runewatt_api::scope::Need;
 use runewatt_core::Runewatt;
 use runewatt_pkg::{
     Approval, Capability, CommitOptions, ConsentDiff, Index, IndexVersion, Installer, LocalFetcher, LockEntry,
-    Manifest, Package, PackageLimits, PlanKind, ProvenanceInfo, Risk, TrustStore, TrustTier, Verification,
+    Manifest, Package, PackageKind, PackageLimits, PlanKind, ProvenanceInfo, Risk, TrustStore, TrustTier, Verification,
     VerifyPolicy, sha256_digest,
 };
 use runewatt_plugin_host::{HostPolicy, PluginManager, PluginStatus};
@@ -255,19 +257,20 @@ struct RemoteState {
 }
 
 /// One network catalog's state, for the UI's "stale catalog" banner.
-fn remote_status(r: Option<&RemoteIndex>, st: &RemoteState) -> Value {
-    json!({
-        "configured": r.is_some(),
-        "name": r.map(|r| r.name.clone()),
-        "fresh": st.fresh,
-        "stale": r.is_some() && (!st.fresh || st.index.is_none()),
-        "signer": st.index.as_ref().and_then(|v| v.signer.clone()),
-        "generated_at": st.index.as_ref().and_then(|v| v.index.generated_at),
-        "expires_at": st.index.as_ref().and_then(|v| v.index.expires_at),
-        "plugins": st.index.as_ref().map(|v| v.index.plugins.len()).unwrap_or(0),
-        "last_attempt": st.last_attempt,
-        "problem": st.problem,
-    })
+fn remote_status(r: Option<&RemoteIndex>, st: &RemoteState) -> replies::RemoteCatalog {
+    let index = st.index.as_ref();
+    replies::RemoteCatalog {
+        configured: r.is_some(),
+        name: r.map(|r| r.name.clone()),
+        fresh: st.fresh,
+        stale: r.is_some() && (!st.fresh || index.is_none()),
+        signer: index.and_then(|v| v.signer.clone()),
+        generated_at: index.and_then(|v| v.index.generated_at),
+        expires_at: index.and_then(|v| v.index.expires_at),
+        plugins: index.map_or(0, |v| v.index.plugins.len()),
+        last_attempt: st.last_attempt,
+        problem: st.problem.clone(),
+    }
 }
 
 /// Contract versions this server installs and loads. Draft (experimental) versions unless
@@ -302,7 +305,7 @@ pub fn default_config(m: &Manifest) -> Value {
 
 /// UI capability request: `id` is the capability kind (for copy and risk), `capability` the
 /// exact grant string from the manifest grammar, `scope` its argument.
-pub fn capability_request(cap: &str, reason: &str, network_allow: &[String]) -> Value {
+fn capability_request(cap: &str, reason: &str, network_allow: &[String]) -> replies::CapabilityRequest {
     let (id, scope): (&str, Vec<String>) = match cap.parse::<Capability>() {
         Ok(Capability::NetworkHttp) => ("network:http", network_allow.to_vec()),
         Ok(Capability::Lan(l)) => (l.kind(), Some(l.scope()).filter(|s| !s.is_empty()).into_iter().collect()),
@@ -325,38 +328,47 @@ pub fn capability_request(cap: &str, reason: &str, network_allow: &[String]) -> 
         ),
         Err(_) => (cap, vec![]),
     };
-    let risk = cap.parse::<Capability>().map(|c| risk_str(c.risk())).unwrap_or("high");
-    // Catalog-only entries lack requiredness metadata. The inspected manifest overrides
-    // this compatibility default before consent or installation.
-    json!({"id": id, "capability": cap, "scope": scope, "justification": reason, "optional": true, "risk": risk})
-}
-
-fn risk_str(r: Risk) -> &'static str {
-    match r {
-        Risk::Low => "low",
-        Risk::Review => "review",
-        Risk::High => "high",
+    replies::CapabilityRequest {
+        id: id.into(),
+        capability: cap.into(),
+        scope,
+        justification: reason.into(),
+        // Catalog-only entries lack requiredness metadata. The inspected manifest overrides
+        // this compatibility default before consent or installation.
+        optional: true,
+        risk: cap.parse::<Capability>().map_or(Risk::High, |c| c.risk()),
     }
 }
 
 /// Everything else the user consents to besides capabilities (review M5): the plugin's own
 /// service/event namespaces, the entity types it creates (sensitive ones flagged), plain HTTP
 /// and its resource limits.
-fn consent_json(m: &Manifest) -> Value {
+fn consent_of(m: &Manifest) -> replies::Consent {
     let sensitive = m.sensitive_entity_domains();
-    json!({
-        "domains": m.domains,
-        "entity_domains": m.entity_domains.iter().map(|d| json!({"domain": d, "sensitive": sensitive.contains(d)})).collect::<Vec<_>>(),
-        "network_allow": m.network.allow,
-        "allow_insecure_http": m.network.allow_insecure_http,
-        "memory_mb": m.limits.memory_mb,
-        "storage_kb": m.limits.storage_kb,
-        "config_fields": m.config_schema.as_ref().map(runewatt_pkg::config_schema::fields).unwrap_or_default(),
-        "ui_pages": m.ui_pages.iter().map(|p| json!({"title":p.title,"placements":p.placements,"services":p.services})).collect::<Vec<_>>(),
-    })
+    replies::Consent {
+        domains: m.domains.clone(),
+        entity_domains: m
+            .entity_domains
+            .iter()
+            .map(|d| replies::ConsentDomain { domain: d.clone(), sensitive: sensitive.contains(d) })
+            .collect(),
+        network_allow: m.network.allow.clone(),
+        allow_insecure_http: m.network.allow_insecure_http,
+        memory_mb: m.limits.memory_mb,
+        storage_kb: m.limits.storage_kb,
+        config_fields: m.config_schema.as_ref().map(runewatt_pkg::config_schema::fields).unwrap_or_default(),
+        ui_pages: m
+            .ui_pages
+            .iter()
+            .map(|p| replies::ConsentPage {
+                title: p.title.clone(),
+                placements: p.placements.clone(),
+                services: p.services.clone(),
+            })
+            .collect(),
+    }
 }
 
-/// A consent diff for the UI / CLI when an upgrade widens what was approved (review M3).
 /// See [`PluginSystem::note_signer_change`].
 fn signer_change(
     first_party: &BTreeSet<String>,
@@ -373,58 +385,68 @@ fn signer_change(
     (!same && !official).then(|| runewatt_pkg::SignerChange { old: old.to_vec(), new: new.to_vec() })
 }
 
-pub fn diff_json(d: &ConsentDiff) -> Value {
-    json!({
-        // `id` and `scope` as on a capability request, so the UI can say each in words.
-        "new_capabilities": d.new_capabilities.iter().map(|c| {
-            let r = capability_request(&c.capability, &c.reason, &[]);
-            json!({"capability": c.capability, "risk": risk_str(c.risk), "justification": c.reason, "id": r["id"], "scope": r["scope"]})
-        }).collect::<Vec<_>>(),
-        "removed_capabilities": d.removed_capabilities,
-        "network_allow_added": d.network_allow_added,
-        "insecure_http_enabled": d.insecure_http_enabled,
-        "domains_added": d.domains_added,
-        "entity_domains_added": d.entity_domains_added,
-        "sensitive_entity_domains_added": d.sensitive_entity_domains_added,
-        "grant_defaults_changed": d.grant_defaults_changed,
-        "signer_changed": d.signer_changed,
-        "summary": d.summary(),
-        "max_risk": risk_str(d.max_risk()),
-    })
+/// A consent diff for the UI / CLI when an upgrade widens what was approved (review M3).
+fn diff_reply(d: &ConsentDiff) -> replies::DiffReply {
+    replies::DiffReply {
+        new_capabilities: d
+            .new_capabilities
+            .iter()
+            .map(|c| {
+                let r = capability_request(&c.capability, &c.reason, &[]);
+                replies::NewCapability {
+                    capability: r.capability,
+                    risk: c.risk,
+                    justification: r.justification,
+                    id: r.id,
+                    scope: r.scope,
+                }
+            })
+            .collect(),
+        removed_capabilities: d.removed_capabilities.clone(),
+        network_allow_added: d.network_allow_added.clone(),
+        insecure_http_enabled: d.insecure_http_enabled,
+        domains_added: d.domains_added.clone(),
+        entity_domains_added: d.entity_domains_added.clone(),
+        sensitive_entity_domains_added: d.sensitive_entity_domains_added.clone(),
+        grant_defaults_changed: d.grant_defaults_changed.clone(),
+        signer_changed: d.signer_changed.clone(),
+        summary: d.summary(),
+        max_risk: d.max_risk(),
+    }
 }
 
-fn category(m: &Manifest) -> &'static str {
+fn category(m: &Manifest) -> Category {
     if m.is_theme_pack() {
-        return "theme";
+        return Category::Theme;
     }
     category_words(&m.keywords)
 }
 
-fn category_words(keywords: &[String]) -> &'static str {
+fn category_words(keywords: &[String]) -> Category {
     let words: Vec<String> = keywords.iter().map(|k| k.to_lowercase()).collect();
     let has = |xs: &[&str]| words.iter().any(|w| xs.contains(&w.as_str()));
     if has(&["climate", "thermostat", "hvac", "heating"]) {
-        "climate"
+        Category::Climate
     } else if has(&["light", "lights", "lighting", "hue"]) {
-        "lights"
+        Category::Lights
     } else if has(&["energy", "power", "solar"]) {
-        "energy"
+        Category::Energy
     } else if has(&["media", "music", "tv", "speaker"]) {
-        "media"
+        Category::Media
     } else if has(&["security", "lock", "alarm", "camera"]) {
-        "security"
+        Category::Security
     } else if has(&["weather", "forecast"]) {
-        "weather"
+        Category::Weather
     } else if has(&["presence", "location"]) {
-        "presence"
+        Category::Presence
     } else if has(&["sensor", "sensors", "bluetooth"]) {
-        "sensors"
+        Category::Sensors
     } else if has(&["cover", "shades", "blinds"]) {
-        "shades"
+        Category::Shades
     } else if has(&["backup", "backups", "storage"]) {
-        "storage"
+        Category::Storage
     } else {
-        "utility"
+        Category::Utility
     }
 }
 
@@ -435,14 +457,14 @@ fn mtime_iso(p: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// `RegistryPlugin` JSON (see web/src/plugins/types.ts).
+/// A package as the app shows it, installed or not.
 ///
 /// Provenance is reported honestly (review L4/F4): the publisher shown is the name of the
 /// trusted key that signed the package (or "Unverified publisher"); the manifest's `authors`
 /// and `repository` are only ever shown as *claimed*. "Verified build" is reserved for
 /// keyless build provenance (`TrustTier::Verified`), which needs `provenance`.
 #[allow(clippy::too_many_arguments, reason = "one view built from every fact about an install")]
-fn registry_json(
+fn registry_plugin(
     pkg: &Package,
     package_sha256: &str,
     size: u64,
@@ -452,109 +474,122 @@ fn registry_json(
     github: Option<&str>,
     updated: String,
     lang: &str,
-) -> Value {
+) -> replies::RegistryPlugin {
     // Shown in the server's language (docs/localization.md); the stored manifest is untouched.
     let catalog = runewatt_pkg::i18n::Catalog::from_package(pkg);
     let localized = runewatt_pkg::i18n::localize_manifest(pkg.manifest(), &catalog, lang);
     let m = &localized;
-    let caps: Vec<Value> = m
+    let capabilities = m
         .capabilities
         .iter()
-        .map(|c| {
-            let mut v = capability_request(&c.capability, &c.reason, &m.network.allow);
-            v["optional"] = json!(c.optional);
-            v
+        .map(|c| replies::CapabilityRequest {
+            optional: c.optional,
+            ..capability_request(&c.capability, &c.reason, &m.network.allow)
         })
         .collect();
     let tier = TrustTier::assess(verification, provenance, listed_in_signed_index);
     let signer = verification.trusted_signers.first().map(|s| s.split(" (").next().unwrap_or(s).to_string());
     let publisher = signer.clone().unwrap_or_else(|| "Unverified publisher".into());
-    let mut prov = Map::new();
-    match (github, provenance) {
+    let (shown_tier, label) = match (github, provenance) {
         // Built by a workflow of the repository the admin typed: the "repo" tier.
-        (Some(repo), Some(p)) => {
-            prov.insert("tier".into(), json!("repo"));
-            prov.insert("label".into(), json!(format!("Built by github.com/{repo} ({})", p.workflow)));
-        }
-        _ => {
-            prov.insert("tier".into(), json!(tier));
-            prov.insert("label".into(), json!(tier.label(verification, provenance)));
-        }
-    }
-    if let Some(repo) = github {
-        prov.insert("github_repo".into(), json!(format!("github.com/{repo}")));
-    }
-    prov.insert("verified".into(), json!(tier == TrustTier::Verified));
-    prov.insert("signed".into(), json!(verification.is_trusted()));
-    if let Some(s) = &signer {
-        prov.insert("signer".into(), json!(s));
-    }
-    if !verification.untrusted_signers.is_empty() {
-        prov.insert("untrusted_signers".into(), json!(verification.untrusted_signers));
-    }
-    if let Some(p) = provenance {
-        prov.insert("source_repo".into(), json!(format!("github.com/{}", p.repository)));
-        if let Some(c) = &p.commit {
-            prov.insert("commit".into(), json!(c));
-        }
-        if let Some(i) = p.log_index {
-            prov.insert("transparency_log_index".into(), json!(i));
-        }
-        prov.insert("workflow".into(), json!(p.workflow));
-    }
-    if let Some(a) = m.authors.first() {
-        prov.insert("claimed_author".into(), json!(a));
-    }
-    if let Some(r) = &m.repository {
-        prov.insert("claimed_repo".into(), json!(r.trim_start_matches("https://")));
-    }
-    prov.insert("digest".into(), json!(package_sha256.trim_start_matches("sha256:")));
-    let theme_pack = if m.is_theme_pack() {
-        match runewatt_pkg::theme_pack::summary(pkg) {
-            Ok(s) => json!({
-                "themes": s.themes.iter().map(|(id, name, scheme)| {
-                    // summary() has validated these theme documents, including their colors.
-                    let theme = m.themes.iter().filter_map(|path| pkg.files().get(path))
-                        .filter_map(|bytes| serde_json::from_slice::<Value>(bytes).ok())
-                        .find(|t| t["id"].as_str() == Some(id.as_str()))
-                        .unwrap_or(Value::Null);
-                    json!({"id": id, "name": name, "scheme": scheme, "palette": theme["palette"], "family": theme["family"], "variant": theme["variant"]})
-                }).chain(s.app_themes.iter().map(|t| {
-                    // App themes (whole-UI looks) preview from the same palette tokens; `app`
-                    // marks them, and the family is the pack so a light/dark pair sits together.
-                    let variant = (t["name"].as_str() != Some(m.name.as_str())).then(|| t["name"].clone());
-                    json!({"id": t["id"], "name": t["name"], "scheme": t["scheme"], "palette": t["tokens"], "family": m.name, "variant": variant, "app": true})
-                })).collect::<Vec<_>>(),
-                "templates": s.templates.iter().map(|(id, title)| json!({"id": id, "title": title})).collect::<Vec<_>>(),
-                "actions": s.actions.iter().map(|(svc, sensitive)| json!({"service": svc, "sensitive": sensitive})).collect::<Vec<_>>(),
-                "images": s.images,
-            }),
-            Err(e) => json!({"error": e.to_string()}),
-        }
-    } else {
-        Value::Null
+        (Some(repo), Some(p)) => (Tier::Repo, format!("Built by github.com/{repo} ({})", p.workflow)),
+        _ => (tier.into(), tier.label(verification, provenance)),
     };
-    json!({
-        "kind": if m.is_theme_pack() { "theme" } else { "plugin" },
-        "theme_pack": theme_pack,
-        "ref": format!("{}@{}", m.id, m.version),
-        "id": m.id,
-        "name": m.name,
-        "version": m.version.to_string(),
-        "publisher": publisher,
-        "summary": m.description,
-        "category": category(m),
-        "tags": m.keywords,
-        "capabilities": caps,
-        "consent": consent_json(m),
-        "config_schema": m.config_schema,
-        "setup": m.setup,
-        "dashboard_suggestion": m.dashboard_suggestion,
-        "provenance": Value::Object(prov),
-        "size_bytes": size,
-        "updated": updated,
-        "languages": std::iter::once(runewatt_pkg::i18n::BASE_LANGUAGE).chain(catalog.languages().filter(|l| *l != runewatt_pkg::i18n::BASE_LANGUAGE)).collect::<Vec<_>>(),
-    })
+    let provenance = replies::Provenance {
+        tier: shown_tier,
+        label,
+        verified: tier == TrustTier::Verified,
+        signed: verification.is_trusted(),
+        signer,
+        untrusted_signers: verification.untrusted_signers.clone(),
+        source_repo: provenance.map(|p| format!("github.com/{}", p.repository)),
+        commit: provenance.and_then(|p| p.commit.clone()),
+        workflow: provenance.map(|p| p.workflow.clone()),
+        transparency_log_index: provenance.and_then(|p| p.log_index),
+        claimed_author: m.authors.first().cloned(),
+        claimed_repo: m.repository.as_ref().map(|r| r.trim_start_matches("https://").to_owned()),
+        github_repo: github.map(|repo| format!("github.com/{repo}")),
+        digest: package_sha256.trim_start_matches("sha256:").to_owned(),
+    };
+    let base = runewatt_pkg::i18n::BASE_LANGUAGE;
+    replies::RegistryPlugin {
+        kind: m.kind,
+        theme_pack: m.is_theme_pack().then(|| theme_pack_summary(pkg, m)),
+        reference: format!("{}@{}", m.id, m.version),
+        id: m.id.clone(),
+        name: m.name.clone(),
+        version: m.version.to_string(),
+        publisher,
+        summary: m.description.clone(),
+        category: category(m),
+        tags: m.keywords.clone(),
+        capabilities,
+        consent: Some(consent_of(m)),
+        config_schema: m.config_schema.clone(),
+        setup: m.setup.clone(),
+        dashboard_suggestion: m.dashboard_suggestion.clone(),
+        provenance,
+        size_bytes: size,
+        updated,
+        languages: std::iter::once(base).chain(catalog.languages().filter(|l| *l != base)).map(str::to_owned).collect(),
+        listing_only: false,
+        github: None,
+        source: None,
+        stats: None,
+        similar_to: vec![],
+        same_id_as: None,
+    }
+}
+
+/// What a theme pack contains, for its card and sheet; `m` is its manifest in the viewer's
+/// language.
+fn theme_pack_summary(pkg: &Package, m: &Manifest) -> replies::ThemePackSummary {
+    let s = match runewatt_pkg::theme_pack::summary(pkg) {
+        Ok(s) => s,
+        Err(e) => return replies::ThemePackSummary { error: Some(e.to_string()), ..Default::default() },
+    };
+    let text = |v: &Value| v.as_str().map(str::to_owned);
+    let palette = |v: &Value| v.is_object().then(|| v.clone());
+    let themes = s.themes.into_iter().map(|(id, name, scheme)| {
+        // summary() has validated these theme documents, including their colors.
+        let theme = m
+            .themes
+            .iter()
+            .filter_map(|path| pkg.files().get(path))
+            .filter_map(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+            .find(|t| t["id"].as_str() == Some(id.as_str()))
+            .unwrap_or(Value::Null);
+        replies::PackTheme {
+            id,
+            name,
+            scheme,
+            palette: palette(&theme["palette"]),
+            family: text(&theme["family"]),
+            variant: text(&theme["variant"]),
+            app: false,
+        }
+    });
+    let app_themes = s.app_themes.iter().map(|t| {
+        // App themes (whole-UI looks) preview from the same palette tokens; `app` marks them,
+        // and the family is the pack so a light/dark pair sits together.
+        let name = text(&t["name"]).unwrap_or_default();
+        replies::PackTheme {
+            id: text(&t["id"]).unwrap_or_default(),
+            scheme: text(&t["scheme"]).unwrap_or_default(),
+            palette: palette(&t["tokens"]),
+            family: Some(m.name.clone()),
+            variant: (name != m.name).then(|| name.clone()),
+            name,
+            app: true,
+        }
+    });
+    replies::ThemePackSummary {
+        themes: themes.chain(app_themes).collect(),
+        templates: s.templates.into_iter().map(|(id, title)| replies::PackTemplate { id, title }).collect(),
+        actions: s.actions.into_iter().map(|(service, sensitive)| replies::PackAction { service, sensitive }).collect(),
+        images: s.images,
+        error: None,
+    }
 }
 
 /// How long a GitHub repository's latest release is remembered before GitHub is asked again.
@@ -845,7 +880,7 @@ impl PluginSystem {
                 tick.tick().await;
                 let Some(me) = weak.upgrade() else { break };
                 if me.attention_tx.receiver_count() > 0 {
-                    let now = me.attention();
+                    let now = reply(me.attention());
                     me.attention_tx.send_if_modified(|v| {
                         let changed = *v != now;
                         *v = now;
@@ -856,7 +891,7 @@ impl PluginSystem {
                     continue;
                 }
                 for (info, _) in me.manager.list() {
-                    let _ = me.stats_tx.send(me.stats_event(&info.id, true));
+                    let _ = me.stats_tx.send(reply(me.stats_event(&info.id, true)));
                 }
             }
         });
@@ -1223,10 +1258,10 @@ impl PluginSystem {
     /// The separate plugin process, for the Plugins page: whether it's turned on, and how each
     /// trust tier's worker is doing (`null` when plugins run inside Runewatt).
     pub fn worker_status(&self) -> Value {
-        json!({
-            "enabled": self.opts.isolation,
-            "supported": cfg!(target_os = "linux"),
-            "workers": self.manager.worker_status(),
+        reply(replies::PluginProcess {
+            enabled: self.opts.isolation,
+            supported: cfg!(target_os = "linux"),
+            workers: self.manager.worker_status(),
         })
     }
 
@@ -1293,7 +1328,7 @@ impl PluginSystem {
         let (ip, host) = self.scanned_host(address)?;
         let ports = inspect::inspect(ip).await;
         tracing::info!(target: "runewatt::audit", address, open = ports.len(), "inspected a network device");
-        Ok(json!({"host": host, "ports": ports}))
+        Ok(reply(replies::Inspection { host, ports }))
     }
 
     /// Send one request of the asker's own to a host the network scan found ([`inspect::probe`]).
@@ -1386,9 +1421,10 @@ impl PluginSystem {
     }
 
     pub fn catalog_status(&self) -> Value {
-        let mut out = remote_status(self.opts.remote_index.as_ref(), &self.remote.lock());
-        out["community"] = remote_status(self.community_index.as_ref(), &self.community.lock());
-        out
+        reply(replies::CatalogStatus {
+            own: remote_status(self.opts.remote_index.as_ref(), &self.remote.lock()),
+            community: remote_status(self.community_index.as_ref(), &self.community.lock()),
+        })
     }
 
     /// All catalogs: local `--plugin-index` files / `plugins/index.json` (dev, unsigned
@@ -1622,7 +1658,7 @@ impl PluginSystem {
         runewatt_pkg::provenance::verify_package(pkg, Some(sha), bundle.as_deref(), &policy).map(Some).map_err(pkg_err)
     }
 
-    async fn catalog_entry(&self, c: &Catalog, id: &str, v: &IndexVersion) -> Result<Value, WsError> {
+    async fn catalog_entry(&self, c: &Catalog, id: &str, v: &IndexVersion) -> Result<replies::RegistryPlugin, WsError> {
         let bytes = self.fetch_package(c, v).await?;
         let sha = sha256_digest(&bytes);
         if sha != v.package_sha256 {
@@ -1643,7 +1679,7 @@ impl PluginSystem {
             (runewatt_pkg::Source::File { path }, Some(base)) => mtime_iso(&base.join(path)),
             _ => String::new(),
         };
-        let mut out = registry_json(
+        let mut out = registry_plugin(
             &pkg,
             &sha,
             bytes.len() as u64,
@@ -1655,7 +1691,7 @@ impl PluginSystem {
             &self.shown_language(),
         );
         if let Some(repo) = c.github.as_ref().filter(|_| !c.community) {
-            out["ref"] = json!(format!("{}{repo}@{}", github::REF_PREFIX, v.version));
+            out.reference = format!("{}{repo}@{}", github::REF_PREFIX, v.version);
         }
         if let Some(p) = c.index.plugin(id) {
             listing_facts(&mut out, p, &catalog_names(&self.catalogs()));
@@ -1770,23 +1806,22 @@ impl PluginSystem {
         let (id, v) = (m.id.clone(), c.index.plugins[0].versions[0].clone());
         self.github.lock().insert(r.repo.to_ascii_lowercase(), c.clone());
         let mut out = self.catalog_entry(&c, &id, &v).await?;
-        out["github"] = json!({"repo": r.repo, "tag": rel.tag_name, "file": asset.name});
-        let mut source = json!({"repo": r.repo});
-        if let Some(parent) = info.parent.filter(|_| info.fork) {
-            source["fork_of"] = json!(parent.full_name);
-        }
-        if info.archived {
-            source["archived"] = json!(true);
-        }
-        out["source"] = source;
+        out.source = Some(replies::PluginSource {
+            repo: r.repo.clone(),
+            repo_id: None,
+            fork_of: info.parent.filter(|_| info.fork).map(|p| p.full_name),
+            archived: info.archived,
+        });
+        out.github =
+            Some(replies::GithubRelease { file: Some(asset.name.clone()), tag: rel.tag_name.clone(), repo: r.repo });
         // Another plugin of that id in a catalog: this one would take its place.
         let canonical = runewatt_pkg::official_ids::canonical(&id);
         if let Some((name, p)) = self.catalogs().iter().find_map(|c| {
             c.index.plugins.iter().find(|p| p.id == id || p.id == canonical).map(|p| (c.index.name.clone(), p.clone()))
         }) {
-            out["same_id_as"] = json!({"id": p.id, "name": p.name, "catalog": name});
+            out.same_id_as = Some(replies::SameIdPlugin { id: p.id, name: p.name, catalog: name });
         }
-        Ok(out)
+        Ok(reply(out))
     }
 
     /// GET from GitHub, with the sign-in if there is one. A refused token says so.
@@ -1850,23 +1885,23 @@ impl PluginSystem {
         for (repo, tag) in asked {
             known.insert(repo, (now, tag));
         }
-        let mut out = Map::new();
-        for (id, rec) in &recs {
+        let mut out = std::collections::BTreeMap::new();
+        for (id, rec) in recs {
             if let Some((_, Some(latest))) = known.get(&rec.repo.to_ascii_lowercase())
                 && github::newer(&rec.tag, latest)
             {
-                out.insert(id.clone(), json!({"repo": rec.repo, "installed": rec.tag, "latest": latest}));
+                out.insert(id, replies::GithubUpdate { repo: rec.repo, installed: rec.tag, latest: latest.clone() });
             }
         }
-        Value::Object(out)
+        reply(out)
     }
 
     /// Who Runewatt is signed in to GitHub as, for private repositories. Never the token.
     pub fn github_account(&self) -> Value {
-        match github::load_auth(&self.dir) {
-            Some(a) => json!({"signed_in": true, "login": a.login, "kind": a.kind}),
-            None => json!({"signed_in": false}),
-        }
+        reply(match github::load_auth(&self.dir) {
+            Some(a) => replies::GithubAccount { signed_in: true, login: Some(a.login), kind: Some(a.kind) },
+            None => replies::GithubAccount::default(),
+        })
     }
 
     /// Sign in to GitHub with a token an admin pasted: checked by asking GitHub whose it is.
@@ -1906,7 +1941,7 @@ impl PluginSystem {
     /// Search results. Local packages are opened and verified; network entries are described
     /// from the catalog's metadata (no download until inspect / install).
     pub async fn search(&self, query: &str) -> Vec<Value> {
-        let mut out: Vec<Value> = Vec::new();
+        let mut out: Vec<replies::RegistryPlugin> = Vec::new();
         let mut versions = HashMap::<String, semver::Version>::new();
         let catalogs = self.catalogs();
         let names = catalog_names(&catalogs);
@@ -1923,55 +1958,57 @@ impl PluginSystem {
                     continue;
                 }
                 versions.insert(p.id.clone(), v.version.clone());
-                out.retain(|entry| entry["id"].as_str() != Some(p.id.as_str()));
+                out.retain(|entry| entry.id != p.id);
                 if c.base.is_some() {
                     match self.catalog_entry(&c, &p.id, v).await {
                         Ok(e) => out.push(e),
                         Err(e) => tracing::warn!(plugin = %p.id, "catalog entry: {}", e.message),
                     }
                 } else {
-                    out.push(listing_json(p, v, &c, &names));
+                    out.push(listing(p, v, &c, &names));
                 }
             }
         }
-        out
+        out.into_iter().map(reply).collect()
     }
 
     pub async fn inspect(&self, r: &str) -> Result<Value, WsError> {
         let (c, v, id) = self.resolve(r)?;
-        self.catalog_entry(&c, &id, &v).await
+        self.catalog_entry(&c, &id, &v).await.map(reply)
     }
 
     // ------------------------------------------------------------- installed
 
-    fn status_of(&self, id: &str, enabled: bool) -> (&'static str, Option<String>) {
+    fn status_of(&self, id: &str, enabled: bool) -> (Status, Option<String>) {
         if !enabled {
-            return ("disabled", None);
+            return (Status::Disabled, None);
         }
         if self.theme_packs.lock().contains(id) {
-            return ("active", None);
+            return (Status::Active, None);
         }
         match self.manager.status(id) {
-            Some(PluginStatus::Running) => ("running", None),
-            Some(PluginStatus::Starting) => ("starting", None),
-            Some(PluginStatus::Restarting { last_error, .. }) => ("crashed", Some(last_error)),
+            Some(PluginStatus::Running) => (Status::Running, None),
+            Some(PluginStatus::Starting) => (Status::Starting, None),
+            Some(PluginStatus::Restarting { last_error, .. }) => (Status::Crashed, Some(last_error)),
             // `init` said no (the network is down, a device doesn't answer): not a crash.
-            Some(PluginStatus::Waiting { last_error, .. }) => ("retrying", Some(last_error)),
-            Some(PluginStatus::Disabled { error }) => ("crashed", Some(error)),
-            Some(PluginStatus::Stopped) => ("stopped", None),
+            Some(PluginStatus::Waiting { last_error, .. }) => (Status::Retrying, Some(last_error)),
+            Some(PluginStatus::Disabled { error }) => (Status::Crashed, Some(error)),
+            Some(PluginStatus::Stopped) => (Status::Stopped, None),
             None => match self.load_errors.lock().get(id) {
-                Some(e) => ("crashed", Some(e.clone())),
-                None => ("stopped", None),
+                Some(e) => (Status::Crashed, Some(e.clone())),
+                None => (Status::Stopped, None),
             },
         }
     }
 
     /// Whether a plugin is waiting for its owner to set it up: settings it requires are empty
     /// (or it says so itself), or its setup flow reports it needs setting up or pairing.
-    fn needs_setup(&self, id: &str, status: &str, last_error: Option<&str>) -> bool {
+    fn needs_setup(&self, id: &str, status: Status, last_error: Option<&str>) -> bool {
         match status {
-            "crashed" | "retrying" => last_error.is_some_and(|e| e.contains(runewatt_plugin_host::NOT_SET_UP)),
-            "running" => {
+            Status::Crashed | Status::Retrying => {
+                last_error.is_some_and(|e| e.contains(runewatt_plugin_host::NOT_SET_UP))
+            }
+            Status::Running => {
                 let Some((domain, unique_id)) = self.setup_entities.lock().get(id).cloned() else { return false };
                 self.bridge
                     .setup_observation(id, &domain, &unique_id)
@@ -1982,7 +2019,7 @@ impl PluginSystem {
     }
 
     /// How many enabled plugins wait for setup, and how many have stopped working.
-    fn attention(&self) -> Value {
+    fn attention(&self) -> replies::Attention {
         let mut ids: BTreeSet<String> = self.manager.list().into_iter().map(|(info, _)| info.id).collect();
         ids.extend(self.load_errors.lock().keys().cloned());
         let (mut setup, mut broken) = (0, 0);
@@ -1990,17 +2027,16 @@ impl PluginSystem {
             let (status, last_error) = self.status_of(id, true);
             if self.needs_setup(id, status, last_error.as_deref()) {
                 setup += 1;
-            } else if status == "crashed" {
+            } else if status == Status::Crashed {
                 broken += 1;
             }
         }
-        json!({"plugins": {"setup": setup, "broken": broken, "updates": self.updates_to_review()}})
+        replies::Attention { plugins: replies::PluginAttention { setup, broken, updates: self.updates_to_review() } }
     }
 
-    fn resources(&self, id: &str) -> Value {
+    fn resources(&self, id: &str) -> replies::PluginResources {
         let Some(s) = self.manager.stats(id) else {
-            return json!({"cpu_pct": 0.0, "mem_bytes": 0, "mem_limit_bytes": 0, "restarts": 0, "state_bytes": 0,
-                          "state_bytes_limit": 0, "writes_refused": 0, "call_timeouts": 0});
+            return replies::PluginResources::default();
         };
         let now = Instant::now();
         let pct = {
@@ -2013,30 +2049,30 @@ impl PluginSystem {
             }
             e.2
         };
-        json!({
-            "cpu_pct": (pct * 100.0).round() / 100.0,
-            "mem_bytes": s.mem_bytes,
-            "mem_limit_bytes": s.mem_limit_bytes,
-            "restarts": s.crashes,
-            // Host memory the plugin pins through entity state, and its budget (review H1).
-            "state_bytes": s.state_bytes,
-            "state_bytes_limit": s.state_bytes_limit,
-            "writes_refused": s.writes_refused,
-            "call_timeouts": s.call_timeouts,
-        })
-    }
-
-    fn stats_event(&self, id: &str, enabled: bool) -> Value {
-        let (status, last_error) = self.status_of(id, enabled);
-        let mut v = json!({"plugin_id": id, "status": status, "resources": self.resources(id),
-                           "needs_setup": self.needs_setup(id, status, last_error.as_deref())});
-        if let Some(e) = last_error {
-            v["last_error"] = json!(e);
+        replies::PluginResources {
+            cpu_pct: (pct * 100.0).round() / 100.0,
+            mem_bytes: s.mem_bytes,
+            mem_limit_bytes: s.mem_limit_bytes,
+            restarts: s.crashes,
+            state_bytes: s.state_bytes,
+            state_bytes_limit: s.state_bytes_limit,
+            writes_refused: s.writes_refused,
+            call_timeouts: s.call_timeouts,
         }
-        v
     }
 
-    fn installed_json(&self, entry: &LockEntry) -> Result<Value, WsError> {
+    fn stats_event(&self, id: &str, enabled: bool) -> replies::PluginStatsEvent {
+        let (status, last_error) = self.status_of(id, enabled);
+        replies::PluginStatsEvent {
+            plugin_id: id.to_owned(),
+            status,
+            resources: self.resources(id),
+            needs_setup: self.needs_setup(id, status, last_error.as_deref()),
+            last_error,
+        }
+    }
+
+    fn installed_plugin(&self, entry: &LockEntry) -> Result<replies::InstalledPlugin, WsError> {
         let (_, pkg) = self.with_installer(|i| i.load(&entry.id)).map_err(pkg_err)?;
         let store = self.dir.join("store").join(format!("{}.rwp", entry.package_sha256.trim_start_matches("sha256:")));
         let size = std::fs::metadata(&store).map(|m| m.len()).unwrap_or(0);
@@ -2044,7 +2080,7 @@ impl PluginSystem {
         let ver = self.with_installer(|i| i.verifier.verify(&pkg)).unwrap_or_default();
         let (prov, listed) = self.stored_provenance(entry);
         let from = github::load(&self.dir).remove(&entry.id);
-        let mut v = registry_json(
+        let mut plugin = registry_plugin(
             &pkg,
             &entry.package_sha256,
             size,
@@ -2055,65 +2091,99 @@ impl PluginSystem {
             mtime_iso(&store),
             &self.shown_language(),
         );
-        if let Some(u) = self.update_json(entry, from.is_some()) {
-            v["update"] = u;
-        }
-        if let Some(r) = from {
-            v["github"] = json!({"repo": r.repo, "tag": r.tag});
-        }
-        if let Some(r) = &entry.revoked {
-            v["revoked"] = json!(r);
-        }
+        let update = self.update_for(entry, from.is_some());
+        plugin.github = from.map(|r| replies::GithubRelease { repo: r.repo, tag: r.tag, file: None });
         let (status, last_error) = self.status_of(&entry.id, entry.enabled);
         let entities = match self.manager.stats(&entry.id) {
             Some(s) if s.entities > 0 => s.entities,
             _ => self.bridge.entities_of(&entry.id).len(),
         };
-        v["plugin_id"] = json!(entry.id);
-        v["status"] = json!(status);
-        v["needs_setup"] = json!(self.needs_setup(&entry.id, status, last_error.as_deref()));
-        v["grants"] = json!(entry.approved_capabilities);
-        v["entities"] = json!(entities);
-        v["resources"] = self.resources(&entry.id);
         // Secret fields (format "password", or named like one) are write-only for everybody,
         // admins included: the listing says only whether each is set (v0.3 review M2).
         let config = self.manager.config(&entry.id).unwrap_or_else(|| self.config_for(pkg.manifest()));
         let (config, secrets) = redact_config(config, pkg.manifest());
-        v["config"] = config;
-        v["config_secrets"] = secrets;
-        if let Some(e) = last_error {
-            v["last_error"] = json!(e);
-        }
-        v["warnings"] = json!(self.bridge.warnings_of(&entry.id));
-        Ok(v)
+        Ok(replies::InstalledPlugin {
+            plugin,
+            plugin_id: entry.id.clone(),
+            status,
+            needs_setup: self.needs_setup(&entry.id, status, last_error.as_deref()),
+            grants: entry.approved_capabilities.clone(),
+            entities,
+            resources: self.resources(&entry.id),
+            config: Some(config),
+            config_secrets: Some(secrets),
+            config_hidden: false,
+            last_error,
+            warnings: self.bridge.warnings_of(&entry.id),
+            revoked: entry.revoked.clone(),
+            update,
+            package_sha256: None,
+        })
     }
 
     /// A lockfile entry whose stored package no longer loads (corrupt, or refused by stricter
     /// validation after an upgrade). Shown instead of failing the whole list (v0.2-rerun M-3),
     /// so the owner can still see and remove it from the UI.
-    fn invalid_json(&self, entry: &LockEntry, err: &WsError) -> Value {
-        json!({
-            "plugin_id": entry.id,
-            "id": entry.id,
-            "name": entry.id,
-            "version": entry.version.to_string(),
-            "status": "invalid",
-            "last_error": format!("This installed package can no longer be loaded: {}", err.message),
-            "grants": entry.approved_capabilities,
-            "entities": self.bridge.entities_of(&entry.id).len(),
-            "resources": self.resources(&entry.id),
-            "warnings": self.bridge.warnings_of(&entry.id),
-            "package_sha256": entry.package_sha256,
+    fn invalid_plugin(&self, entry: &LockEntry, err: &WsError) -> replies::InstalledPlugin {
+        replies::InstalledPlugin {
             // The rest of the registry shape, so any UI version can render the row.
-            "ref": entry.id,
-            "publisher": "",
-            "summary": "",
-            "category": "utility",
-            "capabilities": [],
-            "provenance": {"tier": "sideloaded", "label": "Unknown: the package can't be read", "verified": false, "signed": false},
-            "size_bytes": 0,
-            "updated": "",
-        })
+            plugin: replies::RegistryPlugin {
+                kind: PackageKind::Plugin,
+                theme_pack: None,
+                reference: entry.id.clone(),
+                id: entry.id.clone(),
+                name: entry.id.clone(),
+                version: entry.version.to_string(),
+                publisher: String::new(),
+                summary: String::new(),
+                category: Category::Utility,
+                tags: vec![],
+                capabilities: vec![],
+                consent: None,
+                config_schema: None,
+                setup: None,
+                dashboard_suggestion: None,
+                provenance: replies::Provenance {
+                    tier: Tier::Sideloaded,
+                    label: "Unknown: the package can't be read".into(),
+                    verified: false,
+                    signed: false,
+                    signer: None,
+                    untrusted_signers: vec![],
+                    source_repo: None,
+                    commit: None,
+                    workflow: None,
+                    transparency_log_index: None,
+                    claimed_author: None,
+                    claimed_repo: None,
+                    github_repo: None,
+                    digest: entry.package_sha256.trim_start_matches("sha256:").to_owned(),
+                },
+                size_bytes: 0,
+                updated: String::new(),
+                languages: vec![],
+                listing_only: false,
+                github: None,
+                source: None,
+                stats: None,
+                similar_to: vec![],
+                same_id_as: None,
+            },
+            plugin_id: entry.id.clone(),
+            status: Status::Invalid,
+            needs_setup: false,
+            grants: entry.approved_capabilities.clone(),
+            entities: self.bridge.entities_of(&entry.id).len(),
+            resources: self.resources(&entry.id),
+            config: None,
+            config_secrets: None,
+            config_hidden: false,
+            last_error: Some(format!("This installed package can no longer be loaded: {}", err.message)),
+            warnings: self.bridge.warnings_of(&entry.id),
+            revoked: None,
+            update: None,
+            package_sha256: Some(entry.package_sha256.clone()),
+        }
     }
 
     fn entry(&self, id: &str) -> Result<LockEntry, WsError> {
@@ -2160,12 +2230,12 @@ impl PluginSystem {
         Ok(lock
             .plugins
             .values()
-            .map(|e| self.installed_json(e).unwrap_or_else(|err| self.invalid_json(e, &err)))
+            .map(|e| reply(self.installed_plugin(e).unwrap_or_else(|err| self.invalid_plugin(e, &err))))
             .collect())
     }
 
     pub fn installed(&self, id: &str) -> Result<Value, WsError> {
-        self.installed_json(&self.entry(id)?)
+        self.installed_plugin(&self.entry(id)?).map(reply)
     }
 
     /// The language plugin names, descriptions, settings forms and consent sheets are shown in:
@@ -2253,7 +2323,7 @@ impl PluginSystem {
         if let Err(e) = self.load(&entry.id).await {
             tracing::warn!(plugin = %entry.id, "installed but failed to start: {e:#}");
         }
-        self.installed_json(&entry)
+        self.installed_plugin(&entry).map(reply)
     }
 
     /// Mark a plan that replaces a signed install with a package its signer didn't sign (an
@@ -2366,11 +2436,11 @@ impl PluginSystem {
             .map(|p| runewatt_pkg::i18n::Catalog::from_package(&p))
             .unwrap_or_default();
         let shown = runewatt_pkg::i18n::localize_manifest(&plan.manifest, &catalog, &self.shown_language());
-        Ok(json!({
-            "kind": plan.kind,
-            "needs_consent": plan.consent_diff.as_ref().is_none_or(ConsentDiff::needs_consent),
-            "diff": plan.consent_diff.as_ref().map(diff_json),
-            "consent": consent_json(&shown),
+        Ok(reply(replies::InstallPlan {
+            needs_consent: plan.consent_diff.as_ref().is_none_or(ConsentDiff::needs_consent),
+            diff: plan.consent_diff.as_ref().map(diff_reply),
+            consent: consent_of(&shown),
+            kind: plan.kind,
         }))
     }
 
@@ -2491,59 +2561,72 @@ impl PluginSystem {
 /// catalog that pins the build workflow lists it as Verified: install refuses the package unless
 /// its Sigstore bundle verifies against that pin, before anything of it runs. The community
 /// catalog's plugins are built by the repositories it names, which install checks the same way.
-fn listing_json(
+fn listing(
     p: &runewatt_pkg::IndexPlugin,
     v: &IndexVersion,
     c: &Catalog,
     names: &HashMap<String, String>,
-) -> Value {
-    let caps: Vec<Value> = v.capabilities.iter().map(|c| capability_request(c, "", &[])).collect();
+) -> replies::RegistryPlugin {
     let pinned = p.provenance.as_ref().filter(|_| c.signed || c.community);
     let repo = p.source.as_ref().map(|s| s.repo.as_str()).filter(|_| c.community);
     let tier = match (pinned, repo) {
-        (Some(_), Some(_)) => "repo",
-        (Some(_), None) => "verified",
-        _ if c.signed => "community",
-        _ => "sideloaded",
+        (Some(_), Some(_)) => Tier::Repo,
+        (Some(_), None) => Tier::Verified,
+        _ if c.signed => Tier::Community,
+        _ => Tier::Sideloaded,
     };
-    let mut provenance = json!({
-        "tier": tier,
-        "label": match (pinned, repo) {
-            (Some(_), Some(repo)) => format!("Built by github.com/{repo} (checked at install)"),
-            (Some(pin), None) => format!("Verified build from github.com/{} (checked at install)", pin.repository),
-            _ => "Community listing (not verified)".into(),
-        },
-        "verified": false,
-        "signed": false,
-        "digest": v.package_sha256.trim_start_matches("sha256:"),
-        "claimed_repo": p.repository,
-    });
-    if let Some(pin) = pinned {
-        provenance["source_repo"] = json!(format!("github.com/{}", pin.repository));
-        provenance["workflow"] = json!(pin.workflow);
-    }
-    if let Some(repo) = repo {
-        provenance["github_repo"] = json!(format!("github.com/{repo}"));
-    }
-    let mut out = json!({
-        "ref": format!("{}@{}", p.id, v.version),
-        "id": p.id,
-        "name": p.name,
-        "version": v.version.to_string(),
-        "publisher": match repo {
+    let theme = p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme"));
+    let mut out = replies::RegistryPlugin {
+        kind: if theme { PackageKind::Theme } else { PackageKind::Plugin },
+        theme_pack: None,
+        reference: format!("{}@{}", p.id, v.version),
+        id: p.id.clone(),
+        name: p.name.clone(),
+        version: v.version.to_string(),
+        publisher: match repo {
             Some(repo) => format!("github.com/{}", repo.split('/').next().unwrap_or(repo)),
             None => "Catalog listing".into(),
         },
-        "summary": p.description,
-        "category": if p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme")) { "theme" } else { category_words(&p.keywords) },
-        "tags": p.keywords,
-        "kind": if p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme")) { "theme" } else { "plugin" },
-        "capabilities": caps,
-        "provenance": provenance,
-        "size_bytes": 0,
-        "updated": "",
-        "listing_only": true,
-    });
+        summary: p.description.clone(),
+        category: if theme { Category::Theme } else { category_words(&p.keywords) },
+        tags: p.keywords.clone(),
+        capabilities: v.capabilities.iter().map(|c| capability_request(c, "", &[])).collect(),
+        consent: None,
+        config_schema: None,
+        setup: None,
+        dashboard_suggestion: None,
+        provenance: replies::Provenance {
+            tier,
+            label: match (pinned, repo) {
+                (Some(_), Some(repo)) => format!("Built by github.com/{repo} (checked at install)"),
+                (Some(pin), None) => {
+                    format!("Verified build from github.com/{} (checked at install)", pin.repository)
+                }
+                _ => "Community listing (not verified)".into(),
+            },
+            verified: false,
+            signed: false,
+            signer: None,
+            untrusted_signers: vec![],
+            source_repo: pinned.map(|pin| format!("github.com/{}", pin.repository)),
+            commit: None,
+            workflow: pinned.map(|pin| pin.workflow.clone()),
+            transparency_log_index: None,
+            claimed_author: None,
+            claimed_repo: p.repository.clone(),
+            github_repo: repo.map(|repo| format!("github.com/{repo}")),
+            digest: v.package_sha256.trim_start_matches("sha256:").to_owned(),
+        },
+        size_bytes: 0,
+        updated: String::new(),
+        languages: vec![],
+        listing_only: true,
+        github: None,
+        source: None,
+        stats: None,
+        similar_to: vec![],
+        same_id_as: None,
+    };
     listing_facts(&mut out, p, names);
     out
 }
@@ -2556,20 +2639,14 @@ fn catalog_names(catalogs: &[Catalog]) -> HashMap<String, String> {
 /// What a catalog says about where a plugin comes from and how it's doing, for its card and
 /// sheet: `source` (repository, fork, archived), `stats` (public numbers from GitHub and release
 /// dates, as of a day) and `similar_to` (plugins its name or id looks like, with their names).
-fn listing_facts(out: &mut Value, p: &runewatt_pkg::IndexPlugin, names: &HashMap<String, String>) {
-    if let Some(source) = &p.source {
-        out["source"] = json!(source);
-    }
-    if let Some(stats) = &p.stats {
-        out["stats"] = json!(stats);
-    }
-    if !p.similar_to.is_empty() {
-        out["similar_to"] = p
-            .similar_to
-            .iter()
-            .map(|id| json!({"id": id, "name": names.get(id).cloned().unwrap_or_else(|| id.clone())}))
-            .collect();
-    }
+fn listing_facts(out: &mut replies::RegistryPlugin, p: &runewatt_pkg::IndexPlugin, names: &HashMap<String, String>) {
+    out.source = p.source.as_ref().map(Into::into);
+    out.stats = p.stats.clone();
+    out.similar_to = p
+        .similar_to
+        .iter()
+        .map(|id| replies::SimilarPlugin { id: id.clone(), name: names.get(id).cloned().unwrap_or_else(|| id.clone()) })
+        .collect();
 }
 
 /// Who is asking a plugin-management question.
@@ -3145,7 +3222,7 @@ impl WsExtension for PluginsExt {
                 let mut rx = sys.attention_tx.subscribe();
                 tokio::spawn(async move {
                     // The count now, then each change (the stats tick recomputes it while anyone listens).
-                    if !sink(sys.attention()) {
+                    if !sink(reply(sys.attention())) {
                         return;
                     }
                     drop(sys);
@@ -3350,8 +3427,8 @@ mod secret_tests {
         assert!(bridge_policy(&m, &without, &host).discovery.is_none());
         // On the consent sheet it is a grant with no argument.
         let r = capability_request("lan:discover:hosts", "Finds TVs", &[]);
-        assert_eq!(r["id"], "lan:discover:hosts");
-        assert_eq!(r["scope"], json!([]));
+        assert_eq!(r.id, "lan:discover:hosts");
+        assert!(r.scope.is_empty());
     }
 
     fn manifest(dir: &str) -> Manifest {
@@ -3407,8 +3484,9 @@ mod secret_tests {
         let files = std::collections::BTreeMap::from([(manifest.entry.clone(), wasm)]);
         let packed = Package::build(manifest, files).unwrap().to_bytes().unwrap();
         let pkg = Package::from_bytes(&packed, &Default::default()).unwrap();
-        let listed = registry_json(&pkg, "sha256:00", 0, &Default::default(), None, false, None, String::new(), "en");
-        let props = listed["config_schema"]["properties"].as_object().unwrap();
+        let listed = registry_plugin(&pkg, "sha256:00", 0, &Default::default(), None, false, None, String::new(), "en");
+        let schema = listed.config_schema.unwrap();
+        let props = schema["properties"].as_object().unwrap();
         let keys: Vec<&str> = props.keys().map(String::as_str).collect();
         assert_eq!(keys, positions.iter().map(|(_, k)| *k).collect::<Vec<_>>());
         // Each has a title in words, common-dictionary ones looked up.

@@ -42,6 +42,7 @@ pub use server::WorkerStatus;
 /// Which worker a plugin runs in. Plugins share a worker only with plugins trusted as much, so
 /// a plugin that escapes its sandbox reaches no more trusted plugin's grants or secrets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum WorkerTier {
     /// Verified builds, and packages signed by a key in the trust store.

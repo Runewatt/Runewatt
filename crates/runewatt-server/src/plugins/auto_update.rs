@@ -3,6 +3,7 @@
 //! consent diff widens nothing keeps the grants it had and replaces the installed copy. A
 //! release that asks for more waits on the Plugins page for someone to review it, as before.
 //! With automatic updates off, the check still looks, so the Plugins page can offer each update.
+use super::replies::DiffReply;
 use super::updates::Held;
 use super::{PluginSystem, github, pkg_err};
 use runewatt_api::ext::WsError;
@@ -42,7 +43,7 @@ pub struct PluginOutcome {
     pub held: Option<Held>,
     /// What it asks for beyond what was approved (the consent diff), when that's why it waits.
     #[serde(skip)]
-    pub changes: Option<Value>,
+    pub(super) changes: Option<DiffReply>,
 }
 
 /// The last catalog check's plugin outcomes, for the Updates panel.
@@ -60,7 +61,7 @@ enum Step {
     /// It would have updated, but this pass only looks.
     Available(semver::Version),
     /// Why it waits, and the consent diff when it asks for more.
-    Review(semver::Version, Held, String, Option<Value>),
+    Review(semver::Version, Held, String, Option<Box<DiffReply>>),
 }
 
 impl PluginSystem {
@@ -255,7 +256,11 @@ impl PluginSystem {
                     Some(d) if d.needs_consent() => {
                         let summary = d.summary();
                         let asks = if summary.is_empty() { "more than before".into() } else { summary.join("; ") };
-                        return Ok(Err((Held::Review, format!("it asks for {asks}"), Some(super::diff_json(d)))));
+                        return Ok(Err((
+                            Held::Review,
+                            format!("it asks for {asks}"),
+                            Some(Box::new(super::diff_reply(d))),
+                        )));
                     }
                     Some(_) if !apply => return Ok(Ok(None)),
                     Some(_) => {}
@@ -281,7 +286,7 @@ impl PluginSystem {
 }
 
 /// Why a release waits: the hold, the reason and the consent diff when it asks for more.
-type Waits = (Held, String, Option<Value>);
+type Waits = (Held, String, Option<Box<DiffReply>>);
 
 fn outcome(
     entry: &LockEntry,
@@ -289,7 +294,7 @@ fn outcome(
     outcome: &'static str,
     reason: Option<String>,
     held: Option<Held>,
-    changes: Option<Value>,
+    changes: Option<Box<DiffReply>>,
 ) -> PluginOutcome {
     PluginOutcome {
         id: entry.id.clone(),
@@ -298,7 +303,7 @@ fn outcome(
         outcome,
         reason,
         held,
-        changes,
+        changes: changes.map(|c| *c),
     }
 }
 
@@ -357,6 +362,10 @@ mod tests {
             expires_at: None,
             via: runewatt_api::activity::Via::Rest,
         }
+    }
+
+    fn attention(system: &PluginSystem) -> Value {
+        reply(system.attention())
     }
 
     /// Installs 1.0.0 signed by this release's key, offers `next` in the bundle (and `local`
@@ -492,13 +501,13 @@ mod tests {
         assert_eq!((u["held"].as_str(), u["needs_ok"].as_bool()), (Some("review"), Some(true)));
         assert!(u["reason"].as_str().unwrap().starts_with("it asks for "), "{u}");
         assert!(u["changes"]["summary"][0].as_str().unwrap().contains("memory"), "{u}");
-        assert_eq!(system.attention()["plugins"]["updates"], json!([{"id": ID, "version": "1.1.0"}]));
+        assert_eq!(attention(&system)["plugins"]["updates"], json!([{"id": ID, "version": "1.1.0"}]));
 
         system.install(&format!("{ID}@1.1.0"), &[], true, None).await.unwrap();
         let v = system.installed(ID).unwrap();
         assert_eq!(v["version"], "1.1.0");
         assert_eq!(v.get("update"), None);
-        assert_eq!(system.attention()["plugins"]["updates"], json!([]));
+        assert_eq!(attention(&system)["plugins"]["updates"], json!([]));
         assert_eq!(system.plugin_check()["plugins"], json!([]), "the Updates panel no longer says it waits");
         system.shutdown().await;
         task.abort();
@@ -523,7 +532,7 @@ mod tests {
             (Some("1.1.0"), Some("auto_update_off"), Some(false))
         );
         assert_eq!(system.plugin_check()["plugins"][0]["outcome"], "available");
-        assert_eq!(system.attention()["plugins"]["updates"], json!([]));
+        assert_eq!(attention(&system)["plugins"]["updates"], json!([]));
         system.shutdown().await;
         task.abort();
     }
@@ -547,7 +556,7 @@ mod tests {
             (Some("1.1.0"), Some("newer_runewatt"), Some(false))
         );
         assert_eq!(system.plugin_check()["plugins"][0]["outcome"], "newer_runewatt");
-        assert_eq!(system.attention()["plugins"]["updates"], json!([]));
+        assert_eq!(attention(&system)["plugins"]["updates"], json!([]));
         system.shutdown().await;
         task.abort();
     }

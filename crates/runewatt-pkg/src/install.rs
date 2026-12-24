@@ -609,13 +609,16 @@ impl<'a> Installer<'a> {
 
 /// What a plan would do relative to the current install.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PlanKind {
     Fresh,
     Upgrade {
+        #[cfg_attr(feature = "ts", ts(type = "string"))]
         from: semver::Version,
     },
     Downgrade {
+        #[cfg_attr(feature = "ts", ts(type = "string"))]
         from: semver::Version,
     },
     /// Same version and identical package.

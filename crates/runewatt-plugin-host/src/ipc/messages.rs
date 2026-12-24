@@ -108,6 +108,7 @@ pub(crate) enum FromWorker {
 /// the Plugins page; the server trusts it only as far as a worker that hasn't been taken over
 /// yet can be trusted, which is the moment it sends it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "WorkerLockdown"))]
 pub struct Lockdown {
     pub no_new_privs: bool,
     pub not_dumpable: bool,

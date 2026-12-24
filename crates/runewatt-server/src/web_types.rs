@@ -1,8 +1,9 @@
 //! Writes the web app's types for what the server sends from the Rust types it sends, so each is
-//! written once: here in Rust. The file is `web/src/generated/automation-replies.ts`.
+//! written once: here in Rust. The files are `automation-replies.ts` and `plugin-replies.ts` in
+//! `web/src/generated`.
 //!
-//! `cargo test -p runewatt-server web_types` rewrites it when it is out of date and fails once;
-//! run it again and check the file in. CI fails while it is stale. The limits and lists the app
+//! `cargo test -p runewatt-server web_types` rewrites one that is out of date and fails once;
+//! run it again and check the file in. CI fails while one is stale. The limits and lists the app
 //! checks with are written the same way by `web_rules.rs` in `runewatt-pkg`.
 //!
 //! To share another reply: make it a struct with
@@ -11,8 +12,17 @@
 
 use crate::automations::replies::*;
 use crate::automations::{Editor, Version};
+use crate::plugins::{discovery, inspect, inventory, replies as plugins, updates};
 use runewatt_automation::triggers::TriggerInfo;
 use runewatt_automation::{Missing, Outcome, Problem, Severity, Status, Step, Trace, TraceSummary, replay};
+use runewatt_consoles::Console;
+use runewatt_pkg::config_schema::ConfigField;
+use runewatt_pkg::consent::{DefaultChange, SignerChange};
+use runewatt_pkg::dashboard_suggestion::{
+    DashboardSuggestion, DashboardSuggestionSection, FeaturedCard, SuggestedCard, SuggestionMatch,
+};
+use runewatt_pkg::{PlanKind, index, plugin_ui, setup};
+use runewatt_plugin_host::ipc::{Lockdown, WorkerStatus, WorkerTier};
 use std::iter::Peekable;
 use std::path::Path;
 use std::str::Chars;
@@ -21,7 +31,8 @@ use ts_rs::{Config, TS};
 /// `export type …` for each Rust type, with its docs.
 macro_rules! types {
     ($($t:ty),* $(,)?) => {{
-        let cfg = Config::new();
+        // Numbers are numbers in JSON, however wide.
+        let cfg = Config::new().with_large_int("number");
         let mut out = String::new();
         $(
             out.push('\n');
@@ -71,6 +82,97 @@ fn automation_replies() -> String {
         DocSaveResult,
         DocValidateResult,
         TrashedItem,
+    ));
+    out
+}
+
+fn plugin_replies() -> String {
+    let mut out = String::from(
+        "\nimport type { CardOptions } from '@/dashboards/types'\n\
+         import type { JsonSchema } from '@/plugins/types'\n",
+    );
+    out.push_str(&types!(
+        // A plugin, installed or not.
+        plugins::CapabilityRequest,
+        plugins::Tier,
+        plugins::Provenance,
+        ConfigField,
+        plugins::ConsentDomain,
+        plugins::ConsentPage,
+        plugins::Consent,
+        plugins::NewCapability,
+        DefaultChange,
+        SignerChange,
+        plugins::DiffReply,
+        PlanKind,
+        plugins::InstallPlan,
+        plugins::Category,
+        plugins::PackTheme,
+        plugins::PackTemplate,
+        plugins::PackAction,
+        plugins::ThemePackSummary,
+        plugins::GithubRelease,
+        plugins::PluginSource,
+        index::PluginStats,
+        plugins::SimilarPlugin,
+        plugins::SameIdPlugin,
+        setup::StatusEntity,
+        setup::SetupAction,
+        setup::SetupLink,
+        setup::SetupOAuth,
+        setup::Setup,
+        SuggestionMatch,
+        FeaturedCard,
+        SuggestedCard,
+        DashboardSuggestionSection,
+        DashboardSuggestion,
+        plugins::RegistryPlugin,
+        plugins::Status,
+        plugins::PluginResources,
+        updates::Held,
+        plugins::PluginUpdate,
+        plugins::InstalledPlugin,
+        plugins::PluginStatsEvent,
+        plugins::HeldRelease,
+        plugins::PluginAttention,
+        plugins::Attention,
+        // Catalogs, GitHub, the plugin process.
+        plugins::RemoteCatalog,
+        plugins::CatalogStatus,
+        plugins::GithubAccount,
+        plugins::GithubUpdate,
+        plugins::RegistryAccount,
+        WorkerTier,
+        Lockdown,
+        WorkerStatus,
+        plugins::PluginProcess,
+        // The network.
+        discovery::Via,
+        discovery::Setup,
+        discovery::Device,
+        plugins::FoundPlugin,
+        plugins::Discovered,
+        inventory::HostKind,
+        inventory::HostNetwork,
+        inventory::Service,
+        Console,
+        inventory::Host,
+        plugins::NetworkView,
+        inspect::Http,
+        inspect::Port,
+        plugins::Inspection,
+        // Setup.
+        plugins::SetupState,
+        plugins::SetupSignIn,
+        plugins::SetupPrompt,
+        plugins::ConfigChoice,
+        plugins::SetupStatus,
+        // A plugin's own pages.
+        plugin_ui::FieldKind,
+        plugin_ui::Field,
+        plugin_ui::Action,
+        plugin_ui::Component,
+        plugins::PluginPage,
     ));
     out
 }
@@ -170,16 +272,20 @@ fn comment(it: &mut Peekable<Chars<'_>>, depth: usize) -> String {
 
 #[test]
 fn web_types_are_current() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/generated/automation-replies.ts");
-    let text = format!(
-        "// Written by crates/runewatt-server/src/web_types.rs from the types the server sends. Don't edit:\n\
-         // change the type in Rust and run `cargo test -p runewatt-server web_types`.\n{}",
-        automation_replies()
-    );
-    if std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n") != text {
-        std::fs::write(&path, &text).unwrap();
-        panic!("out of date and rewritten; check it in: {}", path.display());
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/generated");
+    let mut stale = vec![];
+    for (name, types) in [("automation-replies.ts", automation_replies()), ("plugin-replies.ts", plugin_replies())] {
+        let path = dir.join(name);
+        let text = format!(
+            "// Written by crates/runewatt-server/src/web_types.rs from the types the server sends. Don't edit:\n\
+             // change the type in Rust and run `cargo test -p runewatt-server web_types`.\n{types}"
+        );
+        if std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n") != text {
+            std::fs::write(&path, &text).unwrap();
+            stale.push(name);
+        }
     }
+    assert!(stale.is_empty(), "out of date and rewritten in {}; check in: {stale:?}", dir.display());
 }
 
 #[test]

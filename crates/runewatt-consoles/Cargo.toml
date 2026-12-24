@@ -6,9 +6,15 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# The TypeScript type of a console, for the generator in runewatt-server's tests (web_types.rs).
+# Never on in a build that ships.
+ts = ["dep:ts-rs"]
+
 # Only serde: plugins (wasm32-wasip2) use it as well as the server.
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+ts-rs = { version = "12.0.1", optional = true }
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }

@@ -19,33 +19,44 @@ use std::net::Ipv4Addr;
 
 /// What a console or gaming PC said about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "HostConsole"))]
 pub struct Console {
     pub address: Ipv4Addr,
     /// `playstation`, `xbox` or `steam`.
+    #[cfg_attr(feature = "ts", ts(type = "'playstation' | 'xbox' | 'steam'"))]
     pub platform: &'static str,
     /// `PS4`, `PS5`, `Xbox`, `Steam Deck`, `Steam` (with its OS when it says).
     pub model: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub name: Option<String>,
     /// `on` or `standby`.
+    #[cfg_attr(feature = "ts", ts(type = "'on' | 'standby'"))]
     pub state: &'static str,
     /// The game or app it's running, when it says.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub playing: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub version: Option<String>,
     /// Its own id: PlayStation host id, Xbox Live ID, Steam instance id.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub id: Option<String>,
     /// Steam: signed-in users; game running; screen locked; streaming.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub users: Option<u32>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
     pub in_game: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
     pub locked: bool,
     /// Steam: the computer's MAC addresses (`aa:bb:cc:dd:ee:ff`), for waking it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
     pub macs: Vec<String>,
 }
 

@@ -20,21 +20,25 @@ pub const MAX_SUGGESTION_SECTIONS: usize = 12;
 pub const MAX_DEVICE_CLASSES: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct DashboardSuggestion {
     pub title: String,
     pub icon: String,
     /// Sections side by side on wide screens (1–4). Unset: one column.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub columns: Option<u8>,
     /// Entities shown as live chips at the top of the dashboard (at most 8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub badges: Option<SuggestionMatch>,
     pub sections: Vec<DashboardSuggestionSection>,
 }
 
 /// Which of the plugin's entities a part of the proposal picks.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct SuggestionMatch {
     #[serde(default)]
@@ -46,6 +50,7 @@ pub struct SuggestionMatch {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct DashboardSuggestionSection {
     pub title: String,
@@ -62,12 +67,15 @@ pub struct DashboardSuggestionSection {
     pub device_classes: Vec<String>,
     /// The section's grid columns (2–12, default 6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub columns: Option<u8>,
     /// How many of the dashboard's columns the section spans (1–4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub span: Option<u8>,
     /// How the section shows what it picked. Unset: a 2×1 tile per entity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub card: Option<SuggestedCard>,
     /// A section for each room the picked entities are in, named for the room, in the home's
     /// room order; ones in no room come last under `title`.
@@ -76,38 +84,50 @@ pub struct DashboardSuggestionSection {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct SuggestedCard {
     /// One of [`SUGGESTED_CARD_TYPES`].
     #[serde(rename = "type")]
+    #[cfg_attr(feature = "ts", ts(type = "'tile' | 'image' | 'glance' | 'list' | 'logbook'"))]
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub w: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub h: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub title: Option<String>,
     /// The card type's options, as in a dashboard.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
+    #[cfg_attr(feature = "ts", ts(type = "CardOptions"))]
     pub options: Map<String, Value>,
     /// One entity shown bigger, first in the section (`tile` and `image` only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub feature: Option<FeaturedCard>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct FeaturedCard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub w: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub h: Option<u8>,
     /// Options over the section's, for this card only.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
+    #[cfg_attr(feature = "ts", ts(type = "CardOptions"))]
     pub options: Map<String, Value>,
     /// Feature an entity whose device also has an entity of this device class (a doorbell's
     /// camera); otherwise the section's first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub prefer_device_class: Option<String>,
 }
 

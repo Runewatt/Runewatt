@@ -574,6 +574,7 @@ struct PoolState {
 
 /// A tier's plugin worker, for the Plugins page and logs.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct WorkerStatus {
     /// The plugins it runs.
     pub tier: super::WorkerTier,

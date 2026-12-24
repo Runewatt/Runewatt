@@ -60,6 +60,7 @@ pub const BACKUP_DOMAIN: &str = "runewatt_backup";
 
 /// Consent risk tier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Risk {
     Low,

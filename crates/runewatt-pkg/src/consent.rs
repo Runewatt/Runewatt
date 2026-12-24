@@ -167,15 +167,19 @@ fn config_keys(pattern: &str, out: &mut BTreeSet<String>) {
 
 /// A setting a grant reads whose default the new version changes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DefaultChange {
     pub key: String,
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
     pub old: Value,
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
     pub new: Value,
 }
 
 /// Who signed the installed copy, and who signed the package replacing it, when they share no
 /// key: a different publisher (or nobody anyone trusts) takes over what the plugin may do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SignerChange {
     /// Trusted signers of the installed copy, "name (key id)".
     pub old: Vec<String>,

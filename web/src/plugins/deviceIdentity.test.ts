@@ -7,7 +7,7 @@ const host = (fields: Partial<NetworkHost> = {}): NetworkHost => ({ address: '19
 
 it('recognizes reported models and selected mDNS fields before names', () => {
   expect(deviceIdentity(host({ model: 'iPhone15,2', name: 'PS5' }))).toMatchObject({ product: 'iPhone', icon: 'lucide:smartphone', source: 'model' })
-  expect(deviceIdentity(host({ console: { platform: 'playstation', model: 'PS5', state: 'on', playing: 'iPhone Simulator' } }))).toMatchObject({ product: 'PlayStation 5', icon: 'si:playstation5' })
+  expect(deviceIdentity(host({ console: { address: '192.168.1.80', platform: 'playstation', model: 'PS5', state: 'on', playing: 'iPhone Simulator' } }))).toMatchObject({ product: 'PlayStation 5', icon: 'si:playstation5' })
   expect(deviceIdentity(host({ services: [{ via: 'mdns', type: '_ipp._tcp', txt: { ty: 'HP LaserJet Pro M404dn' } }] }))).toMatchObject({ kind: 'printer', icon: 'mdi:printer', brandIcon: 'si:hp' })
   expect(deviceIdentity(host({ services: [{ via: 'mdns', type: '_device-info._tcp', txt: { model: 'MacBookPro18,3' } }] }))).toMatchObject({ product: 'MacBook', kind: 'computer' })
 })
