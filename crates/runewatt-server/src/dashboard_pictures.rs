@@ -31,11 +31,13 @@ pub const INDEX_KEY: &str = "runewatt.dashboard_pictures";
 
 /// One picture in the library.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Picture {
     /// The sha256 of the kept file: shown as `asset:<asset_id>`.
     pub asset_id: String,
     pub name: String,
-    /// `image/jpeg` or `image/png`: only ever the type of the image Runewatt encoded.
+    /// Only ever the type of the image Runewatt encoded.
+    #[cfg_attr(test, ts(type = "'image/png' | 'image/jpeg'"))]
     pub content_type: String,
     pub width: u32,
     pub height: u32,

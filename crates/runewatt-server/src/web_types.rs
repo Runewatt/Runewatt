@@ -1,6 +1,6 @@
 //! Writes the web app's types for what the server sends from the Rust types it sends, so each is
-//! written once: here in Rust. The files are `automation-replies.ts` and `plugin-replies.ts` in
-//! `web/src/generated`.
+//! written once: here in Rust. The files are `automation-replies.ts`, `plugin-replies.ts` and
+//! `dashboard-replies.ts` in `web/src/generated`.
 //!
 //! `cargo test -p runewatt-server web_types` rewrites one that is out of date and fails once;
 //! run it again and check the file in. CI fails while one is stale. The limits and lists the app
@@ -12,6 +12,8 @@
 
 use crate::automations::replies::*;
 use crate::automations::{Editor, Version};
+use crate::dashboard_replies as dashboards;
+use crate::picture_sources::Item;
 use crate::plugins::{discovery, inspect, inventory, replies as plugins, updates};
 use runewatt_automation::triggers::TriggerInfo;
 use runewatt_automation::{Missing, Outcome, Problem, Severity, Status, Step, Trace, TraceSummary, replay};
@@ -21,6 +23,7 @@ use runewatt_pkg::consent::{DefaultChange, SignerChange};
 use runewatt_pkg::dashboard_suggestion::{
     DashboardSuggestion, DashboardSuggestionSection, FeaturedCard, SuggestedCard, SuggestionMatch,
 };
+use runewatt_pkg::pack_fonts::PackFace;
 use runewatt_pkg::{PlanKind, index, plugin_ui, setup};
 use runewatt_plugin_host::ipc::{Lockdown, WorkerStatus, WorkerTier};
 use std::iter::Peekable;
@@ -177,6 +180,35 @@ fn plugin_replies() -> String {
     out
 }
 
+fn dashboard_replies() -> String {
+    let mut out = String::from(
+        "\nimport type { Dashboard, DashboardTheme } from '@/dashboards/types'\n\
+         import type { Theme } from '@/themes/schema'\n",
+    );
+    out.push_str(&types!(
+        dashboards::DashboardSummary,
+        dashboards::DashboardEvent,
+        dashboards::DashboardExport,
+        PackFace,
+        dashboards::ThemeEntry,
+        dashboards::AppThemeEntry,
+        dashboards::TemplateAction,
+        dashboards::TemplateEntry,
+        dashboards::FontPayload,
+        dashboards::PackArtwork,
+        dashboards::PictureUse,
+        dashboards::UserPicture,
+        dashboards::PictureDeleteResult,
+        dashboards::AssetPayload,
+        dashboards::PictureSource,
+        Item,
+        dashboards::SourceItems,
+        dashboards::SourceUse,
+        dashboards::SourceRemoveResult,
+    ));
+    out
+}
+
 /// ts-rs writes a type on one line, but for the docs; this puts each field on its own, as the
 /// rest of the app is written.
 fn layout(src: &str) -> String {
@@ -274,15 +306,22 @@ fn comment(it: &mut Peekable<Chars<'_>>, depth: usize) -> String {
 fn web_types_are_current() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/generated");
     let mut stale = vec![];
-    for (name, types) in [("automation-replies.ts", automation_replies()), ("plugin-replies.ts", plugin_replies())] {
+    for (name, types) in [
+        ("automation-replies.ts", automation_replies()),
+        ("plugin-replies.ts", plugin_replies()),
+        ("dashboard-replies.ts", dashboard_replies()),
+    ] {
         let path = dir.join(name);
         let text = format!(
             "// Written by crates/runewatt-server/src/web_types.rs from the types the server sends. Don't edit:\n\
              // change the type in Rust and run `cargo test -p runewatt-server web_types`.\n{types}"
         );
-        if std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n") != text {
+        let old = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+        if old != text {
             std::fs::write(&path, &text).unwrap();
-            stale.push(name);
+            let lines = text.lines().zip(old.lines().chain(std::iter::repeat("")));
+            let first = lines.enumerate().find(|(_, (new, old))| new != old);
+            stale.push(format!("{name}, first at {first:?}"));
         }
     }
     assert!(stale.is_empty(), "out of date and rewritten in {}; check in: {stale:?}", dir.display());

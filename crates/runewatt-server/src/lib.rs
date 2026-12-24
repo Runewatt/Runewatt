@@ -10,6 +10,7 @@ pub mod code_cards;
 pub mod conversation;
 pub mod coordinates;
 pub mod dashboard_pictures;
+pub(crate) mod dashboard_replies;
 pub mod dashboards;
 pub mod demo;
 pub mod device_sources_ws;

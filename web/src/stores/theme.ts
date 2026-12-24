@@ -1,3 +1,4 @@
+import type { AppThemeEntry } from '@/generated/dashboard-replies'
 import { defineStore } from 'pinia'
 import { t as tr, type Key } from '@/i18n'
 import { computed, ref, watch } from 'vue'
@@ -5,7 +6,7 @@ import { BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT } from '@/themes/builtin'
 import { applyTheme } from '@/themes/apply'
 import { validateTheme, type Theme, type ValidationResult } from '@/themes/schema'
 import { movedTheme } from '@/themes/moved'
-import { checkPackFaces, type PackFace } from '@/themes/packFonts'
+import { checkPackFaces } from '@/themes/packFonts'
 import { loadJSON, saveJSON } from '@/utils/storage'
 
 /** Each built-in theme's description in the app's language. */
@@ -48,13 +49,7 @@ const KEY = 'runewatt.theme.v1'
 const PACKS_KEY = 'runewatt.theme.packs.v1'
 
 /** An app theme from an installed theme pack (`runewatt/dashboards/app_themes/list`). */
-export interface PackTheme {
-  pack_id: string
-  pack_name: string
-  theme: Theme
-  /** The pack fonts the theme's `font.faces` name (themes/packFonts.ts). */
-  fonts?: PackFace[]
-}
+export type PackTheme = AppThemeEntry
 
 /** Pack themes as received or stored: each re-validated, duplicates and bad entries dropped. */
 export function checkPackThemes(list: unknown): PackTheme[] {

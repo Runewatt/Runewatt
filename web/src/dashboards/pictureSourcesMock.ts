@@ -40,7 +40,7 @@ export class PictureSourcesMock {
   }
 
   private view(s: Saved): PictureSource {
-    const base = { id: s.id, name: s.name, kind: s.kind, builtin: false, count: this.items(s.id).length, updated: s.updated ?? s.created, error: null, truncated: false }
+    const base = { id: s.id, name: s.name, kind: s.kind, builtin: false, count: this.items(s.id).length, updated: s.updated ?? s.created }
     if (s.kind === 'folder') return { ...base, path: s.path }
     if (s.kind === 'url') return { ...base, url: s.url, every_minutes: s.every_minutes }
     return base

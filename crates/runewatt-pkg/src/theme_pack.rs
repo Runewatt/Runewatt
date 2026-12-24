@@ -798,7 +798,7 @@ mod tests {
         assert_eq!(c.fonts.len(), 1);
         assert_eq!(c.app_themes[0]["font"]["faces"]["display"], "Panel Sans");
         let faces = crate::pack_fonts::faces_for(&c.app_themes[0], &c.fonts);
-        assert_eq!(faces[0]["font_id"].as_str(), Some(c.fonts[0].id.as_str()));
+        assert_eq!(faces[0].font_id, c.fonts[0].id);
         // Round trip through the archive keeps them.
         let back = crate::Package::from_bytes(&pkg.to_bytes().unwrap(), &crate::PackageLimits::default()).unwrap();
         assert_eq!(back.manifest().fonts, pkg.manifest().fonts);
@@ -828,7 +828,7 @@ mod tests {
         assert_eq!(t["effects"]["corners"], "chamfer");
         let faces = crate::pack_fonts::faces_for(t, &c.fonts);
         assert_eq!(faces.len(), 1);
-        assert_eq!(faces[0]["font_id"].as_str(), Some(c.fonts[0].id.as_str()));
+        assert_eq!(faces[0].font_id, c.fonts[0].id);
         // Only families the pack declares, and only the app themes' shapes.
         for (faces, effects, why) in [
             (serde_json::json!({"body": "Ghost Sans"}), Value::Null, "don't declare"),
@@ -964,7 +964,7 @@ mod tests {
             for t in &c.app_themes {
                 let faces = crate::pack_fonts::faces_for(t, &c.fonts);
                 for name in crate::pack_fonts::theme_faces(t) {
-                    assert!(faces.iter().any(|f| f["family"] == name), "{}: {name} not served", t["id"]);
+                    assert!(faces.iter().any(|f| f.family == name), "{}: {name} not served", t["id"]);
                 }
             }
             seen += 1;

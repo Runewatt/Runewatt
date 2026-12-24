@@ -153,13 +153,14 @@ new one, add its name to the lists in `web_rules.rs`.
 The checks themselves are still written twice, and shared cases in
 `crates/runewatt-pkg/tests/fixtures` run on both sides (docs/dashboards.md).
 
-What the server sends for automations, scripts, scenes and plugins is typed once too: the replies
-are Rust structs (`replies.rs` in `crates/runewatt-server/src/automations` and `.../plugins`, and
-the engine's, the packages' and the plugin host's own), and
-`cargo test -p runewatt-server web_types` writes `automation-replies.ts` and `plugin-replies.ts` in
-`web/src/generated` from them, the same way. After changing one, `npm run typecheck` in `web` says what no longer fits. To
-share another reply, make it a struct instead of a `json!` and add it to the list in
-`web_types.rs`. The other replies (`web/src/**/types.ts`) are still typed by hand.
+What the server sends for automations, scripts, scenes, plugins and dashboards is typed once too:
+the replies are Rust structs (`replies.rs` in `crates/runewatt-server/src/automations` and
+`.../plugins`, `dashboard_replies.rs`, and the engine's, the packages' and the plugin host's own),
+and `cargo test -p runewatt-server web_types` writes the `*-replies.ts` files in
+`web/src/generated` from them, the same way. After changing one, `npm run typecheck` in `web` says
+what no longer fits. To share another reply, make it a struct instead of a `json!` and add it to
+the list in `web_types.rs`. The other replies (`web/src/**/types.ts`) are still typed by hand, and
+so are the dashboard and theme documents themselves.
 
 ### Continuous lists
 

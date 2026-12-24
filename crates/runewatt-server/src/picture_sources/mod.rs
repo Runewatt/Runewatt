@@ -31,6 +31,7 @@ pub mod folder;
 
 use crate::camera::token::Signer;
 use crate::dashboard_pictures;
+use crate::dashboard_replies::{PictureSource, SourceItems, SourceRemoveResult, SourceUse, reply};
 use crate::dashboards::DashboardSystem;
 use crate::eink::{Frames, PictureFeed};
 use axum::extract::{FromRequestParts, Path as UrlPath, Query, Request, State};
@@ -110,10 +111,12 @@ struct Saved {
 
 /// One picture of a source.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "SourceItem"))]
 pub struct Item {
     pub id: String,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub date: Option<String>,
 }
 
@@ -367,32 +370,43 @@ impl PictureSources {
             .map_err(|e| invalid(format!("this picture can't be shown: {e}")))
     }
 
-    fn view(&self, s: &Source, admin: bool) -> Value {
+    fn view(&self, s: &Source, admin: bool) -> PictureSource {
         let status = self.status.lock().get(&s.id).cloned().unwrap_or_default();
-        let mut v = json!({
-            "id": s.id, "name": s.name, "kind": s.kind.name(), "builtin": false,
-            "count": self.items(&s.id).map(|i| i.len()).unwrap_or(0),
-            "updated": status.when.map(iso),
-            "error": status.error,
-            "truncated": status.scan.as_ref().is_some_and(|x| x.truncated),
-        });
-        if admin {
-            match &s.kind {
-                Kind::Folder { path } => v["path"] = json!(path),
-                Kind::Url { url, every_minutes } => {
-                    v["url"] = json!(url);
-                    v["every_minutes"] = json!(every_minutes);
-                }
-                Kind::Album => {}
-            }
+        let (path, url, every_minutes) = match &s.kind {
+            Kind::Folder { path } if admin => (Some(path.clone()), None, None),
+            Kind::Url { url, every_minutes } if admin => (None, Some(url.clone()), Some(*every_minutes)),
+            _ => (None, None, None),
+        };
+        PictureSource {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            kind: s.kind.name(),
+            builtin: false,
+            count: self.items(&s.id).map_or(0, |i| i.len()),
+            updated: status.when.map(iso),
+            error: status.error,
+            truncated: status.scan.as_ref().is_some_and(|x| x.truncated),
+            path,
+            url,
+            every_minutes,
         }
-        v
     }
 
     /// The sources `who` may see, built-in ones first.
     pub fn list(&self, who: &Who) -> Vec<Value> {
+        self.views(who).iter().map(reply).collect()
+    }
+
+    fn views(&self, who: &Who) -> Vec<PictureSource> {
         let mut out = Vec::new();
-        let builtin = |id: &str, name: &str, kind: &str| json!({"id": id, "name": name, "kind": kind, "builtin": true, "count": self.items(id).map(|i| i.len()).unwrap_or(0)});
+        let builtin = |id: &str, name: &str, kind: &'static str| PictureSource {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            kind,
+            builtin: true,
+            count: self.items(id).map_or(0, |i| i.len()),
+            ..PictureSource::default()
+        };
         if self.may_read(&who.scopes, LIBRARY) {
             out.push(builtin(LIBRARY, "All my pictures", "album"));
         }
@@ -406,11 +420,11 @@ impl PictureSources {
     }
 
     /// The source with `id`, as `who` sees it.
-    fn view_of(&self, id: &str, who: &Who) -> Result<Value, WsError> {
+    fn view_of(&self, id: &str, who: &Who) -> Result<PictureSource, WsError> {
         if !self.may_read(&who.scopes, id) {
             return Err(not_found());
         }
-        self.list(who).into_iter().find(|v| v["id"] == id).ok_or_else(not_found)
+        self.views(who).into_iter().find(|v| v.id == id).ok_or_else(not_found)
     }
 
     // ---- changes ----
@@ -509,7 +523,7 @@ impl PictureSources {
             dash.set_album(&src.id, &ids, &who.scopes)?;
         }
         self.refresh(&src).await;
-        self.view_of(&src.id, &who)
+        self.view_of(&src.id, &who).map(reply)
     }
 
     pub async fn update(self: &Arc<Self>, input: Value, who: Who) -> Result<Value, WsError> {
@@ -555,7 +569,7 @@ impl PictureSources {
         if !self.status.lock().contains_key(&id) {
             self.refresh(&next).await;
         }
-        self.view_of(&id, &who)
+        self.view_of(&id, &who).map(reply)
     }
 
     /// Remove a source; one that's shown somewhere only with `force`, and otherwise what shows
@@ -569,12 +583,19 @@ impl PictureSources {
             }
         })?;
         self.may_change(&src.kind, who)?;
-        let mut used_by = self.dash.get().map(|d| d.source_usage(id)).unwrap_or_default();
+        let mut used_by: Vec<SourceUse> = self
+            .dash
+            .get()
+            .map(|d| d.source_usage(id))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|u| SourceUse { kind: u.kind, id: Some(u.id), title: u.title })
+            .collect();
         if let Some(f) = self.frames.get() {
-            used_by.extend(f.using_source(id).into_iter().map(|name| json!({"kind": "frame", "title": name})));
+            used_by.extend(f.using_source(id).into_iter().map(|title| SourceUse { kind: "frame", id: None, title }));
         }
         if !used_by.is_empty() && !force {
-            return Ok(json!({"removed": false, "used_by": used_by}));
+            return Ok(reply(SourceRemoveResult { removed: false, used_by }));
         }
         {
             let _changing = self.changing.lock();
@@ -591,7 +612,7 @@ impl PictureSources {
         if let Some(f) = self.frames.get() {
             f.forget_source(id);
         }
-        Ok(json!({"removed": true, "used_by": used_by}))
+        Ok(reply(SourceRemoveResult { removed: true, used_by }))
     }
 
     // ---- folders and addresses ----
@@ -665,7 +686,7 @@ impl PictureSources {
             self.may_change(&src.kind, who)?;
             self.refresh(&src).await;
         }
-        self.view_of(id, who)
+        self.view_of(id, who).map(reply)
     }
 
     /// Sources that are due a walk or a fetch.
@@ -704,13 +725,7 @@ impl PictureSources {
         let source = self.view_of(id, who)?;
         let items = self.items(id)?;
         let (token, expires) = self.token(id, token_id);
-        Ok(json!({
-            "source": source,
-            "items": items,
-            "path": format!("/api/runewatt/pictures/{id}/"),
-            "token": token,
-            "expires": expires,
-        }))
+        Ok(reply(SourceItems { source, items, path: format!("/api/runewatt/pictures/{id}/"), token, expires }))
     }
 }
 

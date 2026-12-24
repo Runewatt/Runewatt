@@ -8,19 +8,12 @@
 // dashboardFaceFamily) that the theme's font stacks put
 // before its built-in fallback. Bytes are kept in IndexedDB so the look holds at startup and
 // offline; anything that fails leaves the built-in face showing.
+import type { PackFace } from '@/generated/dashboard-replies'
 import { idbDelete, idbGet, idbSet } from '@/utils/idb'
 import { faceFamily } from './apply'
 import { isFamilyName, type Theme } from './schema'
 
-/** One face of a pack font, as `runewatt/dashboards/app_themes/list` and `themes/list` give it. */
-export interface PackFace {
-  family: string
-  /** A CSS font-weight descriptor: `400`, or `100 900` for a variable font. */
-  weight: string
-  style: 'normal' | 'italic'
-  /** sha256 of the WOFF2 file. */
-  font_id: string
-}
+export type { PackFace }
 
 const FONT_ID = /^[0-9a-f]{64}$/
 const WEIGHT = /^\d{1,4}( \d{1,4})?$/

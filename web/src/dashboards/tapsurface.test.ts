@@ -70,7 +70,7 @@ describe('a tappable card, for screen readers', () => {
   it('names the dashboard a tap opens', async () => {
     fakeHass.entities = {}
     const el = await mount({ id: 'n', type: 'button', title: 'Upstairs', tap_action: { action: 'navigate', dashboard: 'up' } }, () => h('span', 'Upstairs'))
-    useDashboards().list = [{ dashboard_id: 'up', title: 'Upstairs rooms', generated: false, theme: null, cards: 1 }]
+    useDashboards().list = [{ dashboard_id: 'up', title: 'Upstairs rooms', icon: 'dashboard', generated: false, theme: null, cards: 1 }]
     await nextTick()
     expect(describedBy(el, el.querySelector('[role="button"]')!)).toBe('Open Upstairs rooms')
   })

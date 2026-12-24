@@ -16,6 +16,10 @@
 //!   removed, so a dashboard never reveals entities its reader can't see.
 
 use crate::dashboard_pictures::{self, Pictures};
+use crate::dashboard_replies::{
+    AppThemeEntry, AssetPayload, DashboardEvent, DashboardExport, DashboardSummary, FontPayload, PackArtwork,
+    PictureDeleteResult, PictureUse, TemplateAction, TemplateEntry, ThemeEntry, UserPicture, reply,
+};
 use crate::plugins::PluginSystem;
 use base64::Engine as _;
 use futures::FutureExt;
@@ -42,12 +46,12 @@ pub const HOME_ID: &str = "home";
 #[derive(Default)]
 struct PackCache {
     key: Option<String>,
-    themes: Vec<Value>,
-    app_themes: Vec<Value>,
-    templates: Vec<Value>,
+    themes: Vec<ThemeEntry>,
+    app_themes: Vec<AppThemeEntry>,
+    templates: Vec<TemplateEntry>,
     images: HashMap<String, ProcessedImage>,
-    /// The packs' images other than their icons, for image cards: `{asset_id, pack_id, pack_name, path, width, height}`.
-    artwork: Vec<Value>,
+    /// The packs' images other than their icons, for image cards.
+    artwork: Vec<PackArtwork>,
     /// font id (sha256 of the WOFF2) → bytes, for app themes' `font.faces`.
     fonts: HashMap<String, Vec<u8>>,
 }
@@ -58,7 +62,7 @@ pub struct DashboardSystem {
     themes: RwLock<BTreeMap<String, Value>>,
     packs: Mutex<PackCache>,
     plugins: Option<Arc<PluginSystem>>,
-    changes: broadcast::Sender<Value>,
+    changes: broadcast::Sender<DashboardEvent>,
     write_lock: Mutex<()>,
     /// Stores that couldn't be read at start (a disk or permissions error), by key: never
     /// saved over, since what's in them isn't known.
@@ -240,8 +244,8 @@ impl DashboardSystem {
         Store::new(Some(&self.config_dir), &format!("{DASHBOARD_PREFIX}{id}"), 1, 1).expect("config dir")
     }
 
-    fn notify(&self, kind: &str, id: &str) {
-        let _ = self.changes.send(json!({"event": kind, "dashboard_id": id}));
+    fn notify(&self, event: &'static str, id: &str) {
+        let _ = self.changes.send(DashboardEvent { event, dashboard_id: id.to_owned() });
     }
 
     // ---------------------------------------------------------------- theme packs
@@ -260,40 +264,47 @@ impl DashboardSystem {
             match ThemePackContent::extract(pkg) {
                 Ok(c) => {
                     for t in c.themes {
-                        let mut entry = json!({
-                            "ref": format!("pack:{}/{}", m.id, t["id"].as_str().unwrap_or_default()),
-                            "source": "pack", "pack_id": m.id, "pack_name": m.name, "theme": t,
+                        next.themes.push(ThemeEntry {
+                            reference: format!("pack:{}/{}", m.id, text(&t, "id")),
+                            source: "pack",
+                            pack_id: Some(m.id.clone()),
+                            pack_name: Some(m.name.clone()),
+                            fonts: runewatt_pkg::pack_fonts::faces_for(&t, &c.fonts),
+                            theme: t,
                         });
-                        let faces = runewatt_pkg::pack_fonts::faces_for(&entry["theme"], &c.fonts);
-                        if !faces.is_empty() {
-                            entry["fonts"] = faces.into();
-                        }
-                        next.themes.push(entry);
                     }
                     for t in c.app_themes {
-                        let mut entry = json!({"pack_id": m.id, "pack_name": m.name, "theme": t});
-                        let faces = runewatt_pkg::pack_fonts::faces_for(&entry["theme"], &c.fonts);
-                        if !faces.is_empty() {
-                            entry["fonts"] = faces.into();
-                        }
-                        next.app_themes.push(entry);
+                        next.app_themes.push(AppThemeEntry {
+                            pack_id: m.id.clone(),
+                            pack_name: m.name.clone(),
+                            fonts: runewatt_pkg::pack_fonts::faces_for(&t, &c.fonts),
+                            theme: t,
+                        });
                     }
                     for d in c.templates {
-                        let actions: Vec<Value> = runewatt_pkg::dashboard::dashboard_actions(&d)
-                            .into_iter()
-                            .map(|(s, sensitive)| json!({"service": s, "sensitive": sensitive}))
-                            .collect();
-                        next.templates.push(json!({
-                            "pack_id": m.id, "pack_name": m.name, "template_id": d["id"], "title": d["title"],
-                            "actions": actions, "dashboard": d,
-                        }));
+                        next.templates.push(TemplateEntry {
+                            pack_id: m.id.clone(),
+                            pack_name: m.name.clone(),
+                            template_id: text(&d, "id"),
+                            title: text(&d, "title"),
+                            actions: runewatt_pkg::dashboard::dashboard_actions(&d)
+                                .into_iter()
+                                .map(|(service, sensitive)| TemplateAction { service, sensitive })
+                                .collect(),
+                            dashboard: d,
+                        });
                     }
                     for (path, id) in &c.artwork {
                         if let Some(img) = c.images.get(id) {
-                            next.artwork.push(json!({
-                                "asset_id": id, "source": "pack", "pack_id": m.id, "pack_name": m.name, "path": path,
-                                "width": img.width, "height": img.height,
-                            }));
+                            next.artwork.push(PackArtwork {
+                                asset_id: id.clone(),
+                                source: "pack",
+                                pack_id: m.id.clone(),
+                                pack_name: m.name.clone(),
+                                path: path.clone(),
+                                width: img.width,
+                                height: img.height,
+                            });
                         }
                     }
                     next.images.extend(c.images);
@@ -311,21 +322,30 @@ impl DashboardSystem {
             .themes
             .read()
             .values()
-            .map(|t| json!({"ref": format!("user:{}", t["id"].as_str().unwrap_or_default()), "source": "user", "theme": t}))
+            .map(|t| {
+                reply(ThemeEntry {
+                    reference: format!("user:{}", text(t, "id")),
+                    source: "user",
+                    pack_id: None,
+                    pack_name: None,
+                    theme: t.clone(),
+                    fonts: vec![],
+                })
+            })
             .collect();
-        out.extend(self.packs.lock().themes.iter().cloned());
+        out.extend(self.packs.lock().themes.iter().map(reply));
         out
     }
 
     /// App themes (whole-UI looks for Settings › Appearance) from installed theme packs.
     pub fn app_theme_list(&self) -> Vec<Value> {
         self.refresh_packs();
-        self.packs.lock().app_themes.clone()
+        self.packs.lock().app_themes.iter().map(reply).collect()
     }
 
     pub fn template_list(&self) -> Vec<Value> {
         self.refresh_packs();
-        self.packs.lock().templates.clone()
+        self.packs.lock().templates.iter().map(reply).collect()
     }
 
     /// What an image card can show: the uploaded pictures (`source: "user"`, newest first, with
@@ -333,17 +353,14 @@ impl DashboardSystem {
     /// (`source: "pack"`, not the packs' icons).
     pub fn artwork_list(&self) -> Vec<Value> {
         self.refresh_packs();
-        let mut out: Vec<Value> = self.pictures.list().into_iter().map(|p| self.picture_entry(p)).collect();
-        out.extend(self.packs.lock().artwork.iter().cloned());
+        let mut out: Vec<Value> = self.pictures.list().into_iter().map(|p| reply(self.picture_entry(p))).collect();
+        out.extend(self.packs.lock().artwork.iter().map(reply));
         out
     }
 
-    fn picture_entry(&self, p: dashboard_pictures::Picture) -> Value {
-        let used_by = self.picture_usage(&p.asset_id);
-        let mut v = json!(p);
-        v["source"] = json!("user");
-        v["used_by"] = json!(used_by);
-        v
+    fn picture_entry(&self, picture: dashboard_pictures::Picture) -> UserPicture {
+        let used_by = self.picture_usage(&picture.asset_id);
+        UserPicture { source: "user", picture, used_by }
     }
 
     /// An installed pack image or an uploaded picture, by asset id.
@@ -361,19 +378,20 @@ impl DashboardSystem {
         let Some(img) = cache.images.get(id) else {
             drop(cache);
             let (p, bytes) = self.pictures.read(id).ok_or_else(|| WsError::not_found("no such asset"))?;
-            return Ok(json!({
-                "asset_id": id,
-                "content_type": p.content_type,
-                "width": p.width, "height": p.height,
-                "data": base64::engine::general_purpose::STANDARD.encode(&bytes),
+            return Ok(reply(AssetPayload {
+                asset_id: id.to_owned(),
+                content_type: p.content_type,
+                width: p.width,
+                height: p.height,
+                data: base64::engine::general_purpose::STANDARD.encode(&bytes),
             }));
         };
-        Ok(json!({
-            "asset_id": id,
-            // Only ever the type of the image *we* encoded.
-            "content_type": img.content_type,
-            "width": img.width, "height": img.height,
-            "data": base64::engine::general_purpose::STANDARD.encode(&img.bytes),
+        Ok(reply(AssetPayload {
+            asset_id: id.to_owned(),
+            content_type: img.content_type.to_owned(),
+            width: img.width,
+            height: img.height,
+            data: base64::engine::general_purpose::STANDARD.encode(&img.bytes),
         }))
     }
 
@@ -385,9 +403,10 @@ impl DashboardSystem {
         self.refresh_packs();
         let cache = self.packs.lock();
         let bytes = cache.fonts.get(id).ok_or_else(|| WsError::not_found("no such font"))?;
-        Ok(json!({
-            "font_id": id, "content_type": "font/woff2",
-            "data": base64::engine::general_purpose::STANDARD.encode(bytes),
+        Ok(reply(FontPayload {
+            font_id: id.to_owned(),
+            content_type: "font/woff2",
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
         }))
     }
 
@@ -395,33 +414,41 @@ impl DashboardSystem {
 
     pub fn list(&self, scopes: &ScopeSet) -> Vec<Value> {
         let g = self.dashboards.read();
-        let mut out: Vec<Value> = Vec::new();
+        let summary = |d: &Value| {
+            let d = filter_for(d, scopes);
+            DashboardSummary {
+                dashboard_id: text(&d, "id"),
+                title: text(&d, "title"),
+                icon: d.get("icon").and_then(Value::as_str).unwrap_or("dashboard").to_owned(),
+                generated: false,
+                theme: d.get("theme").and_then(Value::as_str).map(str::to_owned),
+                cards: card_count(&d),
+            }
+        };
         if scopes.is_share() {
             let shared = scopes.shared_dashboards();
-            for d in g.values().filter(|d| d["id"].as_str().is_some_and(|id| shared.contains(&id))) {
-                let d = filter_for(d, scopes);
-                out.push(json!({"dashboard_id": d["id"], "title": d["title"], "icon": d.get("icon").cloned().unwrap_or(json!("dashboard")),
-                    "generated": false, "theme": d.get("theme").cloned().unwrap_or(Value::Null), "cards": card_count(&d)}));
-            }
-            return out;
+            return g
+                .values()
+                .filter(|d| d["id"].as_str().is_some_and(|id| shared.contains(&id)))
+                .map(|d| reply(summary(d)))
+                .collect();
         }
+        let mut out: Vec<DashboardSummary> = g.values().map(summary).collect();
         if !g.contains_key(HOME_ID) {
-            out.push(json!({"dashboard_id": HOME_ID, "title": "Home", "icon": "home", "generated": true, "theme": null, "cards": 0}));
-        }
-        for d in g.values() {
-            let d = filter_for(d, scopes);
-            out.push(json!({
-                "dashboard_id": d["id"], "title": d["title"], "icon": d.get("icon").cloned().unwrap_or(json!("dashboard")),
-                "generated": false, "theme": d.get("theme").cloned().unwrap_or(Value::Null), "cards": card_count(&d),
-            }));
+            out.push(DashboardSummary {
+                dashboard_id: HOME_ID.into(),
+                title: "Home".into(),
+                icon: "home".into(),
+                generated: true,
+                theme: None,
+                cards: 0,
+            });
         }
         // Home first, then by title.
         out.sort_by(|a, b| {
-            (a["dashboard_id"] != json!(HOME_ID))
-                .cmp(&(b["dashboard_id"] != json!(HOME_ID)))
-                .then_with(|| a["title"].as_str().cmp(&b["title"].as_str()))
+            (a.dashboard_id != HOME_ID).cmp(&(b.dashboard_id != HOME_ID)).then_with(|| a.title.cmp(&b.title))
         });
-        out
+        out.iter().map(reply).collect()
     }
 
     pub fn get(&self, id: &str, scopes: &ScopeSet) -> Result<Value, WsError> {
@@ -622,7 +649,7 @@ impl DashboardSystem {
         {
             themes.push(t.clone());
         }
-        Ok(json!({"format": 1, "kind": "runewatt-dashboard-export", "dashboard": d, "themes": themes}))
+        Ok(reply(DashboardExport { format: 1, kind: "runewatt-dashboard-export", dashboard: d, themes }))
     }
 
     pub fn adopt(
@@ -633,12 +660,15 @@ impl DashboardSystem {
         ed: impl Into<Editor>,
     ) -> Result<Value, WsError> {
         let ed: Editor = ed.into();
-        let tpl = self
-            .template_list()
-            .into_iter()
-            .find(|t| t["pack_id"] == json!(pack_id) && t["template_id"] == json!(template_id))
+        self.refresh_packs();
+        let mut d = self
+            .packs
+            .lock()
+            .templates
+            .iter()
+            .find(|t| t.pack_id == pack_id && t.template_id == template_id)
+            .map(|t| t.dashboard.clone())
             .ok_or_else(|| WsError::not_found("no such template"))?;
-        let mut d = tpl["dashboard"].clone();
         let title = title.map(str::to_owned).unwrap_or_else(|| d["title"].as_str().unwrap_or("Dashboard").to_owned());
         d["id"] = json!(self.unique_id(&title));
         d["title"] = json!(title.chars().take(60).collect::<String>());
@@ -694,24 +724,22 @@ impl DashboardSystem {
 
     // ---------------------------------------------------------------- the picture library
 
-    /// The dashboards and user themes that show a picture: `{kind, id, title}`.
-    pub fn picture_usage(&self, id: &str) -> Vec<Value> {
+    /// The dashboards and user themes that show a picture.
+    pub(crate) fn picture_usage(&self, id: &str) -> Vec<PictureUse> {
         let needle = format!("asset:{id}");
         let shows = |v: &Value| v.to_string().contains(&needle);
-        let mut out: Vec<Value> = self
+        let mut out: Vec<PictureUse> = self
             .dashboards
             .read()
             .values()
             .filter(|d| shows(d))
-            .map(|d| json!({"kind": "dashboard", "id": d["id"], "title": d["title"]}))
+            .map(|d| PictureUse { kind: "dashboard", id: text(d, "id"), title: text(d, "title") })
             .collect();
-        out.extend(
-            self.themes
-                .read()
-                .values()
-                .filter(|t| shows(t))
-                .map(|t| json!({"kind": "theme", "id": t["id"], "title": t["name"]})),
-        );
+        out.extend(self.themes.read().values().filter(|t| shows(t)).map(|t| PictureUse {
+            kind: "theme",
+            id: text(t, "id"),
+            title: text(t, "name"),
+        }));
         out
     }
 
@@ -726,12 +754,12 @@ impl DashboardSystem {
     }
 
     /// The dashboards with a slideshow card showing picture source `source`.
-    pub fn source_usage(&self, source: &str) -> Vec<Value> {
+    pub(crate) fn source_usage(&self, source: &str) -> Vec<PictureUse> {
         self.dashboards
             .read()
             .values()
             .filter(|d| slideshow_sources(d).any(|s| s == source))
-            .map(|d| json!({"kind": "dashboard", "id": d["id"], "title": d["title"]}))
+            .map(|d| PictureUse { kind: "dashboard", id: text(d, "id"), title: text(d, "title") })
             .collect()
     }
 
@@ -753,14 +781,14 @@ impl DashboardSystem {
         Self::require_full_view(&ed.into().scopes)?;
         self.writable(dashboard_pictures::INDEX_KEY)?;
         let p = self.pictures.add(bytes, name)?;
-        Ok(self.picture_entry(p))
+        Ok(reply(self.picture_entry(p)))
     }
 
     pub fn rename_picture(&self, id: &str, name: &str, ed: impl Into<Editor>) -> Result<Value, WsError> {
         Self::require_full_view(&ed.into().scopes)?;
         self.writable(dashboard_pictures::INDEX_KEY)?;
         let p = self.pictures.rename(id, name)?;
-        Ok(self.picture_entry(p))
+        Ok(reply(self.picture_entry(p)))
     }
 
     /// Remove a picture. One a dashboard or theme still shows stays unless `force` is set:
@@ -774,10 +802,10 @@ impl DashboardSystem {
         }
         let used_by = self.picture_usage(id);
         if !used_by.is_empty() && !force {
-            return Ok(json!({"deleted": false, "used_by": used_by}));
+            return Ok(reply(PictureDeleteResult { deleted: false, used_by }));
         }
         self.pictures.remove(id)?;
-        Ok(json!({"deleted": true, "used_by": used_by}))
+        Ok(reply(PictureDeleteResult { deleted: true, used_by }))
     }
 
     fn save_theme_checked(&self, t: Value) -> Result<Value, WsError> {
@@ -1021,6 +1049,11 @@ impl DashboardSystem {
             "action": summary,
         }))
     }
+}
+
+/// A checked document's text field, such as its `id`.
+fn text(d: &Value, key: &str) -> String {
+    d[key].as_str().unwrap_or_default().to_owned()
 }
 
 fn card_count(d: &Value) -> usize {
@@ -1409,11 +1442,10 @@ impl WsExtension for DashboardsExt {
                 loop {
                     match rx.recv().await {
                         Ok(ev) => {
-                            let id = ev.get("dashboard_id").and_then(Value::as_str);
-                            if only.as_ref().is_some_and(|o| !o.iter().any(|x| Some(x.as_str()) == id)) {
+                            if only.as_ref().is_some_and(|o| !o.contains(&ev.dashboard_id)) {
                                 continue;
                             }
-                            if !sink(ev) {
+                            if !sink(reply(ev)) {
                                 break;
                             }
                         }

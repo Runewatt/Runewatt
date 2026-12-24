@@ -27,7 +27,7 @@
 //   runewatt/pictures/sources/rescan {source_id}     -> PictureSource (admins)
 
 import type { CornerShape, DotShape, MeterStyle, PillShape } from '@/themes/schema'
-import type { PackFace } from '@/themes/packFonts'
+import type { PackArtwork, UserPicture } from '@/generated/dashboard-replies'
 import * as rules from '@/generated/dashboards'
 
 export const CARD_TYPES = rules.CARD_TYPES
@@ -389,128 +389,24 @@ export interface HouseSummary {
   /** The outside temperature: a weather entity or a temperature sensor. */
   outside?: string
 }
-export interface DashboardSummary {
-  dashboard_id: string
-  title: string
-  icon?: string
-  generated: boolean
-  theme: string | null
-  cards: number
-}
 
-export interface ThemeEntry {
-  ref: string
-  source: 'user' | 'pack'
-  pack_id?: string
-  pack_name?: string
-  theme: DashboardTheme
-  /** The pack fonts the theme's `type.faces` name (themes/packFonts.ts). */
-  fonts?: PackFace[]
-}
+// What the server sends about them is written from its own types
+// (`crates/runewatt-server/src/dashboard_replies.rs`).
+export type {
+  AssetPayload,
+  DashboardExport,
+  DashboardSummary,
+  PackArtwork,
+  PictureDeleteResult,
+  PictureSource,
+  PictureUse,
+  SourceItem,
+  SourceItems,
+  SourceRemoveResult,
+  TemplateEntry,
+  ThemeEntry,
+  UserPicture,
+} from '@/generated/dashboard-replies'
 
-export interface TemplateEntry {
-  pack_id: string
-  pack_name: string
-  template_id: string
-  title: string
-  actions: { service: string; sensitive: boolean }[]
-  dashboard: Dashboard
-}
-
-export interface DashboardExport {
-  format: 1
-  kind: 'runewatt-dashboard-export'
-  dashboard: Dashboard
-  themes: DashboardTheme[]
-}
-
-/** An image an installed theme pack carries, for image cards to show. */
-export interface PackArtwork {
-  /** Older servers leave it out. */
-  source?: 'pack'
-  asset_id: string
-  pack_id: string
-  pack_name: string
-  /** Its file in the pack (`assets/…`). */
-  path: string
-  width: number
-  height: number
-}
-
-/** Where a picture is shown: a dashboard, or a user theme's background. */
-export interface PictureUse {
-  kind: 'dashboard' | 'theme'
-  id: string
-  title: string
-}
-
-/** A picture someone uploaded to the picture library (re-encoded by the server). */
-export interface UserPicture {
-  source: 'user'
-  asset_id: string
-  name: string
-  content_type: 'image/png' | 'image/jpeg'
-  width: number
-  height: number
-  bytes: number
-  added_at: string
-  used_by: PictureUse[]
-  /** The albums (picture sources) it's in, by id. */
-  albums?: string[]
-}
-
+/** What an image card can show: a theme pack's image, or an uploaded picture. */
 export type ArtworkEntry = PackArtwork | UserPicture
-
-export interface PictureDeleteResult {
-  /** False when it's still shown somewhere and `force` wasn't set: `used_by` says where. */
-  deleted: boolean
-  used_by: PictureUse[]
-}
-
-export interface AssetPayload {
-  asset_id: string
-  content_type: 'image/png' | 'image/jpeg'
-  width: number
-  height: number
-  data: string
-}
-
-/** Where a slideshow's pictures come from (crates/runewatt-server/src/picture_sources). */
-export interface PictureSource {
-  id: string
-  name: string
-  kind: 'album' | 'folder' | 'url' | 'eink'
-  /** "All my pictures" (`library`) and the e-ink frames' photos (`eink`): always there. */
-  builtin: boolean
-  count: number
-  /** When a folder was last walked or an address fetched, and what went wrong. */
-  updated?: string | null
-  error?: string | null
-  /** A folder with more pictures than are shown. */
-  truncated?: boolean
-  /** Admins only. */
-  path?: string
-  url?: string
-  every_minutes?: number
-}
-
-export interface SourceItem {
-  id: string
-  name: string
-  date?: string
-}
-
-/** A source's pictures: each loads from `${path}${id}?w=<width>&token=<token>`. */
-export interface SourceItems {
-  source: PictureSource
-  items: SourceItem[]
-  path: string
-  token: string
-  /** Unix seconds when the token stops working. */
-  expires: number
-}
-
-export interface SourceRemoveResult {
-  removed: boolean
-  used_by: { kind: 'dashboard' | 'frame'; id?: string; title: string }[]
-}

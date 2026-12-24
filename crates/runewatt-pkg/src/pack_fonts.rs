@@ -27,7 +27,7 @@
 
 use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_FAMILIES: usize = 8;
@@ -332,19 +332,33 @@ pub fn extract(fonts: &[FontFamily], files: &BTreeMap<String, Vec<u8>>) -> Resul
     Ok(out)
 }
 
-/// The faces a theme uses, for the browser to load: `{family, weight, style, font_id}`.
-pub fn faces_for(theme: &Value, fonts: &[PackFont]) -> Vec<Value> {
+/// One face of a pack's font, for the browser to load.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct PackFace {
+    pub family: String,
+    /// A CSS `font-weight` descriptor: `400`, or `100 900` for a variable font.
+    pub weight: String,
+    #[cfg_attr(feature = "ts", ts(type = "'normal' | 'italic'"))]
+    pub style: &'static str,
+    /// The sha256 of the WOFF2 file, to ask for it by.
+    pub font_id: String,
+}
+
+/// The faces a theme uses.
+pub fn faces_for(theme: &Value, fonts: &[PackFont]) -> Vec<PackFace> {
     let names = theme_faces(theme);
     fonts
         .iter()
         .filter(|f| names.contains(&f.family.as_str()))
-        .map(|f| json!({"family": f.family, "weight": f.weight, "style": f.style, "font_id": f.id}))
+        .map(|f| PackFace { family: f.family.clone(), weight: f.weight.clone(), style: f.style, font_id: f.id.clone() })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     /// A WOFF2 header for a file of `len` bytes (the rest zeros).
     fn woff2(len: usize) -> Vec<u8> {
@@ -391,8 +405,8 @@ mod tests {
         check_theme_faces("t.json", &theme, &fonts).unwrap();
         let faces = faces_for(&theme, &out);
         assert_eq!(faces.len(), 2);
-        assert_eq!(faces[0]["family"], "Panel Sans");
-        assert_eq!(faces_for(&json!({"font": {"display": "wide"}}), &out), Vec::<Value>::new());
+        assert_eq!(faces[0].family, "Panel Sans");
+        assert!(faces_for(&json!({"font": {"display": "wide"}}), &out).is_empty());
     }
 
     #[test]
