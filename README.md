@@ -10,6 +10,7 @@
 [![CI](https://github.com/Runewatt/Runewatt/actions/workflows/ci.yml/badge.svg)](https://github.com/Runewatt/Runewatt/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Runewatt/Runewatt)](https://github.com/Runewatt/Runewatt/releases/latest)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io%2Frunewatt%2Frunewatt-2496ED?logo=docker&logoColor=white)](docs/docker.md)
+[![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/HcXPyC8MGC)
 [![License: MIT-0](https://img.shields.io/badge/license-MIT--0-blue)](LICENSE)
 
 [Quick start](#quick-start) · [Features](#what-you-get) · [Integrations](#integrations) · [Security](docs/security.md) · [Write a plugin](docs/plugins.md#author-workflow) · [Roadmap](STATUS.md)
