@@ -7,11 +7,13 @@
 // Positions are kept as fractions of the picture (floorplan.ts), so the plan fits any card size.
 import { computed, defineAsyncComponent, nextTick, ref, useId } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import IconPicker from '@/components/IconPicker.vue'
 import { useHass } from '@/stores/hass'
 import { sortFloors } from '@/ha/floorsLabels'
 import { entityName } from '@/utils/entity'
 import { t } from '@/i18n'
+import { markSeen } from '@/news'
 import PicturePicker from './PicturePicker.vue'
 import TapFields from './TapFields.vue'
 import { addCorner as splitWall, dropCorner } from './plan3d/planner'
@@ -72,6 +74,10 @@ function setImage(kind: string) {
 }
 
 const planning = ref(false)
+function openPlanner() {
+  planning.value = true
+  markSeen('floor-plans-3d')
+}
 function set3d(on: boolean) {
   if (on) opt.value.in_3d = true
   else delete opt.value.in_3d
@@ -320,7 +326,7 @@ function setIcon(item: PlanItem, v: string) {
     </div>
 
     <section class="box planning">
-      <button type="button" class="btn btn-primary" data-testid="plan-open" @click="planning = true"><Icon name="floorplan" :size="16" /> {{ t('fpl.open') }}</button>
+      <div><button type="button" class="btn btn-primary" data-testid="plan-open" @click="openPlanner"><Icon name="floorplan" :size="16" /> {{ t('fpl.open') }}</button><NewPip id="floor-plans-3d" /></div>
       <p class="hint">{{ t('fpl.open_hint') }}</p>
       <label class="check"><input type="checkbox" :checked="!!opt.in_3d" data-testid="plan-3d-default" @change="set3d(($event.target as HTMLInputElement).checked)" /> <span>{{ t('fpl.starts_3d') }}</span></label>
     </section>

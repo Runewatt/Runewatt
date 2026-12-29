@@ -344,7 +344,7 @@ pub fn render(leaf: &Value, lang: &str, args: &[(&str, &str)]) -> String {
     let mut text = pick(leaf);
     if let Some(path) = text.strip_prefix(COMMON_PREFIX) {
         let path = path.to_string();
-        text = common_lookup(lang, &path).map(&pick).unwrap_or_else(|| humanize(&path));
+        text = common_lookup(lang, &path).map(pick).unwrap_or_else(|| humanize(&path));
     }
     fill(&text, args)
 }

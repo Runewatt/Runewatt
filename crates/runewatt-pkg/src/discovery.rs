@@ -526,7 +526,7 @@ mod tests {
             "host": [{"hostname": "Miele-*"}, {"maker": "Samsung*", "model": "LS0*"}],
         }));
         d.validate().unwrap();
-        assert!(d.host[0].matches(Some("Miele-001D63FFFEAF107B.local"), None, None));
+        assert!(d.host[0].matches(Some("Miele-001D63FFFE1A2B3C.local"), None, None));
         assert!(!d.host[0].matches(Some("Twinkly-EB52B1"), Some("Miele & Cie"), None));
         assert!(d.host[1].matches(Some("Samsung"), Some("Samsung"), Some("LS03T")));
         assert!(!d.host[1].matches(Some("Galaxy-S23"), Some("Samsung"), None));

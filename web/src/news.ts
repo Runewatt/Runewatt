@@ -41,12 +41,17 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Older entries remain available in release history. */
 export const NEWS: NewThing[] = [
   {
-    id: 'network-map', date: '2026-12-21', where: '/plugins?network', crumb: ['Plugins', 'Network', 'Map'],
+    id: 'floor-plans-3d', date: '2026-12-28', where: '/', crumb: ['Home', 'Edit', 'Floor plan', 'Open the floor planner'],
+    title: 'Your floor plan as a house in 3D',
+    body: 'A floor plan card with rooms can be shown as a house: walls, doors, windows and furniture, with your devices in their live state. Lamps light their own room, a TV shows the app or picture it\'s on, and doors and shades move. The new floor planner draws it all on one screen: drag out rooms, bend walls, add sliding glass with any number of panels, and choose furniture at any size and in any color.',
+  },
+  {
+    id: 'network-map', date: '2026-12-28', where: '/plugins?network', crumb: ['Plugins', 'Network', 'Map'],
     title: 'A map of your network',
     body: 'Plugins › Network can now draw what a scan found: the internet, your router and every device, each with its own picture, grouped by kind or by room. Lights branch off their bridge, and containers off the Runewatt server. With the UniFi Network plugin it also groups devices by the access point or switch they use, and shows which are wired. Choose a device to look closer, or open the map full screen.',
   },
   {
-    id: 'picture-cards', date: '2026-12-21', where: '/', crumb: ['Home', 'Edit', 'Add a card', 'Device or Power flow'],
+    id: 'picture-cards', date: '2026-12-28', where: '/', crumb: ['Home', 'Edit', 'Add a card', 'Device or Power flow'],
     title: 'Pictures on your dashboards, built in',
     body: 'Two new cards draw your home for you, in your theme\'s colors. Power flow shows solar, grid, battery and home power live on a drawing of a house, with moving lines that show which way it runs; it finds your power sensors by itself. Device shows a vacuum, mower, speaker, TV, lamp and a dozen more with a matching picture, what it\'s doing and its everyday controls. A floor plan no longer needs a picture: lay out your rooms with one tap and they\'re drawn as a plan that lights up.',
   },

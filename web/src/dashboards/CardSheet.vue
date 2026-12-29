@@ -327,7 +327,7 @@ function save() {
       <div v-if="step === 'type'" class="types">
         <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
           <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
-          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /><NewPip v-if="t === 'climate' || t === 'mood'" id="home-cards" /><NewPip v-if="t === 'slideshow'" id="slideshow" /><NewPip v-if="t === 'todo'" id="shared-lists" /><NewPip v-if="t === 'people'" id="whos-home" /><NewPip v-if="t === 'floorplan'" id="floor-plans" /><NewPip v-if="t === 'device' || t === 'power-flow'" id="picture-cards" /></span>
+          <span class="tn">{{ cardTitle(t) }}<NewPip v-if="t === 'calendar' || t === 'coming-up'" id="calendar-cards" /><NewPip v-if="t === 'climate' || t === 'mood'" id="home-cards" /><NewPip v-if="t === 'slideshow'" id="slideshow" /><NewPip v-if="t === 'todo'" id="shared-lists" /><NewPip v-if="t === 'people'" id="whos-home" /><NewPip v-if="t === 'floorplan'" id="floor-plans" /><NewPip v-if="t === 'floorplan'" id="floor-plans-3d" /><NewPip v-if="t === 'device' || t === 'power-flow'" id="picture-cards" /></span>
           <span class="tb">{{ cardBlurb(t) }}</span>
         </button>
       </div>

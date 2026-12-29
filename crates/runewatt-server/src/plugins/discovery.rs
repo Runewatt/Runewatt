@@ -1006,7 +1006,7 @@ mod tests {
             ..Host::default()
         };
         let hosts = [
-            host("192.168.0.24", Some("Miele-001D63FFFEAF107B.local"), Some("Miele & Cie")),
+            host("192.168.0.24", Some("Miele-001D63FFFE1A2B3C.local"), Some("Miele & Cie")),
             host("192.168.0.240", None, Some("JVC KENWOOD")),
             Host { kind: HostKind::This, ..host("192.168.0.150", Some("Miele-server"), None) },
             Host {
@@ -1029,7 +1029,7 @@ mod tests {
         assert_eq!(
             summary,
             [
-                ("miele", Via::Host, Some("192.168.0.24"), "Miele-001D63FFFEAF107B.local"),
+                ("miele", Via::Host, Some("192.168.0.24"), "Miele-001D63FFFE1A2B3C.local"),
                 ("jvc", Via::Host, Some("192.168.0.240"), "192.168.0.240"),
             ]
         );
@@ -1068,7 +1068,7 @@ mod tests {
         let hosts = [
             host("192.168.0.169", Some("Samsung.local"), Some("Samsung Electronics Co.,Ltd")),
             Host { model: Some("QN65LS03B".into()), ..host("192.168.0.170", None, None) },
-            host("192.168.0.24", Some("Miele-001D63FFFEAF107B.local"), Some("Miele & Cie")),
+            host("192.168.0.24", Some("Miele-001D63FFFE1A2B3C.local"), Some("Miele & Cie")),
             Host { kind: HostKind::This, ..host("192.168.0.150", Some("Samsung"), Some("Samsung")) },
             Host {
                 services: vec![Service {

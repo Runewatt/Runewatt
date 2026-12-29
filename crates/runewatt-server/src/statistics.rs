@@ -245,7 +245,7 @@ impl Compiler {
         for (id, a) in &mut self.accs {
             a.advance(end);
             let row = |w: &Window, start: i64, a: &Acc| {
-                let mean = (w.covered > 0.0).then(|| w.integral / w.covered);
+                let mean = (w.covered > 0.0).then_some(w.integral / w.covered);
                 let row = Row {
                     statistic_id: id.clone(),
                     unit: a.unit.clone(),
