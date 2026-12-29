@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.9.97 (2026-12-28)
+
+- Floor plans in 3D: a floor plan card with rooms can be shown as a house you turn and zoom, with walls, doors, windows, furniture and your devices in their live state. Lamps light their own room, a TV shows the app or picture it's on, and doors and shades move with their sensors. A screen that can't keep up goes back to the flat plan.
+- Floor planner: draws the whole plan on one screen, with the house in 3D beside it. Drag out rooms, bend walls, add doors and windows (sliding glass with any number of panels), and place furniture at any size and in any color. Open it from the floor plan card's editor.
+- Network map: Plugins › Network can draw what the last scan found: the internet, your router and every device, each with its own picture, grouped by kind or by room. Lights branch off their bridge, and containers off the Runewatt server. With the UniFi Network plugin it also groups devices by the access point or switch they use, and shows which are wired. It can fill the screen.
+- Dashboards: a Power flow card shows solar, grid, battery and home power live on a drawing of a house, with moving lines that show which way it runs. It finds your power sensors by itself.
+- Dashboards: a Device card shows a vacuum, mower, speaker, TV, lamp and more with a matching picture, what it's doing and its everyday controls.
+- Dashboards: Device and Power flow cards can use your own picture instead of the drawing. On a Power flow card, drag each reading to its place on the picture.
+- Floor plans: a plan no longer needs a picture. Its rooms are drawn as the plan and light up, and Lay out my rooms makes a first one from your areas.
+- Dashboards: the editor accepts icon names from every icon pack the server accepts, including packs with an underscore or a leading digit in their name.
+- Security: zbus 5.19.1, which Runewatt talks to Bluetooth with on Linux, fixes RUSTSEC-2026-0724. A message with an unknown header field could cut Runewatt off from Bluetooth.
+- Plugin authors: manifest format 1.9 covers the `device` and `power-flow` cards and a floor plan's 3D view in templates and themes' card styles.
+- API: some replies about plugins and picture sources leave out an empty field instead of sending null or false.
+
 ## v0.9.96 (2026-12-21)
 
 - Phones: a phone turned sideways gets the phone layout, with the menu button and drawer, instead of the desktop rail squeezed into a short window. Settings show one column there too.
