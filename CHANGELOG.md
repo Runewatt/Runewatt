@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.98 (2026-12-30)
+
+- Security: zbus 5.19.2 and zvariant 5.15.2, which Runewatt talks to Bluetooth with on Linux, fix RUSTSEC-2026-0740 and RUSTSEC-2026-0741. Another program on the same computer could cut Runewatt off from Bluetooth, or make it use up memory, with a single message.
+
 ## v0.9.97 (2026-12-28)
 
 - Floor plans in 3D: a floor plan card with rooms can be shown as a house you turn and zoom, with walls, doors, windows, furniture and your devices in their live state. Lamps light their own room, a TV shows the app or picture it's on, and doors and shades move with their sensors. A screen that can't keep up goes back to the flat plan.
